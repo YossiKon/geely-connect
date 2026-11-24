@@ -216,16 +216,29 @@ resources only when it loads
 
 - **One command at a time.** The car drops a command that arrives while it is
   still executing the last one, so the cards hold every control for three
-  seconds after each command and grey them out meanwhile (`cooldown:` changes
-  the wait). The temperature stepper shows your number at once and tells the car
-  when you stop tapping. A command refused because the car was busy is retried
-  once, quietly. A command that opens something is not retried: unlock, the
+  seconds after each press, and again for three seconds after the gateway
+  answers, and grey them out meanwhile (`cooldown:` changes the wait). A slow answer
+  does not hold them longer: Lock can go out while a Refresh Data, which asks
+  for fresh data and can wake the car to get it, is still waiting. The
+  temperature stepper shows your number at once and tells the car when you
+  stop tapping. A command refused because the car was busy is retried once,
+  quietly. A command that opens something is not retried: unlock, the
   tailgate and front trunk, opening the windows, roof or shade, the window
   vent, and rapid cooling. When the car is busy it shows the car's answer
   instead, and you press again. That way it can never go out after a Lock
   sent in the meantime. Nothing reports when the car has actually *finished* -
   the gateway acknowledges receipt, not execution - so this is a spacing, not
   a status.
+- **A retry gives way.** A retry is dropped if a card in the same browser tab
+  sends the car a newer command first, or if the controls are still held for
+  another command when it comes due, and a toast says so, even when the car
+  refused that newer command too. No toast comes if that newer command was the
+  same one again. The cards cannot see a command from the Geely app,
+  an automation, Assist or another device. Refresh Data is not a newer command,
+  and its hold does not stop a retry. A temperature gives way only to a newer
+  number, Climate off, a rapid preset or held controls, and quietly. Any retry,
+  a temperature too, is dropped with a toast if the car is being driven when
+  it comes due, and quietly if the card was changed to another car.
 - **Locked while driving.** While the car is being driven, the larger cards show
   a banner instead of buttons the car would refuse, and the one-row cards say so
   on their status line. **Refresh Data stays live**, because it reads the car
