@@ -1047,6 +1047,38 @@ def test_a_rejected_eu_session_is_an_auth_error_without_the_token():
         raise AssertionError("a rejected session did not trigger re-auth")
 
 
+def test_a_refused_session_answer_quotes_none_of_its_tokens():
+    """The session exchange answers with four tokens (#101: accessToken,
+    refreshToken, idToken and tcToken), and a refused answer is quoted in the
+    error text, on EU and APAC alike. None of the four may reach that text;
+    the rest of the answer stays readable."""
+    tokens = {"accessToken": "TOK-ACCESS", "refreshToken": "TOK-REFRESH",
+              "idToken": "TOK-ID", "tcToken": "TOK-TC"}
+    for code, error in ((60000001, api.GeelyAuthError), (8500, RuntimeError)):
+        a = _client()
+        a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
+        _scripted_mtls(a, [{"code": code, "data": dict(tokens, expiresIn=7200)}])
+        try:
+            a.refresh_jwt()
+        except error as e:
+            text = str(e)
+        else:
+            raise AssertionError(f"{code} was reported as success")
+        assert "TOK-" not in text, text
+        assert "7200" in text, text
+    k = _client(control_host="apis.ecloudkr.com")
+    k._get_access_code = lambda host=None: "AC-KR"
+    with _patched(_raw_https=lambda *a_, **kw: json.dumps(
+            dict(tokens, resultCode="8500")).encode()):
+        try:
+            k._apac_session_exchange()
+        except RuntimeError as e:
+            assert "TOK-" not in str(e), str(e)
+            assert "8500" in str(e), str(e)
+        else:
+            raise AssertionError("a failed APAC exchange was reported as success")
+
+
 def test_an_eu_server_fault_during_refresh_is_retryable_not_reauth():
     a = _client()
     a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"

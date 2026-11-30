@@ -51,6 +51,9 @@ _REDACT = {
     # Nothing stores it yet; a build that does, under either spelling, must
     # not find this list a step behind redact()'s normalised match.
     "refresh_token", "refreshToken",
+    # The same exchange's two other tokens, as its answer spells them (#101).
+    # Nothing stores either; listed so this pass is not a step behind redact().
+    "idToken", "tcToken",
     # The new platform's per-vehicle x-vin token - a capability secret that
     # addresses and controls the car. redact() (the first pass) already masks
     # it by normalised name; this is the belt to that pass's braces.

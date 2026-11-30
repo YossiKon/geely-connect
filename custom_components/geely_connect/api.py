@@ -143,6 +143,12 @@ _SECRET_KEYS: set = {
     # successful login body into a log today, but masking it is a cheap hedge -
     # it is a bearer token like any other.
     "tokenvalue",
+    # The original platform's session exchange answers with two more tokens
+    # beside the access and refresh tokens: `idToken` and `tcToken` (#101,
+    # the answer's keys as an EU EX5 listed them). Nothing reads or stores
+    # either, and an accepted answer is not logged; a refused one is quoted in
+    # error text, so both are masked should one ever ride along.
+    "idtoken", "tctoken",
     # Locally supplied app identities must never appear in diagnostics.
     "hmacaccesskey", "hmacsecret", "sncsecret", "vinkey", "viniv",
     "vinkeyhex", "vinivhex", "euappkeys",

@@ -37,6 +37,19 @@ def test_a_locally_supplied_region_key_pair_is_masked_in_both_passes():
     assert {"app_id", "app_secret"} <= diag._REDACT
 
 
+def test_the_session_exchange_tokens_are_masked_in_both_passes():
+    """The original platform's session exchange answers with idToken and
+    tcToken beside the access and refresh tokens (#101). Nothing stores
+    either; should a log line or a report ever meet one, the first pass masks
+    it under any spelling, and the second lists the answer's own two."""
+    out = api.redact({"idToken": TOKEN, "id_token": TOKEN, "tcToken": TOKEN,
+                      "TC-TOKEN": TOKEN, "expiresIn": 7200})
+    assert TOKEN not in str(out), out
+    assert out["expiresIn"] == 7200
+    diag = load("diagnostics")
+    assert {"idToken", "tcToken"} <= diag._REDACT
+
+
 def test_a_body_that_names_the_vehicle_token_back_is_masked():
     """The new platform's vehicle token travels in the `x-vin` header, and the
     Scheduled trip read hands the gateway's body on whole to the report. A body
