@@ -14,16 +14,25 @@ permissions:
 
 jobs:
   tests:
-    name: Tests
+    name: Tests (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # pip installs the newest Home Assistant each Python can run. 3.13
+        # stops at 2026.2.3, the oldest release the gate runs (hacs.json still
+        # admits older ones); 3.14 takes the current release, where Home
+        # Assistant's own changes show first (the climate rename of 2026.11,
+        # probatio in place of voluptuous).
+        python: ["3.13", "3.14"]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python }}
 
       # The captcha-solver tests need the manifest requirements (pycryptodome
       # etc.), and the entity tests skip themselves unless Home Assistant is
@@ -48,6 +57,10 @@ jobs:
       # A PR that adds uncovered code fails here - either test it or discuss
       # lowering the bar in the PR.
       - name: Run tests with coverage
+        # Deprecation warnings are printed, so a log shows what the next
+        # Python or Home Assistant release will refuse before it does.
+        env:
+          PYTHONWARNINGS: "default::DeprecationWarning,default::PendingDeprecationWarning"
         run: |
           python -m coverage run --source=custom_components/geely_connect tests/run.py
           python -m coverage report --fail-under=100 --show-missing
@@ -57,7 +70,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Hassfest validation
         uses: home-assistant/actions/hassfest@master
@@ -67,7 +80,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: HACS validation
         uses: hacs/action@main
