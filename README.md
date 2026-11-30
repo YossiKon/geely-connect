@@ -129,15 +129,18 @@ stay in use after setup. A North-American car, and a Brazilian account, which
 resolves there, uses `api.ecloudus.com` and `apis.ecloudus.com`, and takes its
 one-time codes from `m-lcmsam-us.geely.com`.
 
-On the EU and North-American backends the session renews with the refresh
-token the server issues beside it, on `apis.ecloudeu.com` /
-`apis.ecloudus.com` alone. A timer does that renewal in every polling mode,
-Manual included; it only ever renews with the refresh token, never starts a
-session and never wakes the car. A one-time code is spent only by a poll or a
-command, to start a session or when the server has refused the refresh token.
-The refresh token itself lasts 30 days. Unless the server issues a new one on
-renewal, a fresh login is still expected then: Home Assistant asks you to
-re-authenticate once the one-time code fails too.
+Where the server issues a refresh token beside the session, the session renews
+with it on the control host alone (`apis.ecloudeu.com`, `apis.ecloudus.com`).
+Every backend but APAC's may issue one; so far only EU has run on a car. A
+timer does that renewal in every polling mode, Manual included; it only ever
+renews with the refresh token, never starts a session and never wakes the car.
+A one-time code is spent only by a poll or a command, to start a session or
+when the server has refused the refresh token. The refresh token lasts 30
+days, and renewing does not replace or extend it, so a fresh login is expected
+then: Home Assistant asks you to re-authenticate once the one-time code fails
+too. The same happens sooner if Home Assistant was off for longer than the
+session's two hours, the server refuses the renewal, and the account's login
+token has meanwhile died as well (after about ten days on the one car tested).
 
 **Blocking China after setup is fine.** Only the captcha lives there, and only
 the login touches it. Lift the block when you add a car, or if Home Assistant
@@ -588,8 +591,8 @@ own schedule.
 ### ✋ Manual mode - sync only when you ask
 
 Manual runs **no polling timer**: Home Assistant never contacts the car on its
-own, and the background session renewal touches only the auth gateway with the
-refresh token, so the integration never signs the phone app out. A sync happens only when you press **Refresh Data**, when something
+own, and the background session renewal sends only the refresh token to the
+auth gateway. A sync happens only when you press **Refresh Data**, when something
 calls `homeassistant.update_entity` on any of the car's entities, or after a
 command you send. Each sync fetches **everything**. Automations that read car
 state act on stale data unless they sync first, and a failed sync is shown on

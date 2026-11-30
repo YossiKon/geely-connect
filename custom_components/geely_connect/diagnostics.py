@@ -51,6 +51,10 @@ _REDACT = {
     # as refresh_token beside its JWT as access_token (listed above). Both
     # spellings, so this list is never a step behind redact()'s match.
     "refresh_token", "refreshToken",
+    # The user id that session was issued to, and two more tokens its
+    # exchange answers with.
+    "session_user_id", "sessionUserId",
+    "idToken", "id_token", "tcToken", "tc_token",
     # The new platform's per-vehicle x-vin token - a capability secret that
     # addresses and controls the car. redact() (the first pass) already masks
     # it by normalised name; this is the belt to that pass's braces.

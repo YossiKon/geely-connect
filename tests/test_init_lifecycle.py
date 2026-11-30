@@ -591,10 +591,12 @@ def test_a_restart_hands_the_kept_session_pair_to_the_client():
     renews with the refresh token instead of spending cidpsso (#101)."""
     m = _mod()
     ok, hass, entry, api, coord, _ = _setup(
-        m, entry=_entry(access_token="jwt-kept", refresh_token="rt-kept"))
+        m, entry=_entry(access_token="jwt-kept", refresh_token="rt-kept",
+                        session_user_id="uid-kept"))
     assert ok is True
     assert api.kw["access_token"] == "jwt-kept"
     assert api.kw["refresh_token"] == "rt-kept"
+    assert api.kw["session_user_id"] == "uid-kept"
 
 
 def _session_writes(entry_extra, takes):
@@ -622,11 +624,12 @@ def _session_writes(entry_extra, takes):
 
 def test_a_renewed_session_pair_is_kept_in_the_entry_only_when_it_changes():
     m, hass, entry, coord, writes = _session_writes(
-        {}, [("jwt-1", "rt-1"), None, ("jwt-1", "rt-1"), ("jwt-2", "rt-1")])
+        {}, [("jwt-1", "rt-1", "uid-1"), None, ("jwt-1", "rt-1", "uid-1"),
+             ("jwt-2", "rt-1", "uid-1")])
     # The first refresh ran inside setup, before the bundle existed.
     assert writes == [dict(entry.data)]
-    assert (entry.data["access_token"], entry.data["refresh_token"]) == (
-        "jwt-1", "rt-1")
+    assert (entry.data["access_token"], entry.data["refresh_token"],
+            entry.data["session_user_id"]) == ("jwt-1", "rt-1", "uid-1")
     bundle = hass.data["geely_connect"]["e1"]
     asyncio.run(coord.refresh())                 # no renewal
     asyncio.run(coord.refresh())                 # the same pair handed back
@@ -637,6 +640,15 @@ def test_a_renewed_session_pair_is_kept_in_the_entry_only_when_it_changes():
     assert entry.data["access_token"] == "jwt-2"
     assert bundle.get("_skip_reload_once") is True, \
         "the write flags itself so the update listener skips the reload"
+
+
+def test_a_session_renewed_by_a_poll_that_then_failed_is_still_kept():
+    m, hass, entry, coord, writes = _session_writes(
+        {}, [None, ("jwt-2", "rt-1", "uid-1")])
+    api = hass.data["geely_connect"]["e1"]["api"]
+    api.status_results = [ValueError("boom")]
+    asyncio.run(coord.refresh())
+    assert len(writes) == 1 and entry.data["access_token"] == "jwt-2"
 
 
 def _keepalive_setup(applies=True, keep=None, takes=()):
@@ -684,12 +696,12 @@ def _keepalive_setup(applies=True, keep=None, takes=()):
 
 
 def test_the_session_keepalive_runs_while_a_refresh_token_is_held():
-    """Super Eco's 2 h cap and Manual mode renew only after the JWT expired,
-    which the PUT refuses (#101): a gateway-only timer keeps it alive."""
-    s = _keepalive_setup(takes=[None, ("jwt-k", "rt-k")])
+    """Super Eco's 2 h cap and Manual mode would renew only after the session
+    expired (#101): a gateway-only timer keeps it alive."""
+    s = _keepalive_setup(takes=[None, ("jwt-k", "rt-k", "uid-k")])
     assert len(s.timers) == 1
     hass_, action, interval, name = s.timers[0]
-    assert hass_ is s.hass and interval.total_seconds() == 50 * 60
+    assert hass_ is s.hass and interval.total_seconds() == 10 * 60
     assert name and "keepalive" in name
     calls, writes = list(s.api.calls), len(s.writes)
     data = s.coord.data
@@ -738,7 +750,8 @@ def test_a_tick_for_an_entry_that_is_gone_writes_nothing():
         hass.data["geely_connect"]["e1"]["api"] = object()
 
     for gone in (removed, replaced):
-        s = _keepalive_setup(keep=gone, takes=[None, ("jwt-k", "rt-k")])
+        s = _keepalive_setup(keep=gone,
+                             takes=[None, ("jwt-k", "rt-k", "uid-k")])
         asyncio.run(s.timers[0][1](None))
         assert s.api.kept == 1 and s.writes == [], gone.__name__
         asyncio.run(s.timers[0][1](None))
@@ -768,12 +781,14 @@ def test_a_failing_keepalive_never_escalates():
 
 
 def test_a_session_without_a_refresh_token_clears_only_a_kept_pair():
-    _, _, entry, _, writes = _session_writes({}, [("", "")])
+    _, _, entry, _, writes = _session_writes({}, [("", "", "")])
     assert writes == [] and "access_token" not in entry.data
     _, _, entry, _, writes = _session_writes(
-        {"access_token": "jwt-old", "refresh_token": "rt-old"}, [("", "")])
+        {"access_token": "jwt-old", "refresh_token": "rt-old",
+         "session_user_id": "uid-old"}, [("", "", "")])
     assert len(writes) == 1
-    assert (entry.data["access_token"], entry.data["refresh_token"]) == ("", "")
+    assert (entry.data["access_token"], entry.data["refresh_token"],
+            entry.data["session_user_id"]) == ("", "", "")
 
 
 def _uae_hass(keys):

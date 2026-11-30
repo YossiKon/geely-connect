@@ -63,6 +63,7 @@ from .const import (
     CONF_POLL_MODE,
     CONF_REFRESH_TOKEN,
     CONF_REGION,
+    CONF_SESSION_USER_ID,
     CONF_USER_ID,
     CONF_VEHICLE_MODEL_CODE,
     CONF_VEHICLE_NICKNAME,
@@ -98,9 +99,10 @@ PLATFORMS: list[str] = [
     "lock", "climate", "switch", "select", "cover", "button", "time",
 ]
 
-# How often the session keepalive asks whether the JWT is due (#101). Due at
-# minute 60 of 120, a tick renews it by minute 110 at the latest (expiry 119).
-_SESSION_KEEPALIVE = timedelta(minutes=50)
+# How often the session keepalive asks whether the JWT is due (#101); a tick
+# not due is a clock read. Due at minute 60 of 120, a renewal that keeps
+# failing is retried about every 5 minutes until expiry.
+_SESSION_KEEPALIVE = timedelta(minutes=10)
 
 
 def _resolve_device_name(entry_data: dict) -> str:
@@ -719,6 +721,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             mint_host=backend.get("mint_host"),
             access_token=d.get(CONF_ACCESS_TOKEN),
             refresh_token=d.get(CONF_REFRESH_TOKEN),
+            session_user_id=d.get(CONF_SESSION_USER_ID),
         )
 
     _SUCCESS_CODES = {1000, "1000", 10000000, "10000000", None}
@@ -789,17 +792,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             pass
 
     def _keep_jwt_pair() -> None:
-        """Write the original platform's renewed JWT and refresh token into
-        the entry (#101), so a restart renews with them instead of spending
-        the cidpsso token. Only a changed pair is written, and the write
-        flags itself so the update listener skips its reload."""
+        """Write the original platform's renewed JWT, refresh token and the
+        user id they were issued to into the entry (#101), so a restart renews
+        with them instead of spending the cidpsso token. Only a changed
+        session is written, flagged so the update listener skips its reload."""
         take_jwt = getattr(api, "take_renewed_jwt", None)
-        pair = take_jwt() if take_jwt is not None else None
-        kept = (entry.data.get(CONF_ACCESS_TOKEN, ""),
-                entry.data.get(CONF_REFRESH_TOKEN, ""))
-        if pair is not None and pair != kept:
+        session = take_jwt() if take_jwt is not None else None
+        keys = (CONF_ACCESS_TOKEN, CONF_REFRESH_TOKEN, CONF_SESSION_USER_ID)
+        kept = tuple(entry.data.get(key, "") for key in keys)
+        if session is not None and session != kept:
             new_data = dict(entry.data)
-            new_data[CONF_ACCESS_TOKEN], new_data[CONF_REFRESH_TOKEN] = pair
+            new_data.update(zip(keys, session))
             bucket = hass.data.get(DOMAIN, {}).get(entry.entry_id)
             if isinstance(bucket, dict):
                 bucket["_skip_reload_once"] = True
@@ -923,9 +926,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     bucket["_skip_reload_once"] = True
                 hass.config_entries.async_update_entry(entry, data=new_data)
                 _LOGGER.info("zeekr: session silently renewed; entry updated")
-
-        # The original platform's session pair, after any renewal this poll.
-        _keep_jwt_pair()
 
         # The verdict every reader of this snapshot follows - the flags below,
         # the interval, the Charger Connection label, Charge Complete and the
@@ -1091,12 +1091,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 coordinator, schedule_result, schedule_started)
         return data
 
+    async def _async_poll():
+        try:
+            return await _async_update()
+        finally:
+            # A session renewed this poll is kept even if the poll then failed.
+            _keep_jwt_pair()
+
     coordinator = DataUpdateCoordinator(
         hass,
         _LOGGER,
         name=DOMAIN,
         config_entry=entry,
-        update_method=_async_update,
+        update_method=_async_poll,
         # None means "never schedule an update yourself" - manual mode.
         update_interval=None if _MANUAL else timedelta(seconds=profile["base"]),
     )
@@ -1211,9 +1218,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _LOGGER.debug("session keepalive failed: %s",
                           api.without_secrets(e))
 
-    # Super Eco's 2 h cap and Manual mode would renew only after the JWT has
-    # expired, which the refresh token's PUT refuses (#101). Each tick checks
-    # whether a refresh token is held; APAC and Geely EM get no timer.
+    # Super Eco's 2 h cap and Manual mode would renew only after the session
+    # expired (#101); a PUT made then is untested. Each tick checks whether a
+    # refresh token is held; APAC and Geely EM get no timer.
     applies = getattr(api, "session_keepalive_applies", None)
     if applies is not None and applies():
         entry.async_on_unload(async_track_time_interval(
