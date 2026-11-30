@@ -704,6 +704,14 @@ class GeelySensor(CoordinatorEntity, _AutoPrecision):
         if (self._placeholder is not None and type(val) is type(self._placeholder)
                 and val == self._placeholder):
             return None
+        # Relative humidity cannot pass 100 %. Over ten days one EX5 sent
+        # `relHumSts` mostly between 142 and 160, and 112, beside plausible
+        # readings of 58 and 68 (#136). What that car's number means is not
+        # known yet, so a reading outside 0-100 is unknown rather than a graph
+        # of impossible air.
+        if (self._key == "cabin_humidity" and isinstance(val, float)
+                and not 0 <= val <= 100):
+            return None
         # The car publishes exteriorTempValidity beside the reading, and a
         # false flag means the number is whatever was last in that slot - 130
         # on a car sitting in 25-28 °C air (#24). Gated before the offset

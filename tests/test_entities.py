@@ -777,6 +777,42 @@ def test_altitude_is_unknown_when_the_car_omits_it():
     assert _altitude("").native_value is None
 
 
+# ----------------------------- #136: cabin humidity -------------------------
+
+def _humidity(value):
+    """The cabin-humidity sensor over a pollutionStatus carrying `relHumSts`."""
+    import copy
+    data = copy.deepcopy(STATUS)
+    add = data["vehicleStatus"]["additionalVehicleStatus"]
+    add.setdefault("pollutionStatus", {})["relHumSts"] = value
+
+    class C(_Coord):
+        pass
+    C.data = data
+    sensor = load("sensor")
+    spec = next(s for s in sensor.SENSOR_SPECS if s[0] == "cabin_humidity")
+    return sensor.GeelySensor(C(), FAKE_VIN, "Geely EX5 (0000)", *spec,
+                              pressure_unit="psi")
+
+
+def test_cabin_humidity_past_100_percent_is_unknown():
+    """Over ten days one EX5 sent `relHumSts` mostly between 142 and 160, and
+    112, beside plausible 58 and 68 (#136). Relative humidity cannot pass
+    100 %, and what that car's number means is not known yet, so such a
+    reading is unknown rather than a graph of impossible air - and so is one
+    below zero, or one that is not a number at all. The two readings the
+    sensor was promoted on (#43), 52 and 27, still pass, and so do both ends
+    of the scale, which this change leaves as they were."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    for raw in ("112", "142", "160", 100.5, "-1", "nan", "inf", "-inf"):
+        assert _humidity(raw).native_value is None, raw
+    for raw, want in (("52", 52.0), ("27", 27.0), (58, 58.0), ("68", 68.0),
+                      ("0", 0.0), ("100", 100.0)):
+        assert _humidity(raw).native_value == want, raw
+    assert _humidity(None).native_value is None
+
+
 # --------------------------- #24: exteriorTempValidity ----------------------
 
 def _ext_temp(temp, validity=None, offset=0.0):

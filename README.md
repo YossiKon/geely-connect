@@ -382,7 +382,7 @@ attributes (`method`, `at_measured_consumption_km`, `car_estimate_scaled_km`).
 | Entity | Description |
 |---|---|
 | Interior Temperature | Cabin temperature (°C) |
-| Cabin Humidity | Relative humidity inside the car (%) |
+| Cabin Humidity | Relative humidity inside the car (%). A reading outside 0-100 % shows as unknown: one EX5 reports numbers up to 160 that are not yet understood ([#136](https://github.com/YossiKon/geely-connect/issues/136)) |
 | Exterior Temperature | Outside temperature (°C) - **treat with suspicion**, see [Outside temperature](#outside-temperature) |
 | Steering Wheel Heating | On / off, on the trims that have it. A car that reports 0 does not have the feature, and the entity reads unknown rather than a confident "off" ([#4](https://github.com/YossiKon/geely-connect/issues/4)) |
 
