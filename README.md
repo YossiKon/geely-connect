@@ -581,9 +581,11 @@ Manual runs **no timer at all**: Home Assistant never contacts the car on its
 own, so the integration never signs the phone app out. A sync happens only when you press **Refresh Data**, when something
 calls `homeassistant.update_entity` on any of the car's entities, or after a
 command you send. Each sync fetches **everything**. Automations that read car
-state act on stale data unless they sync first, and a failed sync is shown on
-the Refresh Data button rather than hidden. Sync on your own schedule - this
-polls once an hour, during the day:
+state act on stale data unless they sync first. A failed sync turns
+**Connected** off at once. The Refresh Data press can stay quiet for up to two
+failed syncs in a row (like every mode, Manual can ride those out on the last
+snapshot), so Connected, not the press, is the signal to watch. Sync on your
+own schedule - this polls once an hour, during the day:
 
 ```yaml
 automation:
