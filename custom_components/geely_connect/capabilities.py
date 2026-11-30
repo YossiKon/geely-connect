@@ -243,10 +243,11 @@ def parse(items: list[dict]) -> dict[str, Any]:
     # row - `remote_lock_unlock`, valueEnum and control_devices `Front_trunk`
     # (#72) - and an EX2 Max's names it the same way; the button has opened its
     # frunk. The new platform lists one only as the unlock target `hood` (#88),
-    # which has no entity yet. Unlike the flags around it this one is read on
-    # presence only: no EX5 or Starray has a frunk, so a catalogue that does not
-    # name it, or no catalogue at all, gets no Unlock Frunk button rather than
-    # one that cannot work.
+    # which button.py reads itself, on the vehicle-token route alone (#135).
+    # Unlike the flags around it this one is read on presence only: no EX5 or
+    # Starray has a frunk, so a catalogue that does not name it, or no
+    # catalogue at all, gets no Unlock Frunk button rather than one that
+    # cannot work.
     lu = by_id.get("remote_lock_unlock") or {}
     devices = _targets(lu) | _split(_params_to_dict(lu).get("control_devices"))
     if enabled("remote_lock_unlock") and "front_trunk" in {d.lower() for d in devices}:

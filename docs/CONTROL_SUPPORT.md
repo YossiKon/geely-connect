@@ -10,12 +10,15 @@ its climate panel. The native departure action accepts a vehicle entity
 selector, and the script blueprint provides a Start/Stop workflow using the
 existing vehicle request.
 
-Lights-only flashing and EM frunk release remain unexposed. Captured mappings
-suggest `RHL` with `light-flash` and `RDU start` with target `hood`, respectively,
-but neither has an owner-confirmed physical result. Catalogue declarations
-alone do not establish safe command direction: EM doors and boot use `stop` to
-open. Each needs an owner to run the action and report what the car actually
-does before it becomes a button. The E2/EX2's existing frunk button is unchanged.
+Lights-only flashing remains unexposed. A captured mapping suggests `RHL` with
+`light-flash`, but it has no owner-confirmed physical result. Catalogue
+declarations alone do not establish safe command direction: EM doors and boot
+use `stop` to open. It needs an owner to run the action and report what the car
+actually does before it becomes a button. EM frunk release went through that
+step: `RDU start` with target `hood`, run on an Australian EX2, released the
+frunk, so the Unlock Frunk button now sends it on the EM vehicle-token route
+([#135](https://github.com/YossiKon/geely-connect/issues/135)). The E2/EX2's
+existing frunk button is unchanged.
 
 ## Control inventory
 
@@ -38,9 +41,9 @@ vehicle-token route; its older fallback route has different capabilities.
 | Window ventilation | Switch, cards | Mapped on both routes; E2 motion owner-confirmed, read-back still a separate issue. |
 | Sunroof | Cover, full card | Fitted hardware required; EM catalogue gating remains unresolved (#63). |
 | Sunshade | Cover, full card | Same fitted-feature limitation. |
-| Boot unlatch | Button, cards | Releases a latch; does not power the gate open. Confirmed on three cars; on one car of four, the indicators flash and the latch does not move ([#20](https://github.com/YossiKon/geely-connect/issues/20)). |
+| Boot unlatch | Button, cards | Releases a latch; does not power the gate open. Confirmed on three cars on the original route. On one Australian EX2 on the EM vehicle-token route, Trunk Lock read unlocked seconds after the request ([#135](https://github.com/YossiKon/geely-connect/issues/135)). On one other car the indicators flash and the latch does not move ([#20](https://github.com/YossiKon/geely-connect/issues/20)). |
 | Powered EX5 boot | No supported control | Inspected EX5 firmware lacks a remote open handler ([#20](https://github.com/YossiKon/geely-connect/issues/20)). |
-| Frunk release | Existing E2/EX2 button | Owner-confirmed E2/EX2 request preserved. EM hood mapping remains unexposed pending owner confirmation. |
+| Frunk release | Button | Owner-confirmed E2/EX2 request preserved. On EM, the catalogue's `hood` unlock target, on the vehicle-token route only; confirmed on one Australian EX2 ([#135](https://github.com/YossiKon/geely-connect/issues/135)). |
 | Charging start/stop | Switch, cards | Both routes mapped where supported. E2 1.0 catalogues without an actual charge switch are excluded. |
 | Charging schedule | Switch and start/end time entities, full card | Original slots 6/2 and EM mappings. Off-state edits can be discarded on original APAC ([#123](https://github.com/YossiKon/geely-connect/issues/123)); do not assume an acknowledgement persisted. |
 | Charge connector release | No independent control | The reported latch follows door locks; stopping charge is not a separate release command. |

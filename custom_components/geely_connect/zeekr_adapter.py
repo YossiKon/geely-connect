@@ -233,7 +233,7 @@ def _translate_command(service_id: str, command: str,
         target = p.get("target")
         if target == "trunk":                       # tailgate
             return "RDU", "stop", [{"key": "target", "value": "trunk"}]
-        if target == "hood":                        # frunk (no entity yet)
+        if target == "hood":                        # frunk: Unlock Frunk (#135)
             return "RDU", "start", [{"key": "target", "value": "hood"}]
         if target:
             return None

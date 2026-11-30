@@ -14,6 +14,9 @@
   Unlock Frunk    → rlu / [{operation: "1"}, {rlu.target: "1"}]
       Only where the catalogue names a front trunk (an E2's does, #72). The
       E2's app sends it; fired from Home Assistant it popped an EX2 Max's frunk.
+                    RDU_2 / [{target: "hood"}]  on Geely EM's vehicle-token
+      route, where the catalogue names the frunk as the unlock target `hood`.
+      Fired from Home Assistant it released an Australian EX2's frunk (#135).
 
 Rapid warming / cooling are exposed as climate.preset_modes - see
 climate.py - because they're a "set the climate to a mode" action, not
@@ -44,6 +47,8 @@ from .const import (
     SERVICE_FIND_CAR,
     SERVICE_FIND_CAR_PARAMS,
     SERVICE_FRUNK,
+    SERVICE_FRUNK_HOOD,
+    SERVICE_FRUNK_HOOD_PARAMS,
     SERVICE_FRUNK_PARAMS,
     SERVICE_TAILGATE,
     SERVICE_TAILGATE_1_0,
@@ -86,6 +91,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add_entitie
         entities.append(GeelyTelematicsButton(
             hass, bundle, "unlock_frunk", "Unlock Frunk", "mdi:car",
             SERVICE_FRUNK, SERVICE_FRUNK_PARAMS))
+    # The same button on a Geely EM car, whose new-gateway catalogue names the
+    # frunk as the unlock target `hood` (#135). Built only while the entry
+    # reads that catalogue and sends on the vehicle-token route, and the press
+    # checks the route again - see GeelyTokenRouteButton.
+    elif ("hood" in (caps.get("unlock.targets") or ())
+          and getattr(bundle["api"], "enc_vin", "")):
+        entities.append(GeelyTokenRouteButton(
+            hass, bundle, "unlock_frunk", "Unlock Frunk", "mdi:car",
+            SERVICE_FRUNK_HOOD, SERVICE_FRUNK_HOOD_PARAMS))
 
     # Manual "Refresh now" - forces an immediate poll, bypassing the back-off.
     entities.append(GeelyRefreshButton(hass, bundle))
@@ -172,5 +186,23 @@ class GeelyTelematicsButton(ButtonEntity):
             raise HomeAssistantError(f"Geely {self._service_id} failure: {said}") from None
         _LOGGER.debug("Geely button %s response: %s", self._service_id,
                       self._api.without_secrets(redact(resp)))
+
+
+class GeelyTokenRouteButton(GeelyTelematicsButton):
+    """A request seen working only on Geely EM's vehicle-token route: the
+    frunk's `hood` target (#135).
+
+    Without a token, ZeekrAdapter sends a command on the original platform's
+    route, where RDU_2 unlocked a whole E2 whatever the target (#72). The
+    token is set before the platforms load, and a change of it reloads the
+    entry, so a press should always find it. The press checks anyway, so the
+    rule does not rest on the token never changing."""
+
+    async def async_press(self) -> None:
+        if not getattr(self._api, "enc_vin", ""):
+            raise HomeAssistantError(
+                f"Geely {self._service_id}: sent only with the Geely EM "
+                "vehicle token, and this entry has none")
+        await super().async_press()
 
 

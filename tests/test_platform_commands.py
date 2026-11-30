@@ -10,6 +10,7 @@ All coordinates in fixtures are obviously fake (0.0 / 51.5-style values) and
 only FAKE_VIN ever appears; error-message tests also assert the VIN stays out.
 """
 import asyncio
+import json
 
 from conftest import FAKE_VIN, have_homeassistant, load
 from run import skip
@@ -467,6 +468,94 @@ def test_unlock_frunk_fires_the_e2_apps_rlu_in_the_ordinary_body():
     # The boot keeps its own request beside it.
     asyncio.run(_by_uid(got, "btn_unlock_trunk").async_press())
     assert api.calls[-1] == ("RTU", [], "start", 0)
+
+
+class _RouteApi(RecorderApi):
+    """A Geely EM entry as button.py sees it: `enc_vin` is the vehicle token
+    in use, "" for an entry left on the original platform's route."""
+
+    def __init__(self, enc_vin):
+        super().__init__()
+        self.enc_vin = enc_vin
+
+
+_EM_FRUNK_CAPS = {"unlock.enabled": True, "unlock.targets": ["door", "hood", "trunk"]}
+
+
+def test_unlock_frunk_on_geely_em_needs_the_hood_target_and_the_token_route():
+    """A Geely EM catalogue names the frunk as the unlock target `hood`
+    (C_RDU_2_1). The button exists only where the entry also sends on the
+    vehicle-token route, the one route a press has released a frunk on (#135):
+    on the original platform's route RDU_2 unlocked a whole E2 whatever the
+    target (#72)."""
+    _need_ha()
+    uid = f"geely_{FAKE_VIN}_btn_unlock_frunk"
+    # The original client has no token at all; an EM entry without one sends
+    # on the original platform's route.
+    for api in (RecorderApi(), _RouteApi("")):
+        _, got = _setup_buttons(_bundle(api=api, caps=_EM_FRUNK_CAPS))
+        assert uid not in {e._attr_unique_id for e in got}, api
+    # The token route, but a catalogue with no front trunk (an EX5 on EM).
+    _, got = _setup_buttons(_bundle(api=_RouteApi("opaque-token"),
+                                    caps={"unlock.targets": ["door", "trunk"]}))
+    assert uid not in {e._attr_unique_id for e in got}
+    # Both: the button, sending the target the catalogue names.
+    api = _RouteApi("opaque-token")
+    _, got = _setup_buttons(_bundle(api=api, caps=_EM_FRUNK_CAPS))
+    assert _by_uid(got, "btn_unlock_frunk")._attr_name == "Unlock Frunk"
+    asyncio.run(_by_uid(got, "btn_unlock_frunk").async_press())
+    assert api.calls == [("RDU_2", [{"key": "target", "value": "hood"}], "start", 0)]
+    # Flags naming the frunk both ways build one entity, not two with the
+    # same unique id.
+    _, got = _setup_buttons(_bundle(api=_RouteApi("opaque-token"),
+                                    caps={**_EM_FRUNK_CAPS, "frunk.enabled": True}))
+    assert [e._attr_unique_id for e in got].count(uid) == 1
+
+
+def test_unlock_frunk_on_geely_em_refuses_a_press_without_the_token():
+    """The press checks the route itself: should the token ever be gone, the
+    request is refused in Home Assistant rather than sent on the original
+    platform's route, where RDU_2 unlocked a whole E2 whatever the target
+    (#72)."""
+    _need_ha()
+    api = _RouteApi("opaque-token")
+    _, got = _setup_buttons(_bundle(api=api, caps=_EM_FRUNK_CAPS))
+    api.enc_vin = ""
+    msg = _expect_ha_error(_by_uid(got, "btn_unlock_frunk").async_press())
+    assert "vehicle token" in msg and FAKE_VIN not in msg, msg
+    assert api.calls == []
+
+
+def test_unlock_frunk_on_geely_em_goes_out_as_rdu_start_hood():
+    """The whole chain on the real classes, with only the client's _request
+    replaced: the EX2's catalogue rows, translated and parsed, build the
+    button, and a press reaches the new route's control endpoint as RDU,
+    start, target=hood - the request that released the frunk (#135)."""
+    _need_ha()
+    zad = load("zeekr_adapter")
+    rows = [{"functionCategory": "remote_control", "functionCode": code,
+             "functionName": "", "paramCode": param, "paramValueUse": "Y"}
+            for code, param in (("remote_control_unlock_2", "control_device"),
+                                ("C_RDU_2_1", None), ("C_RDU_2_2", None))]
+    caps = load("capabilities").parse(zad.translate_capabilities(rows))
+    api = zad.ZeekrAdapter(
+        email="user@example.com", vin=FAKE_VIN, user_id="mock-uid",
+        access_token="mock-at", refresh_token="mock-rt", hf_token="mock-hf",
+        hf_expiry=10 ** 15, gateway="https://unused.invalid",
+        enc_vin="opaque-token")
+    sent = []
+
+    def _request(method, path, *, body=b"", query="", hide=()):
+        sent.append((method, path, json.loads(body or b"{}")))
+        return {"code": "000000", "msg": "ok", "data": {"sessionId": "s1"}}
+
+    api._client._request = _request
+    _, got = _setup_buttons(_bundle(api=api, caps=caps))
+    asyncio.run(_by_uid(got, "btn_unlock_frunk").async_press())
+    assert sent == [("POST", "/ms-remote-control/v1.0/remoteControl/control",
+                     {"command": "start", "serviceId": "RDU",
+                      "setting": {"serviceParameters": [
+                          {"key": "target", "value": "hood"}]}})], sent
 
 
 def test_button_rejection_becomes_homeassistanterror():

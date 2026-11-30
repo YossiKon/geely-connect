@@ -430,6 +430,17 @@ SERVICE_FRUNK        = "rlu"
 SERVICE_FRUNK_PARAMS = [{"key": "operation", "value": "1"},
                         {"key": "rlu.target", "value": "1"}]
 
+# The front trunk on a Geely EM car (#135). Its new-gateway catalogue names the
+# frunk as code C_RDU_2_1, which zeekr_adapter turns into the unlock target
+# `hood`, and on the vehicle-token route the adapter sends this as RDU, start,
+# target=hood - the direction captured from the app. Fired from Home Assistant
+# on an Australian EX2 (2026-11-27), it released the frunk and the Hood sensor
+# read open. One car so far. The button sends it only on that route: on the
+# original platform's route RDU_2 unlocked a whole E2 whatever the target
+# (above).
+SERVICE_FRUNK_HOOD        = "RDU_2"
+SERVICE_FRUNK_HOOD_PARAMS = [{"key": "target", "value": "hood"}]
+
 # --- Climate (AVD-verified 2026-05-01) ---
 # Master serviceId for AC, defrost, seat heat, seat vent on the Android app.
 SERVICE_CLIMATE = "RCE_2"

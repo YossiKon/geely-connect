@@ -433,7 +433,7 @@ banner print `mi` and `mph` when that is what the entity is in
 
 | Entity | Description |
 |---|---|
-| Door Driver / Passenger / Rear-Left / Rear-Right, Trunk, Hood | Open / closed. On an EX2 Max and an E2, **Hood** reads open while the frunk is up ([#72](https://github.com/YossiKon/geely-connect/issues/72)) |
+| Door Driver / Passenger / Rear-Left / Rear-Right, Trunk, Hood | Open / closed. On an EX2 Max and an E2, **Hood** reads open while the frunk is up ([#72](https://github.com/YossiKon/geely-connect/issues/72)), and so it did on an Australian EX2 on Geely EM ([#135](https://github.com/YossiKon/geely-connect/issues/135)) |
 | Driver Seatbelt | *Safe* / *Unsafe* ([#72](https://github.com/YossiKon/geely-connect/issues/72)) |
 | Trunk Lock | The tailgate's own latch, not whether the gate is open - the way to tell whether **Unlock Trunk** did anything on your car ([#20](https://github.com/YossiKon/geely-connect/issues/20)) |
 | Park Brake Engaged | On / off for automations, beside the *Park Brake* text sensor. A code the integration doesn't know reads unknown rather than *released* ([#41](https://github.com/YossiKon/geely-connect/issues/41)) |
@@ -505,8 +505,8 @@ off removes them again.
 | Control | Actions |
 |---|---|
 | **Lock** | Lock / unlock the doors |
-| **Trunk** | Releases the tailgate latch - the same action as the official app's tailgate button - and the gate re-locks itself after a short window if nobody lifts it. The latch is confirmed releasing on the EX5 Tech, the EX5 Inspire standard range and the P145 PHEV; on one other car the indicators flash and the latch does not move, so watch the **Trunk Lock** sensor to see which your car does. The powered open cannot be reached remotely: the car's control module has no handler for it, so only the key fob and the car's own screen open the gate ([#20](https://github.com/YossiKon/geely-connect/issues/20)). On the E2, the Colombian EX2 and the EX2 Max it sends the E2 app's own request. **Confirmed on an E2**: the boot unlocks and the other doors stay locked ([#72](https://github.com/YossiKon/geely-connect/issues/72)) |
-| **Frunk** | Releases the front trunk, with the request the E2's own app sends: it popped the frunk on an EX2 Max, and opens it on an E2. Only on a car whose capability catalogue names a front trunk - so far the E2 and the EX2 Max ([#72](https://github.com/YossiKon/geely-connect/issues/72)) |
+| **Trunk** | Releases the tailgate latch - the same action as the official app's tailgate button - and the gate re-locks itself after a short window if nobody lifts it. The latch is confirmed releasing on the EX5 Tech, the EX5 Inspire standard range and the P145 PHEV. On an Australian EX2 on Geely EM, Trunk Lock read unlocked seconds after the request this button sends there ([#135](https://github.com/YossiKon/geely-connect/issues/135)). On one other car the indicators flash and the latch does not move, so watch the **Trunk Lock** sensor to see which your car does. The powered open cannot be reached remotely: the car's control module has no handler for it, so only the key fob and the car's own screen open the gate ([#20](https://github.com/YossiKon/geely-connect/issues/20)). On the E2, the Colombian EX2 and the EX2 Max it sends the E2 app's own request. **Confirmed on an E2**: the boot unlocks and the other doors stay locked ([#72](https://github.com/YossiKon/geely-connect/issues/72)) |
+| **Frunk** | Releases the front trunk. On the E2 and the EX2 Max it sends the request the E2's own app sends: it popped the frunk on an EX2 Max, and opens it on an E2 ([#72](https://github.com/YossiKon/geely-connect/issues/72)). On Geely EM it sends the new platform's front-trunk unlock, through the vehicle token only: **confirmed on an Australian EX2**, where the frunk released and the **Hood** sensor read open ([#135](https://github.com/YossiKon/geely-connect/issues/135)). Only on a car whose capability catalogue names a front trunk |
 | **Climate (remote pre-conditioning)** | On / off, set temperature (15.5-28.5 °C), Rapid Warming and Rapid Cooling. The rapid presets drive the setpoint to the extreme the car allows and, inside the same single request, ask for both front seats at the highest level - heat when warming, ventilation when cooling. On a car with a heated steering wheel, rapid warming asks for the wheel too, **confirmed on a real car to heat the wheel** ([#4](https://github.com/YossiKon/geely-connect/issues/4)). If the cabin obeys and the seats do not, see [Rapid warming / cooling and the seats](#rapid-warming--cooling-and-the-seats). It reflects remote pre-climate only: the cloud does not report manual cabin HVAC. On the E2, the Colombian EX2 and the EX2 Max it uses the E2 app's request, in whole degrees from 16 to 28 °C; the rapid presets did nothing on the E2 ([#72](https://github.com/YossiKon/geely-connect/issues/72)) |
 | **Seat heating** | Driver and passenger (rear if supported): Off / Low / Medium / High |
 | **Seat ventilation** | Driver and passenger (rear if supported) |
@@ -633,7 +633,9 @@ at startup from your account's `powerType` and the car's own telemetry.
   [the platform's own section](#the-new-geely-em-zeekr-platform--a-different-experimental-model).
 - **Unlock Frunk** appears only on a car whose capability catalogue names a front
   trunk - so far the E2 and the EX2 Max
-  ([#72](https://github.com/YossiKon/geely-connect/issues/72)).
+  ([#72](https://github.com/YossiKon/geely-connect/issues/72)), and, through the
+  vehicle token, an Australian EX2 on Geely EM
+  ([#135](https://github.com/YossiKon/geely-connect/issues/135)).
 - **Plugged In (reported)** appears only on cars whose catalogue declares the
   E2's charging scheme ([#129](https://github.com/YossiKon/geely-connect/issues/129)).
 
@@ -825,7 +827,10 @@ token - remote commands through the new gateway's own control route: find /
 lights (confirmed by two owners), windows, sunshade and vent, rapid heat / cool,
 G-Clean, seat and steering-wheel heat, defrost, the GPS position wake, and door
 lock / unlock, held back until a second owner had run the cycle on his own car,
-because a reversed mapping there would open a car instead of securing it. A
+because a reversed mapping there would open a car instead of securing it. Another
+owner confirmed the frunk release at the car, and on the same car Trunk Lock
+read unlocked seconds after the tailgate request
+([#135](https://github.com/YossiKon/geely-connect/issues/135)). A
 service the catalogue does not cover answers with a clear "not mapped" error
 rather than a guessed body.
 
