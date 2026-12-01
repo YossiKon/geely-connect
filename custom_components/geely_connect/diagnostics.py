@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import os
 from collections.abc import Callable, Mapping
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
@@ -366,13 +367,27 @@ def _polling(bundle: dict, coordinator: Any, held: tuple) -> dict[str, Any]:
     poll.pop("sig", None)
     interval = getattr(coordinator, "update_interval", None)
     last = getattr(coordinator, "last_exception", None)
+    ok = getattr(coordinator, "last_update_success", None)
+    contact = getattr(coordinator, "geely_last_successful_contact", None)
     return {
         "cycle": poll.get("cycle"),
         "unchanged_polls": poll.get("idle"),
         "force_secondary_pending": bool(poll.get("force_secondary")),
         "interval_seconds": (interval.total_seconds()
                              if interval is not None else None),
-        "last_update_success": getattr(coordinator, "last_update_success", None),
+        "last_update_success": ok,
+        # What the Connected sensor shows, worked out as it works it out
+        # (binary_sensor.GeelyConnectivity). A status read that fails within
+        # the grace hands back the last snapshot, so last_update_success stays
+        # true while this turns false, and last_exception is whatever error
+        # came before it: Home Assistant never clears that one. The status
+        # read's own flag is not reported alone: an auth failure or an error
+        # code raises without clearing it.
+        "connected": (bool(ok and getattr(coordinator, "geely_status_success", True))
+                      if ok is not None else None),
+        # The time Last Updated shows; none before the first good read.
+        "last_successful_status_read": (contact.isoformat()
+                                        if isinstance(contact, datetime) else None),
         "last_exception": (hide_values(str(last), held) if last else "")[:300],
     }
 

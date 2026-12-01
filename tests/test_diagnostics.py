@@ -18,7 +18,9 @@ USER_ID = "8817263412"
 LAT, LON = 32.0853123, 34.7817456
 
 
-def _report():
+def _report(**coordinator):
+    """The report for one original-platform car; `coordinator` sets or
+    overrides attributes on its coordinator."""
     diag = load("diagnostics")
 
     class Coord:
@@ -62,9 +64,13 @@ def _report():
              "ms": 190},
         ]
 
+    coord = Coord()
+    for name, value in coordinator.items():
+        setattr(coord, name, value)
+
     class Hass:
         data = {"geely_connect": {"e1": {
-            "coordinator": Coord(),
+            "coordinator": coord,
             "api": Api(),
             "poll_state": {"cycle": 41, "idle": 7, "sig": "9f2c1d",
                            "force_secondary": True},
@@ -139,6 +145,36 @@ def test_the_report_says_why_the_data_is_as_old_as_it_is():
     assert p["force_secondary_pending"] is True
     assert "status fetch failed" in p["last_exception"]
     assert "sig" not in p, "the opaque change hash is noise in a report"
+
+
+def test_the_report_says_what_connected_says():
+    """A status read that fails within the grace hands the coordinator the
+    last snapshot, so last_update_success stays true and last_exception still
+    shows whatever error came before, while Connected is off. The report says
+    what the Connected sensor says, worked out the same way, in all four
+    combinations: an auth failure or an error code leaves the status read's
+    flag true while the update fails, so the flag alone would say the wrong
+    thing. And it gives the time of the last good status read."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    import types
+    connectivity = load("binary_sensor").GeelyConnectivity
+    at = datetime.datetime(2026, 11, 30, 21, 5, tzinfo=datetime.timezone.utc)
+    for ok in (True, False):
+        for read in (True, False):
+            p = _report(last_update_success=ok, geely_status_success=read,
+                        geely_last_successful_contact=at)["polling"]
+            sensor = connectivity(types.SimpleNamespace(
+                last_update_success=ok, geely_status_success=read), FAKE_VIN, "Fake car")
+            assert p["connected"] is sensor.is_on is (ok and read), (ok, read, p)
+            assert p["last_update_success"] is ok, p
+            assert p["last_successful_status_read"] == "2026-11-30T21:05:00+00:00", p
+    # Before the first good read there is no time to give, and none is made up.
+    p = _report(geely_status_success=False,
+                geely_last_successful_contact=None)["polling"]
+    assert p["connected"] is False and p["last_successful_status_read"] is None, p
+    # No coordinator at all, as for an entry that has not loaded: no verdict.
+    assert load("diagnostics")._polling({}, None, ())["connected"] is None
 
 
 def test_a_vin_inside_an_exception_message_does_not_survive():
