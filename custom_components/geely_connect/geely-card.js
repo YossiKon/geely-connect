@@ -18,8 +18,8 @@
  * numerals, letter-spaced micro-labels, hairline dividers, one electric
  * accent that follows the car's state (teal while charging, amber on
  * warnings). Open doors light amber markers on the car itself. Destructive
- * actions (unlock, trunk) arm on first tap and fire on the second, so a
- * stray touch on a wall tablet cannot open the car.
+ * actions (unlock, trunk, frunk) arm on first tap and fire on the second, so
+ * a stray touch on a wall tablet cannot open the car.
  */
 "use strict";
 
@@ -46,6 +46,9 @@
     "tire_rear_left", "door_rear_left", "combined_range", "charge_complete",
     "charge_voltage", "electric_range", "charge_current", "door_passenger",
     "charger_plug", "total_mileage", "refresh_data", "unlock_trunk",
+    // The Frunk button is drawn only where the car has this one (#135), so a
+    // renamed one has to resolve too, or the button would vanish with it.
+    "unlock_frunk",
     "door_driver", "12v_battery", "trip_meter", "fuel_level", "fuel_range",
     "location",
     "fuel_level_pct",
@@ -193,6 +196,7 @@
       "action.confirm_tap": "sure?",
       "action.defrost": "Defrost",
       "action.find": "Find",
+      "action.frunk": "Frunk",
       "action.lock": "Lock",
       "action.open": "Open",
       "action.rapid_cool": "Rapid cool",
@@ -307,6 +311,7 @@
       "action.confirm_tap": "แน่ใจ?",
       "action.defrost": "ไล่ฝ้า",
       "action.find": "ค้นหา",
+      "action.frunk": "กระโปรงหน้า",
       "action.lock": "ล็อก",
       "action.open": "เปิด",
       "action.rapid_cool": "เย็นเร็ว",
@@ -421,6 +426,7 @@
       "action.confirm_tap": "sicuro?",
       "action.defrost": "Sbrinamento",
       "action.find": "Trova",
+      "action.frunk": "Bagagliaio anteriore",
       "action.lock": "Blocca",
       "action.open": "Apri",
       "action.rapid_cool": "Raffreddamento rapido",
@@ -535,6 +541,7 @@
       "action.confirm_tap": "Сигурни?",
       "action.defrost": "Размразяване",
       "action.find": "Намери",
+      "action.frunk": "Преден багажник",
       "action.lock": "Заключи",
       "action.open": "Отвори",
       "action.rapid_cool": "Бързо охлаждане",
@@ -658,6 +665,9 @@
     "binary_sensor.park_brake_engaged", "climate.climate",
     // The Parking Comfort button lights with its switch (#45).
     "switch.parking_comfort",
+    // The Frunk button is drawn only where the car has this one (#135): the
+    // full and top cards' action row, and any card whose `buttons:` lists it.
+    "button.unlock_frunk",
     // The propulsion split: _carState() reads these for every card, so a
     // card that did not watch them would freeze a hybrid's fuel bar and
     // headline exactly the way the door count froze once.
@@ -1126,6 +1136,13 @@
            <path d="M4.5 9.5h15M12 21v-6.2M9.6 17.2 12 14.8l2.4 2.4"/>`,
     trunk: `<path d="M4.5 19v-6l3-2h9l3 3v5"/><path d="M4.5 16h15"/>
             <path d="M7.5 11 12 4.8l7 3.2"/><circle cx="16.5" cy="18" r="0"/>`,
+    // A car from the side with its front lid up. Not the trunk's glyph
+    // mirrored, which reads the same at button size: the strip and the mini
+    // draw no labels, so the icon alone tells the two lids apart there.
+    frunk: `<path d="M3.2 16.5v-3.8l2.3-.9 2.5-3.3h5.6l2.5 3.3"/>
+            <path d="M16.1 11.8h3.6l1.1 1.1v3.6"/><path d="M9.3 16.5h5.4M3.2 16.5h2M19.1 16.5h1.7"/>
+            <circle cx="7.3" cy="16.5" r="1.9"/><circle cx="16.9" cy="16.5" r="1.9"/>
+            <path d="M16.1 11.8 20.2 7.4"/>`,
     find: `<path d="M12 20.5s-6-5.1-6-9.5a6 6 0 0 1 12 0c0 4.4-6 9.5-6 9.5z"/>
            <circle cx="12" cy="10.8" r="2.2"/>`,
     refresh: `<path d="M18.6 9A7 7 0 1 0 19 13"/><path d="M19.2 4.6V9h-4.4"/>`,
@@ -2181,6 +2198,7 @@
         case "lock": this._call("lock", "lock", "doors"); break;
         case "unlock": this._guarded("unlock", () => this._call("lock", "unlock", "doors")); break;
         case "trunk": this._guarded("trunk", () => this._call("button", "press", "unlock_trunk")); break;
+        case "frunk": this._guarded("frunk", () => this._call("button", "press", "unlock_frunk")); break;
         case "climate": {
           const on = this._climateOn(this._st("climate.climate"));
           // A temperature dialled in just before, and not sent yet, goes to
@@ -2599,14 +2617,16 @@
      * unlocks the car and stops the charge every morning had a strip whose
      * buttons were rapid heat and cool - fixed, and not the two he presses.
      * Names, drawn in the order given: lock (follows the car: Lock or Unlock),
-     * heat, cool, defrost, trunk, find, charging, climate, refresh - and the
-     * map apps of `nav:`, maps, waze, apple and here, as links that open the
-     * car's position in that app (see _navLink).
+     * heat, cool, defrost, trunk, frunk, find, charging, climate, refresh -
+     * and the map apps of `nav:`, maps, waze, apple and here, as links that
+     * open the car's position in that app (see _navLink).
      * An unknown name is skipped rather than drawn as a dead button, and so
      * is a name whose entity this car does not have - `charging` needs the
      * Charging switch, which a car with no start/stop control (#72) no longer
-     * gets - and a map link before the car has reported where it is. The
-     * defaults are exactly what each card drew before the option. */
+     * gets, and `frunk` the Unlock Frunk button, which only a car with a
+     * front trunk has (#135) - and a map link before the car has reported
+     * where it is. The defaults are exactly what each card drew before the
+     * option. */
     _iconButtons(s, defaults) {
       const names = Array.isArray(this._config.buttons) ? this._config.buttons : defaults;
       const locked = s.locked && s.locked.state === "locked";
@@ -2643,6 +2663,10 @@
           case "trunk":
             out.push(this._actBtn("trunk", this._bootWord(), "trunk", { title: this._bootTitle() }));
             break;
+          case "frunk":
+            if (!this._hasFrunk()) break;
+            out.push(this._actBtn("frunk", this._t("action.frunk", "Frunk"), "frunk"));
+            break;
           case "find":
             out.push(this._actBtn("find", this._t("action.find", "Find"), "find"));
             break;
@@ -2671,18 +2695,30 @@
       return out.join("");
     }
 
+    /* Whether the car has an Unlock Frunk button to press (#135). One the
+     * integration no longer provides - a start-up whose catalogue read failed,
+     * a Geely EM entry whose vehicle token was removed - keeps a restored
+     * state reading "unavailable", and a press on it would do nothing. A live
+     * one never reads that: the button has no availability of its own. */
+    _hasFrunk() {
+      const st = this._st("button.unlock_frunk");
+      return !!st && st.state !== "unavailable";
+    }
+
     /* `hide:` on the full and top cards - a part this card leaves out (#92).
      * An owner whose car has no heated seats and opens its tailgate by hand
      * hides those two on their own card; nothing goes away for anyone who
      * does not list it. Names: the action row's lock, unlock, climate,
-     * defrost, vent, trunk, find and refresh, and the climate panel's
+     * defrost, vent, trunk, frunk, find and refresh, and the climate panel's
      * seat_heating and seat_cooling rows. An unknown name is ignored. */
     _hidden(name) {
       const hide = this._config.hide;
       return Array.isArray(hide) && hide.some((h) => String(h).toLowerCase() === name);
     }
 
-    /* The full and top cards' action row, less whatever `hide:` lists. */
+    /* The full and top cards' action row, less whatever `hide:` lists. Frunk
+     * comes after the trunk on a car that has the Unlock Frunk button (#135),
+     * and is left out on every other car, which keeps the eight it had. */
     _actionRow(s, climateOn, defrost, vent) {
       return [
         ["lock", () => this._actBtn("lock", this._t("action.lock", "Lock"), "lock", { on: s.locked && s.locked.state === "locked" })],
@@ -2691,6 +2727,8 @@
         ["defrost", () => this._actBtn("defrost", this._t("action.defrost", "Defrost"), "defrost", { on: defrost && defrost.state === "on" })],
         ["vent", () => this._actBtn("vent", this._t("action.vent", "Vent"), "vent", { on: vent && vent.state === "on" })],
         ["trunk", () => this._actBtn("trunk", this._bootWord(), "trunk", { title: this._bootTitle() })],
+        ["frunk", () => (this._hasFrunk()
+          ? this._actBtn("frunk", this._t("action.frunk", "Frunk"), "frunk") : "")],
         ["find", () => this._actBtn("find", this._t("action.find", "Find"), "find")],
         ["refresh", () => this._actBtn("refresh", this._t("action.sync", "Sync"), "refresh")],
       ].filter(([name]) => !this._hidden(name)).map(([, draw]) => draw()).join("");
@@ -4243,7 +4281,7 @@
       {
         type: "geely-card-strip",
         name: "Geely Card (strip)",
-        description: "One row: range, battery, lock state - and icon buttons you choose with buttons: (lock, rapid heat / cool, trunk and find by default; defrost, charging, climate, refresh and the map apps available).",
+        description: "One row: range, battery, lock state - and icon buttons you choose with buttons: (lock, rapid heat / cool, trunk and find by default; defrost, frunk, charging, climate, refresh and the map apps available).",
         preview: true,
       },
       {

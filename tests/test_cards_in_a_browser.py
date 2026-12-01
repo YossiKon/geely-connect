@@ -88,6 +88,14 @@ window.mkHass = (opts) => {
   if (opts.defrost !== undefined) {
     put(`switch.${P}_defrost`, opts.defrost);
   }
+  // Absent unless asked for too: only a car with a front trunk has Unlock
+  // Frunk, and the cards' Frunk button keys on it (#135). `frunkId` puts it
+  // under a renamed id, registered to the same car.
+  if (opts.frunk !== undefined) {
+    const id = opts.frunkId || `button.${P}_unlock_frunk`;
+    put(id, opts.frunk);
+    if (opts.frunkId) E[id] = { platform: "geely_connect", device_id: "d" };
+  }
   put(`sensor.${P}_speed`, opts.speed === undefined ? "0" : opts.speed,
       { unit_of_measurement: opts.speedUnit || "km/h" });
   // A car with a tank. The integration only creates these when the propulsion
@@ -3348,6 +3356,166 @@ def test_buttons_picks_the_compacts_buttons_too():
                  cfg={"buttons": ["defrost", "constructor", "lock"]})
     assert got == ["unlock"], got
     assert _mount("geely-card-compact", _ACTS, cfg={"buttons": []}) == []
+
+
+# ------------------------------------ #135: Frunk, on a car that has one
+
+_WITH_FRUNK = _ALL_ACTIONS[:6] + ["frunk"] + _ALL_ACTIONS[6:]
+
+
+def test_the_frunk_button_follows_the_trunk_only_on_a_car_that_has_one():
+    """Asked for on #135: an EX2 whose frunk opens from Home Assistant had its
+    Unlock Frunk button in a card of its own under this one. The full and top
+    cards draw Frunk after the trunk where the car has that button, `hide:`
+    takes it away again, and every other car draws exactly the eight it had.
+    On the small cards it is a `buttons:` name, skipped on a car without the
+    button as defrost and charging are, and their defaults stay as they were.
+    A button the integration no longer provides keeps a restored state that
+    reads "unavailable" (a live one never does), and counts as none."""
+    assert _WITH_FRUNK[5:8] == ["trunk", "frunk", "find"], _WITH_FRUNK
+    for tag in ("geely-card", "geely-card-top"):
+        assert _mount(tag, _ACTION_ROW) == _ALL_ACTIONS, tag
+        assert _mount(tag, _ACTION_ROW, frunk="unknown") == _WITH_FRUNK, tag
+        assert _mount(tag, _ACTION_ROW, frunk="2026-12-01T00:21:29+00:00") == _WITH_FRUNK, tag
+        assert _mount(tag, _ACTION_ROW, frunk="unavailable") == _ALL_ACTIONS, tag
+        assert _mount(tag, _ACTION_ROW, cfg={"hide": ["Frunk"]},
+                      frunk="unknown") == _ALL_ACTIONS, tag
+    assert _mount("geely-card-compact", _ACTS, frunk="unknown") == [
+        "lock", "unlock", "rapidheat", "rapidcool", "defrost", "trunk"]
+    assert _mount("geely-card-strip", _ACTS, frunk="unknown") == [
+        "unlock", "rapidheat", "rapidcool", "trunk", "find"]
+    assert _mount("geely-card-mini", _ACTS, frunk="unknown") == [
+        "unlock", "rapidheat", "rapidcool"]
+    for tag in ("geely-card-strip", "geely-card-mini", "geely-card-compact"):
+        cfg = {"buttons": ["trunk", "Frunk"]}
+        assert _mount(tag, _ACTS, cfg=cfg, frunk="unknown") == ["trunk", "frunk"], tag
+        assert _mount(tag, _ACTS, cfg=cfg) == ["trunk"], tag
+        assert _mount(tag, _ACTS, cfg=cfg, frunk="unavailable") == ["trunk"], tag
+
+
+def test_the_frunk_button_says_frunk_and_looks_unlike_the_trunk():
+    """Its own word in every language, never the trunk's (two TRUNK buttons
+    side by side, one opening the frunk, would be worse than none), and an
+    icon that shares no stroke with the trunk's: the strip and the mini draw
+    no labels, so there the icon is all that tells the two apart, and the
+    trunk's own strokes mirrored read the same at that size."""
+    import re
+
+    def shares_a_stroke(icon, trunk):
+        strokes = re.findall(r'\bd="([^"]+)"', trunk)
+        assert strokes, trunk
+        return any(f'd="{s}"' in icon for s in strokes)
+
+    probe = """(() => {
+        const b = el.shadowRoot.querySelector('[data-act="frunk"]');
+        const t = el.shadowRoot.querySelector('[data-act="trunk"]');
+        return { label: b.querySelector("span").textContent.trim(),
+                 title: b.getAttribute("title"),
+                 icon: b.querySelector("svg").innerHTML,
+                 trunkIcon: t.querySelector("svg").innerHTML };
+    })()"""
+    for tag in ("geely-card", "geely-card-top"):
+        got = _mount(tag, probe, frunk="unknown", country="AU")
+        assert got["label"] == "Frunk" and got["title"] == "Frunk", (tag, got)
+        assert "<path" in got["icon"] and "undefined" not in got["icon"], got
+        assert not shares_a_stroke(got["icon"], got["trunkIcon"]), (tag, got)
+    got = _mount("geely-card-strip", probe, cfg={"buttons": ["trunk", "frunk"]},
+                 frunk="unknown")
+    assert not shares_a_stroke(got["icon"], got["trunkIcon"]), got
+    label = """el.shadowRoot.querySelector('[data-act="frunk"] span').textContent"""
+    for lang, word in (("th", "กระโปรงหน้า"), ("it", "Bagagliaio anteriore"),
+                       ("bg", "Преден багажник")):
+        assert _mount_lang("geely-card", label, lang, frunk="unknown") == word, lang
+
+
+def test_the_frunk_button_arms_first_and_then_presses_unlock_frunk():
+    """Two taps, as Unlock and Trunk take: the first arms it and sends nothing,
+    the second presses Unlock Frunk itself. The entity is named in the check,
+    so a copy of the trunk's line that still pressed Unlock Trunk fails here.
+    A moving car gets nothing, however the tap arrives."""
+    script = """() => {
+        const out = {};
+        const el = document.createElement("geely-card");
+        document.body.appendChild(el);
+        el.setConfig({});
+        const hass = window.mkHass({ frunk: "unknown" });
+        el.hass = hass;
+        const q = () => el.shadowRoot.querySelector('[data-act="frunk"]');
+        q().click();
+        out.armed = [q().classList.contains("armed"), q().textContent.trim(),
+                     hass.serviceCalls.length];
+        q().click();
+        out.sent = hass.serviceCalls.map((c) => [c[0], c[1], c[2].entity_id]);
+
+        const strip = document.createElement("geely-card-strip");
+        document.body.appendChild(strip);
+        strip.setConfig({ buttons: ["frunk"] });
+        const h2 = window.mkHass({ frunk: "unknown" });
+        strip.hass = h2;
+        strip._onAction("frunk");
+        const first = h2.serviceCalls.length;
+        strip._onAction("frunk");
+        out.strip = [first, h2.serviceCalls.map((c) => c[2].entity_id)];
+
+        const moving = document.createElement("geely-card");
+        document.body.appendChild(moving);
+        moving.setConfig({});
+        const h3 = window.mkHass({ frunk: "unknown", speed: "63", engine: "Running" });
+        moving.hass = h3;
+        moving._onAction("frunk"); moving._onAction("frunk");
+        out.driving = h3.serviceCalls.length;
+        return out;
+    }"""
+    got = _evaluate(script)
+    assert got["armed"] == [True, "sure?", 0], got
+    assert got["sent"] == [["button", "press", "button.car_unlock_frunk"]], got
+    assert got["strip"] == [0, ["button.car_unlock_frunk"]], got
+    assert got["driving"] == 0, got
+
+
+def test_a_renamed_frunk_button_is_still_drawn_and_pressed():
+    """An entity id renamed on the same car is found by its suffix, and the
+    Frunk button keys on this one: without it in that list the button would
+    vanish with the rename."""
+    script = """() => {
+        const el = document.createElement("geely-card");
+        document.body.appendChild(el);
+        el.setConfig({});
+        const hass = window.mkHass({ frunk: "unknown", frunkId: "button.ex2_unlock_frunk" });
+        el.hass = hass;
+        const row = [...el.shadowRoot.querySelectorAll(".actions [data-act]")]
+            .map((b) => b.dataset.act);
+        el._onAction("frunk"); el._onAction("frunk");
+        return { row, sent: hass.serviceCalls.map((c) => c[2].entity_id) };
+    }"""
+    got = _evaluate(script)
+    assert got["row"] == _WITH_FRUNK, got
+    assert got["sent"] == ["button.ex2_unlock_frunk"], got
+
+
+def test_the_frunk_button_appears_without_any_other_state_changing():
+    """The render is skipped when the watched signature is unchanged, so a
+    card that did not watch Unlock Frunk would not draw the button for a car
+    that gains it on a reload until something else moved."""
+    script = """() => {
+        const out = [];
+        for (const [tag, cfg] of [["geely-card", {}], ["geely-card-top", {}],
+                                  ["geely-card-strip", { buttons: ["frunk"] }]]) {
+            const el = document.createElement(tag);
+            document.body.appendChild(el);
+            el.setConfig(cfg);
+            el.hass = window.mkHass({});
+            const before = !!el.shadowRoot.querySelector('[data-act="frunk"]');
+            el.hass = window.mkHass({ frunk: "unknown" });
+            const after = !!el.shadowRoot.querySelector('[data-act="frunk"]');
+            out.push([tag, before, after]);
+            el.remove();
+        }
+        return out;
+    }"""
+    assert _evaluate(script) == [["geely-card", False, True],
+                                 ["geely-card-top", False, True],
+                                 ["geely-card-strip", False, True]]
 
 
 def test_the_defrost_button_lights_while_defrost_is_on():
