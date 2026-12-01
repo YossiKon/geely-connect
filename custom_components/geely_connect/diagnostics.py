@@ -54,6 +54,10 @@ _REDACT = {
     # The same exchange's two other tokens, as its answer spells them (#101).
     # Nothing stores either; listed so this pass is not a step behind redact().
     "idToken", "tcToken",
+    # The user id a renewed session was issued to (#101), which an entry may
+    # keep beside that session's tokens - and still keeps after going back to
+    # a version that does not store it. Both spellings, as for the tokens.
+    "session_user_id", "sessionUserId",
     # The new platform's per-vehicle x-vin token - a capability secret that
     # addresses and controls the car. redact() (the first pass) already masks
     # it by normalised name; this is the belt to that pass's braces.

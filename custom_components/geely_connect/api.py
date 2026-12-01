@@ -183,6 +183,10 @@ _IDENTIFYING_KEYS: set = {
     # The login bodies spell the email "account" (cidpsso_login, the new
     # platform's code exchange); a failure body that echoes it is logged.
     "account",
+    # The user id a renewed session was issued to (#101), which an entry may
+    # keep beside that session's tokens - and still keeps after going back to
+    # a version that does not store it.
+    "sessionuserid",
 }
 
 

@@ -50,6 +50,28 @@ def test_the_session_exchange_tokens_are_masked_in_both_passes():
     assert {"idToken", "tcToken"} <= diag._REDACT
 
 
+def test_a_session_user_id_is_masked_in_both_passes():
+    """A renewed session's user id (#101) may sit in an entry beside the
+    session tokens, and an entry keeps it after going back to a version that
+    does not store it. Under a name neither pass knew, the report showed it
+    in clear unless the by-value mask happened to catch it, which it does
+    only for a user id the report already holds. The first pass shortens it
+    like any user id, and the second drops it under both spellings."""
+    other = "9917263412"     # not USER_ID, so the by-value mask cannot catch it
+    out = api.redact({"session_user_id": other, "sessionUserId": other,
+                      "SESSION-USER-ID": other})
+    assert other not in str(out), out
+    assert set(out.values()) == {"...3412"}, out
+    diag = load("diagnostics")
+    assert {"session_user_id", "sessionUserId"} <= diag._REDACT
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    report = diag._clean({"user_id": USER_ID, "session_user_id": other,
+                          "sessionUserId": other})
+    # The second pass's own mark, not the first pass's shortened tail.
+    assert report["session_user_id"] == report["sessionUserId"] == "**REDACTED**", report
+
+
 def test_a_body_that_names_the_vehicle_token_back_is_masked():
     """The new platform's vehicle token travels in the `x-vin` header, and the
     Scheduled trip read hands the gateway's body on whole to the report. A body
