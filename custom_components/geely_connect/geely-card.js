@@ -294,7 +294,7 @@
       "tooltip.rapid_heat": "Rapid warming: the car's own preset - drives the setpoint to its maximum and heats both front seats, plus the steering wheel where fitted",
       "tooltip.schedule_toggle": "Scheduled charging on / off",
       "tooltip.show_in": "Show the car in {app}",
-      "tooltip.trunk_release": "Unlocks the {word} latch - it does not open the {word} electrically. Lift it by hand, or use the key fob, within a few seconds before it re-locks itself.",
+      "tooltip.trunk_release": "Unlocks the {word} latch - it does not open the {word} electrically. Lift it by hand, or use the key fob, within a few seconds before it re-locks itself. If it does not lift, try the button on the {word}.",
       "tooltip.warmer": "Warmer",
       "tooltip.wheel_heat": "Steering wheel heating on / off. Confirmed on a real car; the reading is slow, so the button holds its state for a moment.",
       "tooltip.windows_menu": "Open or close the windows",
@@ -409,7 +409,7 @@
       "tooltip.rapid_heat": "อุ่นเร็ว: โหมดสำเร็จรูปของรถ ปรับอุณหภูมิไปที่ค่าสูงสุดและอุ่นเบาะคู่หน้าทั้งสองฝั่ง รวมถึงพวงมาลัยในรุ่นที่มี",
       "tooltip.schedule_toggle": "ตั้งเวลาชาร์จ เปิด / ปิด",
       "tooltip.show_in": "แสดงตำแหน่งรถใน {app}",
-      "tooltip.trunk_release": "ปลดล็อกสลัก{word} - ไม่ได้เปิด{word}ด้วยไฟฟ้า ยกขึ้นด้วยมือ หรือใช้กุญแจรีโมท ภายในไม่กี่วินาทีก่อนที่จะล็อกกลับเอง",
+      "tooltip.trunk_release": "ปลดล็อกสลัก{word} - ไม่ได้เปิด{word}ด้วยไฟฟ้า ยกขึ้นด้วยมือ หรือใช้กุญแจรีโมท ภายในไม่กี่วินาทีก่อนที่จะล็อกกลับเอง ถ้ายกไม่ขึ้น ลองกดปุ่มบน{word}",
       "tooltip.warmer": "อุ่นขึ้น",
       "tooltip.wheel_heat": "เปิด / ปิดพวงมาลัยไฟฟ้า ยืนยันแล้วบนรถจริง การอ่านค่าช้า ปุ่มจึงค้างสถานะไว้สักครู่",
       "tooltip.windows_menu": "เปิดหรือปิดกระจก",
@@ -524,7 +524,7 @@
       "tooltip.rapid_heat": "Riscaldamento rapido: il preset dell'auto - porta il setpoint al massimo e riscalda entrambi i sedili anteriori, oltre al volante dove presente",
       "tooltip.schedule_toggle": "Ricarica programmata on / off",
       "tooltip.show_in": "Mostra l'auto in {app}",
-      "tooltip.trunk_release": "Sblocca il fermo {word} - non lo apre elettricamente. Sollevalo a mano, o usa il telecomando, entro pochi secondi prima che si blocchi di nuovo da solo.",
+      "tooltip.trunk_release": "Sblocca il fermo {word} - non lo apre elettricamente. Sollevalo a mano, o usa il telecomando, entro pochi secondi prima che si blocchi di nuovo da solo. Se non si solleva, prova a premere il pulsante sul {word}.",
       "tooltip.warmer": "Più caldo",
       "tooltip.wheel_heat": "Riscaldamento volante on / off. Confermato su un'auto reale; la lettura è lenta, quindi il pulsante mantiene lo stato per un momento.",
       "tooltip.windows_menu": "Apri o chiudi i finestrini",
@@ -639,7 +639,7 @@
       "tooltip.rapid_heat": "Бързо затопляне: вграден режим на колата - задава максимална температура и затопля двете предни седалки, както и волана, ако има отопление",
       "tooltip.schedule_toggle": "Зареждане по график вкл. / изкл.",
       "tooltip.show_in": "Покажи колата в {app}",
-      "tooltip.trunk_release": "Отключва багажника - не го отваря електрически. Повдигнете го ръчно или използвайте ключа до няколко секунди, преди да се заключи отново.",
+      "tooltip.trunk_release": "Отключва багажника - не го отваря електрически. Повдигнете го ръчно или използвайте ключа до няколко секунди, преди да се заключи отново. Ако не се повдига, опитайте с бутона на багажника.",
       "tooltip.warmer": "По-топло",
       "tooltip.wheel_heat": "Отопление на волана вкл. / изкл. Потвърдено на реална кола; показанието се обновява бавно, затова бутонът задържа състоянието си за момент.",
       "tooltip.windows_menu": "Отваряне или затваряне на прозорците",
@@ -2323,12 +2323,18 @@
      * confirmed the official app does exactly the same - there is no powered
      * open anywhere in this API - so the honest place to set that expectation is
      * on the control itself, not only in the README nobody reads first.
+     *
+     * On an Australian EX2 on Geely EM, after a press as after the app's own
+     * tailgate button, a pull by hand did not open the gate and the button on
+     * the tailgate did (#135), so the tooltip suggests that button when the
+     * gate does not lift.
      */
     _bootTitle() {
       const word = this._bootWord().toLowerCase();
       return this._t("tooltip.trunk_release",
         "Unlocks the {word} latch - it does not open the {word} electrically. "
-        + "Lift it by hand, or use the key fob, within a few seconds before it re-locks itself.",
+        + "Lift it by hand, or use the key fob, within a few seconds before it re-locks itself. "
+        + "If it does not lift, try the button on the {word}.",
         { word });
     }
 

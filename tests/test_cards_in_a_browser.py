@@ -2267,7 +2267,10 @@ def test_the_trunk_button_says_it_only_unlocks():
     """The button reads BOOT or TRUNK beside a tailgate icon, so anyone would
     expect it to open one. It releases the latch and the gate still has to be
     lifted - four owners across three trims have confirmed the official app does
-    the same - so the control itself has to say so, not only the README."""
+    the same - so the control itself has to say so, not only the README. On an
+    Australian EX2 on Geely EM a pull by hand did not open the gate after the
+    press and the button on the tailgate did (#135), so every language suggests
+    that button when the gate does not lift."""
     probe = """(() => {
         const b = el.shadowRoot.querySelector('[data-act="trunk"]');
         return b ? { label: b.textContent.trim(), title: b.getAttribute("title") } : null;
@@ -2280,6 +2283,16 @@ def test_the_trunk_button_says_it_only_unlocks():
         t = got["title"].lower()
         assert "does not open" in t and "electrically" in t, (tag, got["title"])
         assert "by hand" in t and "re-locks" in t, (tag, got["title"])
+        # The button gets its own last sentence, after the re-lock window and
+        # not inside it: nothing shows the unlock is what lets it open the gate.
+        assert t.endswith(
+            "re-locks itself. if it does not lift, try the button on the trunk."), (tag, got["title"])
+    for lang, ending in (("th", "ล็อกกลับเอง ถ้ายกไม่ขึ้น ลองกดปุ่มบนท้ายรถ"),
+                         ("it", "da solo. Se non si solleva, prova a premere il pulsante sul bagagliaio."),
+                         ("bg", "отново. Ако не се повдига, опитайте с бутона на багажника.")):
+        got = _mount_lang("geely-card", probe, lang)
+        assert got is not None, lang
+        assert got["title"].endswith(ending), (lang, got["title"])
     # And it follows the local word, so an Australian owner is not told about a
     # trunk their car does not have.
     got = _mount("geely-card", probe, country="AU")
