@@ -7,10 +7,12 @@
       the gate still has to be lifted by hand, and it re-locks itself after a
       short window if nobody does. Four owners across three trims have confirmed
       the official app does the same, so this is the whole of the feature rather
-      than an approximation of it; see const.py. The label "AVD-verified
-      2026-05-01" used to appear here; it predates this repository's public
-      history and nobody can produce the capture, so it is gone rather than left
-      to lend false confidence.
+      than an approximation of it; see const.py. On an Australian EX2 on Geely
+      EM, after a press as after the app's own tailgate button, a pull by hand
+      did not open the gate and the button on the tailgate did (#135).
+      The label "AVD-verified 2026-05-01" used to appear here; it predates this
+      repository's public history and nobody can produce the capture, so it is
+      gone rather than left to lend false confidence.
   Unlock Frunk    → rlu / [{operation: "1"}, {rlu.target: "1"}]
       Only where the catalogue names a front trunk (an E2's does, #72). The
       E2's app sends it; fired from Home Assistant it popped an EX2 Max's frunk.
