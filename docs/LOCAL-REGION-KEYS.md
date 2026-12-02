@@ -70,12 +70,15 @@ Home Assistant backups may include it, so protect the backups too.
 
 ## Validation limits
 
-Not yet tried on a car. What is known: the cert and control servers are the
-pair the international app builds for the UAE by the same rule that gives the
-EU servers this integration already uses, and the login-code server resolves
-and presents Geely's public certificate. If setup reaches the certificate step
-and stops there, the app ID or secret is the first thing to check, and the log
-line says so. If the
-certificate is issued but the first status read fails with `8500`, the login
-code may have to come from another server; the log line and the issue thread
-are the place to say so.
+Tried on one car so far. On a UAE EX5 running v1.58.0, with `region` set to
+`AE`, the certificate step completed and the car's entities were created, and
+its owner reports it fully working (#105, 2026-12-01). That version creates
+the entities only after the first status read succeeds, and that read needs a
+login code from `m-lcmsam-ae.geely.com` that the UAE control server accepted.
+No command through the UAE servers has been reported yet.
+
+If setup reaches the certificate step and stops there, the app ID or secret is
+the first thing to check, and the log line says so. If the certificate is
+issued but the first status read fails with `8500`, the login code may have to
+come from another server; the log line and the issue thread are the place to
+say so.

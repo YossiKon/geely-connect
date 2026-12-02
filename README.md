@@ -904,7 +904,7 @@ section above](#the-new-geely-em-zeekr-platform--a-different-experimental-model)
 | **EU / International** (and South African accounts, which resolve here) | `api.ecloudeu.com` | ✅ supported |
 | **NA** (US, CA, MX - and Brazilian accounts, which resolve here) | `api.ecloudus.com` | ✅ supported |
 | **APAC** (AU, NZ, JP, KR, SG, TH…) | `api.ecloudkr.com` | ✅ supported |
-| **UAE** (vehicle record names `AE`) | `tsp-geely-api-uae.xcloudsvc.com` | ⚠️ with your own app keys in a local file, not yet tried on a car ([setup](docs/LOCAL-REGION-KEYS.md)) |
+| **UAE** (vehicle record names `AE`) | `tsp-geely-api-uae.xcloudsvc.com` | ⚠️ with your own app keys in a local file, reported working on one EX5 (#105, [setup](docs/LOCAL-REGION-KEYS.md)) |
 | **SA** | `tsp-geely-api-sa.xcloudsvc.com` | ❌ credentials not public |
 
 The area belongs to the **vehicle**, not to the country you pick at setup, so it
@@ -914,8 +914,8 @@ provisioning, the session exchange and control commands are. The login code must
 be minted by the same regional backend that will exchange it - a code from the
 wrong region is refused with an opaque `8500` - so NA accounts mint on
 `m-lcmsam-us.geely.com`, APAC on `m-lcmsam-kr.geely.com`, and everyone else on
-the EU host; a UAE car with local keys is set to mint on `m-lcmsam-ae.geely.com`
-by the same rule, not yet tried on a car. APAC details are in
+the EU host; a UAE car with local keys mints on `m-lcmsam-ae.geely.com` by the
+same rule, which worked on an EX5 there (#105). APAC details are in
 [`docs/APAC-SUPPORT.md`](docs/APAC-SUPPORT.md).
 
 A car in an area whose credentials are unknown stops the setup with a clear

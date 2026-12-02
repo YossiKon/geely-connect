@@ -63,7 +63,8 @@ UNSUPPORTED_REGIONS: dict[str, str] = {
 # picks the area from a market string containing AE (#105). The login code is
 # minted by the area's own lcmsam host, as North America's is by -us (#9) and
 # APAC's by -kr: m-lcmsam-ae resolves and presents Geely's public *.geely.com
-# certificate. No car has been read or commanded through these yet.
+# certificate. A UAE EX5 on v1.58.0 has since been set up and read through
+# these hosts (#105); no command through them has been reported yet.
 LOCAL_KEY_REGIONS: dict[str, dict[str, str]] = {
     "AE": {
         "cert_host":    "tsp-geely-api-uae.xcloudsvc.com",
