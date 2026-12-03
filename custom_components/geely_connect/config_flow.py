@@ -86,11 +86,16 @@ from .zeekr_regions import (
     RegionKeysError, ZeekrRegion, load_region_profile,
 )
 from .zeekr_client import (
+    CALL_GARAGE,
+    CALL_NEW_GARAGE,
+    CALL_SIGN_IN,
     ZeekrApiError,
     ZeekrAuthError,
     ZeekrClient,
     ZeekrIdaas,
+    call_name,
     clean_x_vin,
+    named_call,
     vehicle_nickname,
     vehicle_vin,
 )
@@ -728,6 +733,9 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._country_code = user_input[CONF_COUNTRY_CODE].strip().upper()
             self._pressure_unit = user_input.get(CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT)
             self._poll_mode = user_input.get(CONF_POLL_MODE, DEFAULT_POLL_MODE)
+            # The key file's values, once loaded: a refusal of them is told
+            # apart below. None on SEA, which signs with the built-in values.
+            profile: ZeekrRegion | None = None
             try:
                 login_args = (email, user_input["password"], self._country_code)
                 if self._zeekr_region == ZEEKR_REGION_EU:
@@ -747,8 +755,9 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     _LOGGER.error("zeekr login returned a malformed user_id; aborting")
                     errors["base"] = "unknown"
                 else:
-                    raw = await self.hass.async_add_executor_job(
-                        client.list_vehicles, client.user_id)
+                    with named_call(CALL_GARAGE):
+                        raw = await self.hass.async_add_executor_job(
+                            client.list_vehicles, client.user_id)
                     self._vins = [
                         v_vin for v in raw if _valid_vin(v_vin := vehicle_vin(v))
                     ]
@@ -764,8 +773,9 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             # this step's, worded by the handlers below as it
                             # always was - a refusal or a server out of reach,
                             # not "no vehicles".
-                            bff = await self.hass.async_add_executor_job(
-                                client.list_vehicles_bff)
+                            with named_call(CALL_NEW_GARAGE):
+                                bff = await self.hass.async_add_executor_job(
+                                    client.list_vehicles_bff)
                         else:
                             try:
                                 bff = await self.hass.async_add_executor_job(
@@ -800,8 +810,22 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except RegionKeysError:
                 errors["base"] = "eu_app_keys_required"
             except (ZeekrAuthError, ZeekrApiError) as e:
-                _LOGGER.warning("zeekr login rejected: %s", self.without_secrets(e))
-                errors["base"] = "invalid_credentials"
+                # The call that raised it, by name (named_call): unnamed,
+                # this one warning read the same for every sign-in call and
+                # both garage reads (#139).
+                where = call_name(e)
+                _LOGGER.warning("zeekr login rejected%s: %s",
+                                f" at {where}" if where else "", self.without_secrets(e))
+                # The identity gateway checks a request's signing values
+                # before any sign-in. With Europe selected, they are the key
+                # file's, and that check answered HTTP 401 `Invalid access
+                # key` on #139's file; a refusal worded in an answer, such as
+                # code=9300, came after it. The built-in values (SEA) leave no
+                # file to replace.
+                errors["base"] = ("eu_app_keys_required"
+                                  if profile is not None and where == CALL_SIGN_IN
+                                  and isinstance(e, ZeekrApiError) and e.status == 401
+                                  else "invalid_credentials")
             except PasswordKeyError as e:
                 # The login worked; storing the password did not. Nothing is
                 # written: a secrets.yaml that cannot be read today must not

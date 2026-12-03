@@ -2812,6 +2812,34 @@ def _platform_modules():
                   if name.endswith(".py") and name not in _NOT_PLATFORM)
 
 
+# The nodes that bind a name by a `name` field holding text, not a Name node:
+# a def or class, an except-as, a match capture or star, a type parameter.
+_NAMED_BINDERS = tuple(getattr(ast, kind) for kind in (
+    "FunctionDef", "AsyncFunctionDef", "ClassDef", "ExceptHandler",
+    "MatchAs", "MatchStar", "TypeVar", "ParamSpec", "TypeVarTuple")
+    if hasattr(ast, kind))
+
+
+def _bindings(tree):
+    """Each (name, node) a module's syntax tree binds: a store or delete of
+    a name, an import (`*` for a star import), a parameter, a def or class,
+    an except-as, a match capture, a match mapping's rest, a type
+    parameter."""
+    found = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load):
+            found.append((n.id, n))
+        elif isinstance(n, ast.alias):
+            found.append(("*" if n.name == "*" else (n.asname or n.name.split(".")[0]), n))
+        elif isinstance(n, ast.arg):
+            found.append((n.arg, n))
+        elif isinstance(n, _NAMED_BINDERS) and isinstance(getattr(n, "name", None), str):
+            found.append((n.name, n))
+        elif isinstance(n, getattr(ast, "MatchMapping", ())) and n.rest:
+            found.append((n.rest, n))
+    return found
+
+
 def _quote_rule_breaks(module, strict=False, src=None):
     """Where `module` - or `src`, given its text - quotes an error, an answer
     or the coordinator's last error without a scrub, as (line, source)
@@ -2861,13 +2889,32 @@ def _quote_rule_breaks(module, strict=False, src=None):
             return fn is not None and fn.name == "async_remove_entry"
         return False
 
+    # call_name() is trusted as the client's own only: imported under that
+    # name from .zeekr_client, and bound nowhere else in the module.
+    bound = [n for name, n in _bindings(tree) if name in ("call_name", "*")]
+    clients_call_name = (
+        len(bound) == 1 and isinstance(bound[0], ast.alias)
+        and bound[0].name == "call_name" and bound[0].asname is None
+        and isinstance(parents.get(bound[0]), ast.ImportFrom)
+        and parents[bound[0]].module == "zeekr_client" and parents[bound[0]].level == 1)
+
     def read_safely(node):
         """An error read for its shape, its truth or its cause, or quoted
-        through a scrub."""
+        through a scrub. Shape includes the name the client's named_call()
+        gave the call it was raised in - call_name(e), the client's own,
+        returns one of its CALL_* constants, never the error's words - and
+        an HTTP status compared, never quoted."""
         p = parents.get(node)
         if isinstance(p, ast.Raise) and p.cause is node:
             return True
         if isinstance(p, ast.Attribute) and p.attr in {"message", "code"}:
+            return True
+        if (isinstance(p, ast.Attribute) and p.attr == "status"
+                and isinstance(parents.get(p), ast.Compare)):
+            return True
+        if (clients_call_name and isinstance(p, ast.Call)
+                and isinstance(p.func, ast.Name) and p.func.id == "call_name"
+                and len(p.args) == 1 and p.args[0] is node and not p.keywords):
             return True
         if not strict and isinstance(p, ast.Assign) and all(   # the retry's
                 isinstance(t, ast.Name) and t.id == "last_exc" for t in p.targets):
@@ -3019,8 +3066,9 @@ def test_every_error_the_integration_quotes_goes_through_a_scrub():
     error it caught only through a scrub - the client's without_secrets(),
     hide_values() given something to hide, or mask_path() where the key
     folder is removed - and otherwise reads it only as e.message or e.code
-    (worded by the client), type()/isinstance(), a `from e` cause, or keeps
-    it for the retry's re-raise. The two errors worded from this package's
+    (worded by the client), type()/isinstance(), e.status in a comparison,
+    the name of the call it was raised in (call_name()), a `from e` cause,
+    or keeps it for the retry's re-raise. The two errors worded from this package's
     own text (region keys) are left. An answer (resp, sc, st, state_resp)
     reaches a log line or a raised error only through without_secrets()."""
     bare = _quote_rule_breaks("__init__.py")
@@ -3077,6 +3125,35 @@ def test_the_platform_rules_flag_each_shape_they_name():
         "a call a narrow except meets":
             "async def f(h):\n    try:\n        await h.async_add_executor_job(g)\n"
             "    except OSError:\n        pass",
+        "a status quoted": "try:\n    a()\nexcept Exception as e:\n"
+                           "    _LOGGER.warning('%s', e.status)",
+        "a status passed on": "try:\n    a()\nexcept Exception as e:\n"
+                              "    status = e.status",
+        "a call_name of its own": "from .zeekr_client import call_name\n"
+                                  "def call_name(x):\n    return str(x)\n"
+                                  "try:\n    a()\nexcept Exception as e:\n"
+                                  "    _LOGGER.warning('%s', call_name(e))",
+        "a call_name from elsewhere": "from .helpers import words as call_name\n"
+                                      "try:\n    a()\nexcept Exception as e:\n"
+                                      "    _LOGGER.warning('%s', call_name(e))",
+        "a call_name of another module": "from .helpers import call_name\n"
+                                         "try:\n    a()\nexcept Exception as e:\n"
+                                         "    _LOGGER.warning('%s', call_name(e))",
+        "a call_name rebound": "from .zeekr_client import call_name\ncall_name = str\n"
+                               "try:\n    a()\nexcept Exception as e:\n"
+                               "    _LOGGER.warning('%s', call_name(e))",
+        "a call_name captured": "from .zeekr_client import call_name\n"
+                                "match str:\n    case call_name:\n        pass\n"
+                                "try:\n    a()\nexcept Exception as e:\n"
+                                "    _LOGGER.warning('%s', call_name(e))",
+        "a call_name not imported": "try:\n    a()\nexcept Exception as e:\n"
+                                    "    _LOGGER.warning('%s', call_name(e))",
+        "a call_name of another object": "from .zeekr_client import call_name\n"
+                                         "try:\n    a()\nexcept Exception as e:\n"
+                                         "    _LOGGER.warning('%s', api.call_name(e))",
+        "a call_name given more": "from .zeekr_client import call_name\n"
+                                  "try:\n    a()\nexcept Exception as e:\n"
+                                  "    _LOGGER.warning('%s', call_name(x, e))",
     }
     allowed = {
         "the scrub": "try:\n    a()\nexcept Exception as e:\n"
@@ -3095,12 +3172,149 @@ def test_the_platform_rules_flag_each_shape_they_name():
         "the last error scrubbed": "def f(c, api):\n    err = c.last_exception\n"
                                    "    raise X(api.without_secrets(err) if err else 'x')",
         "an answer scrubbed": "_LOGGER.debug('%s', api.without_secrets(redact(resp)))",
+        "the call's name": "from .zeekr_client import call_name\n"
+                           "try:\n    a()\nexcept Exception as e:\n"
+                           "    _LOGGER.warning('at %s', call_name(e))",
+        "a status compared": "try:\n    a()\nexcept Exception as e:\n"
+                             "    k = 'x' if isinstance(e, E) and e.status == 401 else 'y'",
     }
     for what, src in flagged.items():
         assert _quote_rule_breaks("<case>", strict=True, src=src), what
     for what, src in allowed.items():
         assert not _quote_rule_breaks("<case>", strict=True, src=src), \
             (what, _quote_rule_breaks("<case>", strict=True, src=src))
+
+
+def _named_call_breaks(module, src=None):
+    """Where `module` - or `src`, given its text - could hand call_name() a
+    name that is not one of zeekr_client's CALL_* strings, as (line, what)
+    pairs, and how many named_call() calls it makes. A CALL_* name is bound
+    only as a string written at zeekr_client's top level or by an import of
+    it from there; named_call is only called, never taken under another
+    name or handed on, and given one CALL_* name; and only named_call adds
+    the note call_name() reads, whose prefix only the two of them read."""
+    if src is None:
+        src = open(os.path.join(PKG, module), encoding="utf-8").read()
+    tree = ast.parse(src)
+    parents = {child: node for node in ast.walk(tree)
+               for child in ast.iter_child_nodes(node)}
+    client = module == "zeekr_client.py"
+
+    def inside(node):
+        while node in parents:
+            node = parents[node]
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                return node.name
+        return None
+
+    breaks, seen, written = [], 0, set()
+    if client:
+        for stmt in tree.body:
+            if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Name)
+                    and stmt.targets[0].id.startswith("CALL_")):
+                if isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+                    written.add(stmt.targets[0])
+                else:
+                    breaks.append((stmt.lineno, "a CALL_ name not written as a string"))
+    for name, node in _bindings(tree):
+        line = getattr(node, "lineno", None) or getattr(parents.get(node), "lineno", 0)
+        imported = (isinstance(node, ast.alias)
+                    and isinstance(parents.get(node), ast.ImportFrom)
+                    and parents[node].module == "zeekr_client" and parents[node].level == 1)
+        if (name.startswith("CALL_") or name == "*") and not (
+                node in written or (imported and node.asname is None)):
+            breaks.append((line, f"{name} bound another way"))
+        if (isinstance(node, ast.alias) and node.name == "named_call"
+                and node.asname not in (None, "named_call")):
+            breaks.append((line, "named_call taken under another name"))
+    for node in ast.walk(tree):
+        if ((isinstance(node, ast.Name) and node.id == "named_call")
+                or (isinstance(node, ast.Attribute) and node.attr == "named_call")):
+            p = parents.get(node)
+            if not (isinstance(p, ast.Call) and p.func is node):
+                breaks.append((node.lineno, "named_call handed on"))
+            elif (len(p.args) == 1 and not p.keywords and isinstance(p.args[0], ast.Name)
+                    and p.args[0].id.startswith("CALL_")):
+                seen += 1
+            else:
+                breaks.append((node.lineno, "named_call given something else"))
+        if (isinstance(node, ast.Attribute) and node.attr == "add_note"
+                and not (client and inside(node) == "named_call")):
+            breaks.append((node.lineno, "a note added outside named_call"))
+        if ((isinstance(node, ast.Name) and node.id == "_CALL_NOTE")
+                or (isinstance(node, ast.Attribute) and node.attr == "_CALL_NOTE")):
+            own = client and isinstance(node, ast.Name) and (
+                inside(node) in {"named_call", "call_name"}
+                or (isinstance(node.ctx, ast.Store) and inside(node) is None))
+            if not own:
+                breaks.append((node.lineno, "the call note's prefix read elsewhere"))
+    return breaks, seen
+
+
+def test_every_named_call_names_one_of_the_clients_constants():
+    """call_name() hands back what named_call() was given, and setup logs it
+    as it stands - the rules above let it through on that ground. So the
+    package is held to _named_call_breaks(), and it makes the seven named
+    calls it does today, or more."""
+    breaks, seen = [], 0
+    for module in sorted(os.listdir(PKG)):
+        if module.endswith(".py"):
+            found, calls = _named_call_breaks(module)
+            breaks += [(module, *b) for b in found]
+            seen += calls
+    assert not breaks, breaks
+    assert seen >= 7, seen
+
+
+def test_the_named_call_rules_flag_each_shape_they_name():
+    """The rules are a test of their own, as the quoting rules are: each
+    shape they name, written out, is flagged, and the client's own and a
+    caller naming a constant are not."""
+    flagged = {
+        "words": ("config_flow.py", "with named_call(f'x {vin}'):\n    pass"),
+        "two names": ("config_flow.py", "with named_call(CALL_A, CALL_B):\n    pass"),
+        "a parameter": ("config_flow.py",
+                        "def read(CALL_X):\n    with named_call(CALL_X):\n        pass"),
+        "a def": ("config_flow.py", "def CALL_X():\n    pass"),
+        "an except name": ("config_flow.py",
+                           "try:\n    a()\nexcept E as CALL_X:\n    pass"),
+        "a match capture": ("config_flow.py", "match v:\n    case CALL_X:\n        pass"),
+        "an assignment": ("config_flow.py", "CALL_X = 'x'"),
+        "a constant from elsewhere": ("config_flow.py", "from .helpers import CALL_X"),
+        "a constant renamed": ("config_flow.py",
+                               "from .zeekr_client import CALL_A as CALL_B"),
+        "a star import": ("config_flow.py", "from .helpers import *"),
+        "a constant built": ("zeekr_client.py", "CALL_X = 'a' + 'b'"),
+        "a constant set in a function": ("zeekr_client.py",
+                                         "def f():\n    CALL_X = 'x'"),
+        "named_call renamed": ("config_flow.py",
+                               "from .zeekr_client import named_call as nc"),
+        "named_call handed on": ("config_flow.py", "nc = zc.named_call"),
+        "a note of its own": ("config_flow.py", "e.add_note('x')"),
+        "a note in the client": ("zeekr_client.py",
+                                 "def f(e):\n    e.add_note(_CALL_NOTE + 'x')"),
+        "the prefix elsewhere": ("config_flow.py", "x = zc._CALL_NOTE + vin"),
+    }
+    allowed = {
+        "a caller": ("config_flow.py",
+                     "from .zeekr_client import CALL_X, named_call\n"
+                     "with named_call(CALL_X):\n    pass"),
+        "the client's own": ("zeekr_client.py",
+                             "CALL_X = 'x'\n_CALL_NOTE = 'n: '\n"
+                             "def named_call(name):\n    try:\n        yield\n"
+                             "    except E as exc:\n"
+                             "        exc.add_note(_CALL_NOTE + name)\n        raise\n"
+                             "def call_name(exc):\n    for note in exc.__notes__:\n"
+                             "        if note.startswith(_CALL_NOTE):\n"
+                             "            return note[len(_CALL_NOTE):]\n"
+                             "def login():\n    with named_call(CALL_X):\n        pass"),
+    }
+    for what, (module, src) in flagged.items():
+        assert _named_call_breaks(module, src)[0], what
+    for what, (module, src) in allowed.items():
+        found, seen = _named_call_breaks(module, src)
+        assert not found and seen == 1, (what, found, seen)
 
 
 def test_an_action_quotes_an_outside_error_without_the_session():

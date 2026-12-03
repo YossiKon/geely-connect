@@ -388,6 +388,85 @@ def test_a_login_token_holding_a_line_break_is_refused_before_a_header():
     assert headers["Authorization"] == LOGIN, headers
 
 
+def test_an_identity_gateway_refusal_carries_its_status_and_leaves_out_the_access_key():
+    """The access key goes out in a header, and with Europe selected it is
+    the key file's own value: a refusal naming it went whole into setup's
+    warning (#139). Both IDaaS calls, refused by the gateway and in an
+    answer, with the built-in key and a European file's. Only the gateway's
+    own refusal carries an HTTP status."""
+    from test_zeekr_europe import FAKE_PROFILE
+    api = load("api")
+    for profile in (None, FAKE_PROFILE):
+        key = FAKE_PROFILE.hmac_access_key if profile else zc.HMAC_ACCESS_KEY
+        idaas = zc.ZeekrIdaas(country="DE", profile=profile)
+        sign_in = lambda: idaas.login_by_email_password(EMAIL, "fake-password-0123")
+        tsp_code = lambda: idaas.tsp_code(LOGIN)
+        for status, body, call, starts, cls in (
+                (401, {"code": "0001", "message": f"Invalid access key {key}"},
+                 sign_in, "HTTP 401: ", zc.ZeekrApiError),
+                (401, {"code": "0001", "message": f"Invalid access key {key}"},
+                 tsp_code, "HTTP 401: ", zc.ZeekrApiError),
+                (200, {"success": False, "code": "9300", "message": f"refused {key}"},
+                 sign_in, "code=9300 ", zc.ZeekrApiError),
+                (200, {"success": False, "code": "9300", "message": f"refused {key}"},
+                 tsp_code, "code=9300 ", zc.ZeekrApiError),
+                (200, {"success": True, "message": f"no token for {key}", "data": {}},
+                 sign_in, "loginByEmailEncrypt(password) returned no tokenValue: ",
+                 zc.ZeekrAuthError)):
+            e = _raises(_through, _says(status, body), call)
+            assert type(e) is cls, repr(e)
+            assert getattr(e, "status", None) == (401 if status == 401 else None), e
+            text = str(e)
+            assert text.startswith(starts), text
+            assert key not in text and api._mask(key) in text, (key, text)
+            _clean(text)
+
+
+def test_a_named_call_keeps_the_text_the_classifiers_read():
+    """A call's name rides as a note: the text _session_dead and the other
+    classifiers read stays the gateway's, the innermost block names the
+    call, and an error of another kind passes through unnamed."""
+    for cls in (zc.ZeekrAuthError, zc.ZeekrApiError):
+        foreign = cls("HTTP 401: token expired")
+        foreign.add_note("a note from elsewhere")
+        e = _raises(_named_twice, foreign)
+        assert e is foreign and str(e) == "HTTP 401: token expired", e
+        assert zc._session_dead(e), e
+        assert zc.call_name(e) == "inner call", e.__notes__
+    other = ValueError("not a gateway's")
+    e = _raises(_named_twice, other)
+    assert e is other and zc.call_name(e) is None and not hasattr(e, "__notes__"), e
+    assert zc.call_name(RuntimeError("bare")) is None
+
+
+def _named_twice(exc):
+    with zc.named_call("outer call"):
+        with zc.named_call("inner call"):
+            raise exc
+
+
+def test_the_password_encryption_is_not_named_as_the_gateway_call():
+    """Encrypting the password sends nothing, so its failure is not named
+    as the identity gateway's call: the warning would read as a refusal."""
+    broken = zc.ZeekrAuthError("cryptography not available for RSA password: x")
+
+    def no_rsa(plain):
+        raise broken
+
+    made = []
+
+    class _NoConnection:
+        def __init__(self, *a, **k):
+            made.append(a)
+
+    with patch.object(zc, "_rsa_encrypt_password", no_rsa), \
+            patch.object(zc.http.client, "HTTPSConnection", _NoConnection):
+        e = _raises(zc.ZeekrIdaas(country="DE").login_by_email_password,
+                    EMAIL, "fake-password-0123")
+    assert e is broken and zc.call_name(e) is None, getattr(e, "__notes__", None)
+    assert not made, "a connection was opened for a password never encrypted"
+
+
 def test_a_session_replaced_while_a_call_is_out_is_still_left_out():
     """Another sign-in can replace the session while a call is out: the
     error is about the session the call went out with."""

@@ -49,6 +49,7 @@ for the old backend only.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import hmac
 import http.client
@@ -330,7 +331,53 @@ class ZeekrAuthError(Exception):
 
 
 class ZeekrApiError(Exception):
-    """Gateway rejected the request (signature, params, or server error)."""
+    """Gateway rejected the request (signature, params, or server error).
+
+    `status` is the HTTP status the identity gateway refused a request with
+    (_post_raw_json, _get_json), and None for any other refusal: setup reads
+    it to tell that gateway's own refusal - #139's HTTP 401 `Invalid access
+    key` - from one worded in an answer, such as code=9300."""
+
+    def __init__(self, *args: Any, status: int | None = None) -> None:
+        super().__init__(*args)
+        self.status = status
+
+
+# The calls a new-platform sign-in makes, and the two garage reads setup makes
+# after it. An error raised in one carries the call's name as a note (PEP
+# 678), so its text stays as the gateway worded it - _session_dead and the
+# other classifiers read that text - while setup's warning names the call.
+# Unnamed, that one warning read the same for all of them, and code=9300
+# alone did not say which call had answered it (#139). Each name says which
+# gateway the call went to, so a refusal can be read against the values that
+# gateway checks.
+CALL_SIGN_IN = "loginByEmailEncrypt (identity gateway)"
+CALL_TSP_CODE = "tspCode (identity gateway)"
+CALL_SESSION = "ms-user-auth login (vehicle gateway)"
+CALL_HF_CODE = "tspCode for the old-platform session (identity gateway)"
+CALL_HF_SESSION = "session/secure (old-platform gateway)"
+CALL_GARAGE = "vehicle-list (old-platform gateway)"
+CALL_NEW_GARAGE = "ms-app-bff vehicle-list (vehicle gateway)"
+_CALL_NOTE = "geely_connect call: "
+
+
+@contextlib.contextmanager
+def named_call(name: str):
+    """Name the call an auth or gateway error in this block was raised in."""
+    try:
+        yield
+    except (ZeekrAuthError, ZeekrApiError) as exc:
+        exc.add_note(_CALL_NOTE + name)
+        raise
+
+
+def call_name(exc: BaseException) -> str | None:
+    """The call `exc` was raised in (named_call), the innermost one where
+    blocks nest, or None."""
+    for note in getattr(exc, "__notes__", ()):
+        if note.startswith(_CALL_NOTE):
+            return note[len(_CALL_NOTE):]
+    return None
 
 
 def _detail(obj: Any, hide: Iterable[Any] = (), limit: int = 200) -> str:
@@ -582,8 +629,10 @@ def _post_json(url: str, body: dict, headers: dict,
 
 
 # The IDaaS transports: an error built from the answer leaves out the login
-# token the call sent in its Authorization header, and each of `hide` - the
-# account's email address, which the callers pass.
+# token the call sent in its Authorization header, the access key it sent in
+# X-HMAC-ACCESS-KEY - with Europe selected, the key file's own value, which a
+# refusal of it may name - and each of `hide`, the account's email address,
+# which the callers pass. The error carries the HTTP status (ZeekrApiError).
 
 def _post_raw_json(url: str, raw: bytes, headers: dict,
                    hide: Iterable[Any] = ()) -> dict:
@@ -596,8 +645,9 @@ def _post_raw_json(url: str, raw: bytes, headers: dict,
         resp = conn.getresponse()
         resp_raw = resp.read()
         if resp.status != 200:
-            detail = _safe_detail(resp_raw, hide=(*hide, headers.get("Authorization")))
-            raise ZeekrApiError(f"HTTP {resp.status}: {detail}")
+            detail = _safe_detail(resp_raw, hide=(*hide, headers.get("Authorization"),
+                                                  headers.get("X-HMAC-ACCESS-KEY")))
+            raise ZeekrApiError(f"HTTP {resp.status}: {detail}", status=resp.status)
         return json.loads(resp_raw)
     finally:
         conn.close()
@@ -613,8 +663,9 @@ def _get_json(url: str, headers: dict, hide: Iterable[Any] = ()) -> dict:
         resp = conn.getresponse()
         raw = resp.read()
         if resp.status != 200:
-            detail = _safe_detail(raw, hide=(*hide, headers.get("Authorization")))
-            raise ZeekrApiError(f"HTTP {resp.status}: {detail}")
+            detail = _safe_detail(raw, hide=(*hide, headers.get("Authorization"),
+                                             headers.get("X-HMAC-ACCESS-KEY")))
+            raise ZeekrApiError(f"HTTP {resp.status}: {detail}", status=resp.status)
         return json.loads(raw)
     finally:
         conn.close()
@@ -639,30 +690,39 @@ class ZeekrIdaas:
                              country=self.country, token=token, profile=self.profile)
 
     def login_by_email_password(self, email: str, password: str) -> str:
-        """loginByEmailEncrypt{email, RSA(password)} -> tokenValue (post-switch)."""
+        """loginByEmailEncrypt{email, RSA(password)} -> tokenValue (post-switch).
+
+        Its errors are named CALL_SIGN_IN, but for the password's own
+        encryption, which sends nothing. Text built from an answer leaves
+        out the address and the access key the call carried, as the
+        transport's own refusal does."""
         body = {"email": email, "password": _rsa_encrypt_password(password)}
-        resp = _post_json(f"{self.base}/auth/loginByEmailEncrypt", body,
-                          self._headers("POST", f"/{self.path}/auth/loginByEmailEncrypt",
-                                        json.dumps(body).encode()),
-                          (email,))
-        data = _check_resp(resp, hide=(email,)).get("data") or {}
-        token = data.get("tokenValue")
-        if not token:
-            raise ZeekrAuthError(f"loginByEmailEncrypt(password) returned no tokenValue: {_detail(resp, (email,))}")
-        return token
+        with named_call(CALL_SIGN_IN):
+            headers = self._headers("POST", f"/{self.path}/auth/loginByEmailEncrypt",
+                                    json.dumps(body).encode())
+            resp = _post_json(f"{self.base}/auth/loginByEmailEncrypt", body, headers,
+                              (email,))
+            hide = (email, headers["X-HMAC-ACCESS-KEY"])
+            data = _check_resp(resp, hide=hide).get("data") or {}
+            token = data.get("tokenValue")
+            if not token:
+                raise ZeekrAuthError(f"loginByEmailEncrypt(password) returned no tokenValue: {_detail(resp, hide)}")
+            return token
 
     def tsp_code(self, token_value: str, client_id: str = _IDAAS_TSP_CLIENT) -> dict:
         """user/tspCode: exchange the IDaaS login token for a TSP auth code.
 
         GET with query signed raw (canonical verified against the app's own
         live capture 2026-08-10: METHOD\\npath\\nquery\\naccesskey\\nX-DATE\\n).
+        A refusal worded in the answer leaves out the token and the access
+        key the call carried.
         """
         query = f"tspClientId={client_id}"
-        resp = _get_json(
-            f"{self.base}/user/tspCode?{query}",
-            self._headers("GET", f"/{self.path}/user/tspCode", b"", query=query,
-                          token=token_value))
-        return _check_resp(resp, hide=(token_value,)).get("data") or {}
+        headers = self._headers("GET", f"/{self.path}/user/tspCode", b"", query=query,
+                                token=token_value)
+        resp = _get_json(f"{self.base}/user/tspCode?{query}", headers)
+        hide = (token_value, headers["X-HMAC-ACCESS-KEY"])
+        return _check_resp(resp, hide=hide).get("data") or {}
 
 
 class ZeekrClient:
@@ -713,7 +773,11 @@ class ZeekrClient:
         token in use - a probe's candidate too, since the probe sets each one
         here - the VIN, marked to be matched in any case (AnyCase), the
         session tokens, the account's email address and its user id, which
-        the old route's reads and commands send. A transport reads it as its
+        the old route's reads and commands send, and, with Europe selected,
+        the key file's access key, which every identity-gateway call carries
+        in a header: an answer of one may name it, the session legs' "no
+        code" errors quote that answer's data, and a renewal's error reaches
+        the re-authentication card and the report. A transport reads it as its
         call goes out, so the values are the ones the call sent even if
         another sign-in replaces the session meanwhile; the sign-in that
         replaces one keeps what it sent as well (_ms_user_auth_login).
@@ -729,8 +793,10 @@ class ZeekrClient:
         between them, or an id that is a code, taken away, leaves a dead
         session where there was none. No gateway answer seen words a code
         that way."""
+        profile = self.profile
         return (self.enc_vin, AnyCase(self.vin or ""), self.access_token,
-                self.refresh_token, self.hf_token, self.email, self.user_id)
+                self.refresh_token, self.hf_token, self.email, self.user_id,
+                profile.hmac_access_key if profile else None)
 
     def without_secrets(self, text: Any) -> str:
         """`text` with what hidden() names taken out, for a caller that words
@@ -875,36 +941,41 @@ class ZeekrClient:
         identityType: 10} -> {accessToken, refreshToken, userId}, PLUS the
         HF leg: the client-2 tspCode exchanged at the OLD platform
         (api.ecloudkr.com/auth/account/session/secure?identity_type=geelynos)
-        -> old-platform JWT (self.hf_token). Vehicle data rides the HF JWT."""
+        -> old-platform JWT (self.hf_token). Vehicle data rides the HF JWT.
+        Each call's errors carry its name (named_call)."""
         idaas = ZeekrIdaas(country=self.country_code, profile=self.profile)
-        tsp = idaas.tsp_code(token_value)
-        code = tsp.get("code")
-        if not code:
-            raise ZeekrAuthError(
-                f"tspCode returned no code: {_detail(tsp, (*self.hidden(), token_value))}")
-        self._ms_user_auth_login(code)
+        with named_call(CALL_TSP_CODE):
+            tsp = idaas.tsp_code(token_value)
+            code = tsp.get("code")
+            if not code:
+                raise ZeekrAuthError(
+                    f"tspCode returned no code: {_detail(tsp, (*self.hidden(), token_value))}")
+        with named_call(CALL_SESSION):
+            self._ms_user_auth_login(code)
         self.login_hf(token_value)
 
     def login_hf(self, token_value: str) -> None:
         """HF leg only (the app's silent JWT renewal): client-2 tspCode ->
         old-platform session/secure -> self.hf_token (expiresIn ~2 days)."""
         idaas = ZeekrIdaas(country=self.country_code, profile=self.profile)
-        tsp2 = idaas.tsp_code(token_value, client_id=HF_CLIENT2)
-        code2 = tsp2.get("code")
-        if not code2:
-            raise ZeekrAuthError(
-                f"tspCode(client2) returned no code: {_detail(tsp2, (*self.hidden(), token_value))}")
+        with named_call(CALL_HF_CODE):
+            tsp2 = idaas.tsp_code(token_value, client_id=HF_CLIENT2)
+            code2 = tsp2.get("code")
+            if not code2:
+                raise ZeekrAuthError(
+                    f"tspCode(client2) returned no code: {_detail(tsp2, (*self.hidden(), token_value))}")
         body = json.dumps({"area": self.profile.area if self.profile else "SEA", "authCode": code2},
                           separators=(",", ":")).encode()
-        resp = self._hf_request("POST", "/auth/account/session/secure",
-                           query="identity_type=geelynos", body=body,
-                           timezone=self.timezone,
-                           device_identifier=self.hf_device_id, hide=(code2,))
-        data = resp.get("data") or {}
-        hf_token = data.get("accessToken")
-        if not hf_token:
-            raise ZeekrAuthError("HF exchange returned no accessToken: "
-                                 f"{_detail(resp, (*self.hidden(), token_value, code2))}")
+        with named_call(CALL_HF_SESSION):
+            resp = self._hf_request("POST", "/auth/account/session/secure",
+                                    query="identity_type=geelynos", body=body,
+                                    timezone=self.timezone,
+                                    device_identifier=self.hf_device_id, hide=(code2,))
+            data = resp.get("data") or {}
+            hf_token = data.get("accessToken")
+            if not hf_token:
+                raise ZeekrAuthError("HF exchange returned no accessToken: "
+                                     f"{_detail(resp, (*self.hidden(), token_value, code2))}")
         self.hf_token = hf_token
         # Read raw, a null or a non-numeric lifetime broke the adapter's
         # arithmetic after both sessions had been re-minted and before the

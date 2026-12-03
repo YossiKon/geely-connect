@@ -59,6 +59,13 @@ Missing or invalid local keys stop setup before any login request. An
 existing European entry also waits for a valid file when Home Assistant
 restarts. It does not silently fall back to the SEA servers.
 
+Values the European identity gateway refuses at the first request, with an
+HTTP 401 answer such as `Invalid access key`, stop setup with the same
+message: that gateway checks a request's signing values before any sign-in.
+The warning in the log names the call,
+`zeekr login rejected at loginByEmailEncrypt (identity gateway): ...`, and
+masks the access key wherever the answer names it.
+
 The file is loaded during setup, reauthentication and restoration of an
 existing entry. Session renewal uses the same in-memory regional profile.
 After replacing the file, reload the integration or restart Home Assistant.

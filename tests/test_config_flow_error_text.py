@@ -10,6 +10,7 @@ whole, the one it was raised from too.
 """
 import asyncio
 import contextlib
+import json
 import logging
 
 from conftest import FAKE_VIN, have_homeassistant, load, picker_key
@@ -287,6 +288,150 @@ def test_a_refused_or_failed_new_platform_sign_in_is_logged_without_the_address(
         assert res["type"] == "form" and res["errors"]["base"] == key, res
         _left_out(api, log, (EMAIL,))
         _one(log, start)
+
+
+class _Reply:
+    def __init__(self, status, body):
+        self.status, self._raw = status, json.dumps(body).encode()
+
+    def read(self):
+        return self._raw
+
+
+class _SignInGateway:
+    """Every gateway a new-platform sign-in and its garage reads reach,
+    answered by call as a working account's would be, but for the calls
+    `failing` answers. A call it does not know is kept and refused."""
+
+    failing: dict = {}
+    unknown: list = []
+
+    def __init__(self, host, *args, **kwargs):
+        self.host = host
+
+    def request(self, method, path, body=b"", headers=None):
+        call = _call_of(path)
+        if call is None:
+            type(self).unknown.append((method, self.host, path))
+            raise AssertionError(f"an unexpected call: {method} {self.host}{path}")
+        self._answer = type(self).failing.get(call) or _working()[call]
+
+    def getresponse(self):
+        return _Reply(*self._answer)
+
+    def close(self):
+        pass
+
+
+def _call_of(path):
+    zc = load("zeekr_client")
+    if path.endswith("/auth/loginByEmailEncrypt"):
+        return zc.CALL_SIGN_IN
+    if path.endswith(f"/user/tspCode?tspClientId={zc.HF_CLIENT2}"):
+        return zc.CALL_HF_CODE
+    if path.endswith(f"/user/tspCode?tspClientId={zc._IDAAS_TSP_CLIENT}"):
+        return zc.CALL_TSP_CODE
+    if path == "/ms-user-auth/v1.0/auth/login":
+        return zc.CALL_SESSION
+    if path == "/auth/account/session/secure?identity_type=geelynos":
+        return zc.CALL_HF_SESSION
+    if path == "/device-platform/api/v4.0/veh/vehicle-list?needSharedCar=true":
+        return zc.CALL_GARAGE
+    if path == "/ms-app-bff/api/v4.0/veh/vehicle-list?needSharedCar=true":
+        return zc.CALL_NEW_GARAGE
+    return None
+
+
+def _working():
+    zc = load("zeekr_client")
+    return {
+        zc.CALL_SIGN_IN: (200, {"success": True, "data": {"tokenValue": "fake-login-0001"}}),
+        zc.CALL_TSP_CODE: (200, {"success": True, "data": {"code": "fake-tsp-0001"}}),
+        zc.CALL_SESSION: (200, {"success": True, "data": {
+            "accessToken": "fake-access-0001", "refreshToken": "fake-refresh-0001",
+            "userId": USER_ID}}),
+        zc.CALL_HF_CODE: (200, {"success": True, "data": {"code": "fake-hf-code-0001"}}),
+        zc.CALL_HF_SESSION: (200, {"code": "1000", "success": True, "data": {
+            "accessToken": "fake-hf-0001", "expiresIn": 172800}}),
+        zc.CALL_GARAGE: (200, {"code": "1000", "success": True,
+                               "data": {"list": [{"vin": FAKE_VIN}]}}),
+        zc.CALL_NEW_GARAGE: (200, {"success": True, "data": [{"vin": FAKE_VIN}]}),
+    }
+
+
+def test_a_rejected_sign_in_names_its_call_and_a_refused_key_file_asks_for_the_keys():
+    """The warning covered every sign-in call and both garage reads alike,
+    and code=9300 alone did not say which one had answered it; a European
+    key file the identity gateway refused (HTTP 401 `Invalid access key`)
+    read as a wrong email or password (#139). Through the real helper and
+    the real clients, only the connections made: each call refused in turn,
+    the keys message for that one refusal alone - not on SEA, not at a later
+    call, not for a refusal worded in an answer or another status. The
+    access key the answer names stays out of the log, in the session legs'
+    "no code" errors too, which quote the answer's data."""
+    from test_zeekr_europe import FAKE_PROFILE
+    zc = load("zeekr_client")
+    assert _REAL_LOGIN_HELPER.__name__ == "_zeekr_login_password", _REAL_LOGIN_HELPER
+    file_key, built_in = FAKE_PROFILE.hmac_access_key, zc.HMAC_ACCESS_KEY
+
+    def refused(key):
+        return 401, {"code": "0001", "message": f"Invalid access key {key}"}
+
+    def worded(key):
+        return 200, {"success": False, "code": "9300", "message": f"refused {key}"}
+
+    def no_code(key):
+        return 200, {"success": True, "data": {"note": f"refused {key}"}}
+
+    denied = (401, {"code": "401", "message": "denied"})
+    for region, failing, key, named in (
+            ("EU", {zc.CALL_SIGN_IN: refused(file_key)}, "eu_app_keys_required",
+             zc.CALL_SIGN_IN),
+            ("SEA", {zc.CALL_SIGN_IN: refused(built_in)}, "invalid_credentials",
+             zc.CALL_SIGN_IN),
+            ("EU", {zc.CALL_SIGN_IN: worded(file_key)}, "invalid_credentials",
+             zc.CALL_SIGN_IN),
+            ("EU", {zc.CALL_SIGN_IN: (500, {"code": "500", "message": "busy"})},
+             "invalid_credentials", zc.CALL_SIGN_IN),
+            ("EU", {zc.CALL_SIGN_IN: (403, {"code": "0001", "message": "forbidden"})},
+             "invalid_credentials", zc.CALL_SIGN_IN),
+            ("EU", {zc.CALL_SIGN_IN: (200, {"success": True, "data": {}})},
+             "invalid_credentials", zc.CALL_SIGN_IN),
+            ("EU", {zc.CALL_TSP_CODE: refused(file_key)}, "invalid_credentials",
+             zc.CALL_TSP_CODE),
+            ("EU", {zc.CALL_TSP_CODE: worded(file_key)}, "invalid_credentials",
+             zc.CALL_TSP_CODE),
+            ("EU", {zc.CALL_TSP_CODE: no_code(file_key)}, "invalid_credentials",
+             zc.CALL_TSP_CODE),
+            ("EU", {zc.CALL_SESSION: denied}, "invalid_credentials", zc.CALL_SESSION),
+            ("EU", {zc.CALL_HF_CODE: refused(file_key)}, "invalid_credentials",
+             zc.CALL_HF_CODE),
+            ("EU", {zc.CALL_HF_CODE: no_code(file_key)}, "invalid_credentials",
+             zc.CALL_HF_CODE),
+            ("EU", {zc.CALL_HF_SESSION: denied}, "invalid_credentials", zc.CALL_HF_SESSION),
+            ("EU", {zc.CALL_GARAGE: denied}, "invalid_credentials", zc.CALL_GARAGE),
+            ("EU", {zc.CALL_GARAGE: (200, {"code": "1000", "success": True,
+                                           "data": {"list": []}}),
+                    zc.CALL_NEW_GARAGE: denied}, "invalid_credentials",
+             zc.CALL_NEW_GARAGE)):
+        cf, flow = _zeekr_flow()
+        api = cf.geely_api
+        _SignInGateway.failing, _SignInGateway.unknown = failing, []
+        with _patched(cf, _zeekr_login_password=_REAL_LOGIN_HELPER,
+                      ZeekrIdaas=zc.ZeekrIdaas, ZeekrClient=zc.ZeekrClient,
+                      load_region_profile=lambda *a: FAKE_PROFILE), \
+                _patched(zc.http.client, HTTPSConnection=_SignInGateway), \
+                _captured(cf._LOGGER) as log:
+            res = asyncio.run(flow.async_step_zeekr_login(_zeekr_login_input(
+                {"email": EMAIL, "country_code": "DE", "zeekr_region": region})))
+        assert not _SignInGateway.unknown, _SignInGateway.unknown
+        assert res["type"] == "form" and res["errors"] == {"base": key}, (named, res)
+        line = _one(log, f"zeekr login rejected at {named}: ")
+        sent = file_key if region == "EU" else built_in
+        assert sent not in "\n".join(log.lines), (named, log.lines)
+        if sent in str(failing):
+            assert api._mask(sent) in line, line
+        _left_out(api, log, ())
 
 
 def test_a_login_token_holding_a_line_break_never_reaches_the_log():
