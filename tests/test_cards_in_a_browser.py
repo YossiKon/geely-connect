@@ -1770,6 +1770,130 @@ def test_a_real_refusal_is_not_retried_and_still_reaches_the_user():
     assert got["surfaced"] == "Geely: feature not available on this vehicle", got
 
 
+_BUSY = "The last request has not yet been executed, please send the command later!"
+
+
+def test_a_busy_unlock_is_not_sent_again_after_the_car_was_locked():
+    """The quiet retry did not look at what happened since: an Unlock refused
+    as busy went out again two waits later, over a Lock sent in between, and
+    the car was left open. The retry never knew of the Lock - from this
+    card, from another one, from the Geely app - and a timer cannot ask. So
+    a command that opens the car is never sent by a timer: refused as busy,
+    it is said, and the owner presses again. A Lock pressed during the
+    refusal's own wait is held back, as after any refusal; one pressed after
+    it goes out and stays the last word."""
+    script = """() => new Promise((done) => {
+        const el = document.createElement("geely-card");
+        document.body.appendChild(el);
+        el.setConfig({ cooldown: 0.2 });
+        const hass = window.mkHass({});
+        const calls = [];
+        let surfaced = null;
+        hass.callService = (domain, service) => {
+            calls.push(`${domain}.${service}`);
+            return calls.length === 1
+              ? Promise.reject({ message: "%s" })
+              : Promise.resolve();
+        };
+        el.hass = hass;
+        el.addEventListener("hass-notification", (e) => { surfaced = e.detail.message; });
+        addEventListener("unhandledrejection", (e) => e.preventDefault());
+        el._onAction("unlock"); el._onAction("unlock");
+        // One Lock inside the refusal's wait (200 ms), one after the moment
+        // the old second try came due (400 ms).
+        setTimeout(() => el._onAction("lock"), 30);
+        setTimeout(() => el._onAction("lock"), 450);
+        setTimeout(() => done({ calls, surfaced }), 1200);
+    })""" % _BUSY
+    got = _evaluate(script, timeout=8000)
+    assert got["calls"] == ["lock.unlock", "lock.lock"], got
+    assert got["surfaced"] == f"Geely: {_BUSY}", got
+
+
+def test_no_command_that_opens_the_car_is_retried_and_a_closing_one_still_is():
+    """Each action that opens something - the doors, the tailgate, the front
+    trunk, the windows, the roof and its shade, the window vent, and rapid
+    cooling, which cracks the windows - is sent once and its busy refusal is
+    said. Lock, a close, rapid warming and the rest keep the quiet second
+    try."""
+    script = """() => Promise.all(%s.map(([action, taps]) => new Promise((done) => {
+        const el = document.createElement("geely-card");
+        document.body.appendChild(el);
+        el.setConfig({ cooldown: 0.05 });
+        const hass = window.mkHass({});
+        const calls = [];
+        let surfaced = null;
+        hass.callService = (domain, service, data) => {
+            calls.push(`${domain}.${service} ${data.entity_id}`);
+            return calls.length === 1
+              ? Promise.reject({ message: "%s" })
+              : Promise.resolve();
+        };
+        el.hass = hass;
+        el.addEventListener("hass-notification", (e) => { surfaced = e.detail.message; });
+        addEventListener("unhandledrejection", (e) => e.preventDefault());
+        for (let i = 0; i < taps; i += 1) el._onAction(action);
+        setTimeout(() => { el.remove(); done({ action, calls, surfaced }); }, 600);
+    })))""" % (json.dumps([["unlock", 2], ["trunk", 2], ["frunk", 2],
+                           ["windows_open", 1], ["sunroof_open", 1],
+                           ["shade_open", 1], ["vent", 1], ["rapidcool", 1],
+                           ["lock", 1], ["windows_close", 1], ["find", 1],
+                           ["rapidheat", 1]]), _BUSY)
+    got = {r["action"]: r for r in _evaluate(script, timeout=15000)}
+    for action in ("unlock", "trunk", "frunk", "windows_open", "sunroof_open",
+                   "shade_open", "vent", "rapidcool"):
+        assert len(got[action]["calls"]) == 1, got[action]
+        assert got[action]["surfaced"] == f"Geely: {_BUSY}", got[action]
+    assert got["rapidcool"]["calls"][0].startswith("climate.set_preset_mode"), got["rapidcool"]
+    for action in ("lock", "windows_close", "find", "rapidheat"):
+        calls = got[action]["calls"]
+        assert len(calls) == 2 and calls[0] == calls[1], got[action]
+        assert got[action]["surfaced"] is None, got[action]
+
+
+def test_a_refusal_in_the_pop_up_or_after_the_card_left_still_reaches_home_assistant():
+    """Home Assistant shows a card's toast from its own root element. The
+    summary cards' pop-up sits in a dialog under <body>, outside that
+    element, and so does a card taken off the page while its command was in
+    flight: their toasts went nowhere. Now that a busy Unlock is said rather
+    than sent again, the toast is the only sign it did not go out. A card
+    inside the root still says it once."""
+    script = """() => new Promise((done) => {
+        const root = document.createElement("home-assistant");
+        document.body.appendChild(root);
+        const got = [];
+        root.addEventListener("hass-notification", (e) => got.push(e.detail.message));
+        addEventListener("unhandledrejection", (e) => e.preventDefault());
+        const mk = (parent, answer) => {
+            const el = document.createElement("geely-card");
+            parent.appendChild(el);
+            el.setConfig({ cooldown: 0.05 });
+            const hass = window.mkHass({});
+            hass.callService = answer;
+            el.hass = hass;
+            return el;
+        };
+        const refuse = () => Promise.reject({ message: "%s" });
+        // Inside Home Assistant's root, as a card on a dashboard is.
+        const inside = mk(root, refuse);
+        inside._onAction("unlock"); inside._onAction("unlock");
+        // In a dialog under <body>, as the pop-up is.
+        const dlg = document.createElement("dialog");
+        document.body.appendChild(dlg);
+        const popped = mk(dlg, refuse);
+        popped._onAction("unlock"); popped._onAction("unlock");
+        // Taken off the page while its command is in flight.
+        let answer;
+        const gone = mk(document.body, () => new Promise((_, no) => { answer = no; }));
+        gone._onAction("unlock"); gone._onAction("unlock");
+        gone.remove();
+        answer({ message: "%s" });
+        setTimeout(() => done(got), 400);
+    })""" % (_BUSY, _BUSY)
+    got = _evaluate(script, timeout=8000)
+    assert got == [f"Geely: {_BUSY}"] * 3, got
+
+
 def test_no_card_says_parked_while_it_says_driving():
     """#25: the banner said Driving and the buttons were greyed out while the
     status line two lines above still read "Parked". The line was keyed on raw

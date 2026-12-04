@@ -219,9 +219,13 @@ resources only when it loads
   seconds after each command and grey them out meanwhile (`cooldown:` changes
   the wait). The temperature stepper shows your number at once and tells the car
   when you stop tapping. A command refused because the car was busy is retried
-  once, quietly. Nothing reports when the car has actually *finished* - the
-  gateway acknowledges receipt, not execution - so this is a spacing, not a
-  status.
+  once, quietly. A command that opens something is not retried: unlock, the
+  tailgate and front trunk, opening the windows, roof or shade, the window
+  vent, and rapid cooling. When the car is busy it shows the car's answer
+  instead, and you press again. That way it can never go out after a Lock
+  sent in the meantime. Nothing reports when the car has actually *finished* -
+  the gateway acknowledges receipt, not execution - so this is a spacing, not
+  a status.
 - **Locked while driving.** While the car is being driven, the larger cards show
   a banner instead of buttons the car would refuse, and the one-row cards say so
   on their status line. **Refresh Data stays live**, because it reads the car

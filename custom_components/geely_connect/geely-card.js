@@ -1974,7 +1974,7 @@
       return /has not yet been executed|8070/i.test(text);
     }
 
-    _call(domain, service, entitySuffix, data = {}, still = null) {
+    _call(domain, service, entitySuffix, data = {}, still = null, opens = false) {
       // notifyOnError false: Home Assistant would otherwise raise its own
       // "Failed to perform the action" toast before we get a chance to see
       // whether the car simply wanted another moment. We surface the failures
@@ -1982,7 +1982,15 @@
       return this._send(() => this._hass.callService(
         domain, service,
         { entity_id: this._eid(domain, entitySuffix), ...data },
-        undefined, false), false, still);
+        undefined, false), false, still, opens);
+    }
+
+    /* A command that opens the car: the doors, the tailgate, the front trunk,
+     * the windows, the roof and its shade, the window vent - and starting
+     * rapid cooling, which cracks the windows (its `_call` passes the flag
+     * itself). Sent at once and never again by a timer - see _send. */
+    _open(domain, service, entitySuffix) {
+      return this._call(domain, service, entitySuffix, {}, null, true);
     }
 
     /* Write the stepper's number without rebuilding the card. */
@@ -2004,12 +2012,21 @@
       this._showPendingTemp();
     }
 
-    /* Tell the user, the way Home Assistant's own cards do. */
+    /* Tell the user, the way Home Assistant's own cards do.
+     *
+     * Home Assistant shows these from its own root element, so the toast goes
+     * straight to that element. Bubbling there from the card fails for a card
+     * outside it: the summary cards' pop-up, which sits in a dialog under
+     * <body>, and a card taken off the page while its command was still in
+     * flight. The toast is the only sign that a refused command that opens
+     * the car did not go out (see _send). With no root - a bare test page -
+     * the card dispatches it itself. */
     _toast(message) {
-      this.dispatchEvent(new CustomEvent("hass-notification", {
-        detail: { message: `Geely: ${message}` },
-        bubbles: true, composed: true,
-      }));
+      (document.querySelector("home-assistant") || this).dispatchEvent(
+        new CustomEvent("hass-notification", {
+          detail: { message: `Geely: ${message}` },
+          bubbles: true, composed: true,
+        }));
     }
 
     /* Every visible label on the card goes through here. `key` looks up
@@ -2062,8 +2079,16 @@
      * date: sent, it would go over that newer number.
      * A later tap stops the try only while its own hold lasts; this stops it
      * after that as well.
+     *
+     * A command that `opens` the car is never retried. The try comes due
+     * seconds later without knowing what happened since - a Lock from this
+     * card, from another one, from the Geely app - and an Unlock sent over
+     * that Lock left the car open. A vent toggle is one too: which way it
+     * goes is decided when it lands. So is starting rapid cooling, which
+     * cracks the windows. Refused as busy, such a command is said like any
+     * refusal (_toast), and the owner presses again.
      */
-    _send(fire, retried = false, still = null) {
+    _send(fire, retried = false, still = null, opens = false) {
       // No car to send to: a dialog left open from before the prefix went
       // stale must not fire at an id that names nothing.
       if (this._waiting() || this._lostCar()) return Promise.resolve(NOT_SENT);
@@ -2090,7 +2115,7 @@
       return Promise.resolve(sent)
         .then(release, (err) => {
           release();
-          if (!retried && this._isBusyError(err)) {
+          if (!retried && !opens && this._isBusyError(err)) {
             // Retried quietly: the car was busy, the command never ran, and a
             // toast for something that is about to work on its own is noise.
             this._holdUntil = 0;
@@ -2196,9 +2221,9 @@
       if (key !== "refresh" && this._isDriving()) return;
       switch (key) {
         case "lock": this._call("lock", "lock", "doors"); break;
-        case "unlock": this._guarded("unlock", () => this._call("lock", "unlock", "doors")); break;
-        case "trunk": this._guarded("trunk", () => this._call("button", "press", "unlock_trunk")); break;
-        case "frunk": this._guarded("frunk", () => this._call("button", "press", "unlock_frunk")); break;
+        case "unlock": this._guarded("unlock", () => this._open("lock", "unlock", "doors")); break;
+        case "trunk": this._guarded("trunk", () => this._open("button", "press", "unlock_trunk")); break;
+        case "frunk": this._guarded("frunk", () => this._open("button", "press", "unlock_frunk")); break;
         case "climate": {
           const on = this._climateOn(this._st("climate.climate"));
           // A temperature dialled in just before, and not sent yet, goes to
@@ -2278,8 +2303,12 @@
           // and ending one is the climate's off.
           this._tempGiveUps += 1;
           this._dropPendingTemp();
+          // Rapid cooling cracks the windows, so starting it is a command
+          // that opens the car (see _send). Ending it, and rapid warming,
+          // open nothing.
           if (cur === want) this._call("climate", "turn_off", "climate");
-          else this._call("climate", "set_preset_mode", "climate", { preset_mode: want });
+          else this._call("climate", "set_preset_mode", "climate", { preset_mode: want },
+                          null, key === "rapidcool");
           break;
         }
         case "seat_heat_driver": case "seat_heat_passenger":
@@ -2293,11 +2322,11 @@
           this._call("select", "select_option", key, { option: next });
           break;
         }
-        case "sunroof_open": this._call("cover", "open_cover", "sunroof"); break;
+        case "sunroof_open": this._open("cover", "open_cover", "sunroof"); break;
         case "sunroof_close": this._call("cover", "close_cover", "sunroof"); break;
-        case "shade_open": this._call("cover", "open_cover", "sunshade"); break;
+        case "shade_open": this._open("cover", "open_cover", "sunshade"); break;
         case "shade_close": this._call("cover", "close_cover", "sunshade"); break;
-        case "windows_open": this._call("cover", "open_cover", "all_windows"); break;
+        case "windows_open": this._open("cover", "open_cover", "all_windows"); break;
         case "windows_close": this._call("cover", "close_cover", "all_windows"); break;
         case "windows_menu": this._openWindowsMenu(); break;
         case "gclean": this._call("switch", "toggle", "g_clean"); break;
@@ -2306,7 +2335,7 @@
         case "charging_sw": this._call("switch", "toggle", "charging"); break;
         case "sched_sw": this._call("switch", "toggle", "scheduled_charging"); break;
         case "defrost": this._call("switch", "toggle", "defrost"); break;
-        case "vent": this._call("switch", "toggle", "window_ventilation"); break;
+        case "vent": this._open("switch", "toggle", "window_ventilation"); break;
         case "find":
           this._call("button", "press", "find_car");
           if (this._onFind) this._onFind();
