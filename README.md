@@ -238,8 +238,25 @@ resources only when it loads
   headline becomes the **combined** range, with the two halves under it
   (*"256 EV · 480 fuel"*), a second bar for the tank and a Fuel section. Nothing
   to configure: the cards go by whether the fuel entities exist.
-- **Two taps for the doors.** Unlock, Trunk and Frunk arm on the first tap and
-  fire on the second, so a stray touch on a wall tablet can't open the car.
+- **Two taps to open the car.** Unlock, Trunk and Frunk, and Open for the
+  windows and the sunroof (on the full and top cards, and in the compact
+  card's windows menu), arm on the first tap ("sure?") and fire on the
+  second, so a stray touch on a wall tablet can't open the car. The second tap
+  counts only if it comes 0.5 s or more after the first, timed between the
+  taps themselves, so a double tap does not confirm itself even on a slow
+  tablet. The sunshade, the window vent, starting rapid cooling and every
+  close still take one tap.
+- **The keyboard.** Enter arms a button and, pressed again, confirms it; the
+  focus stays on the button in between. A held key does not repeat a press.
+  The pop-up and the compact card's windows menu open with the focus on
+  themselves rather than on a button, so a stray Enter sends nothing.
+- **Not another integration's entity.** An id that Home Assistant's registry
+  gives to another integration is skipped, even where the card expects its
+  own entity, so a template entity registered there is not used either. An
+  entity defined in YAML without a unique id is not in the registry, and the
+  card cannot tell it apart. A card without `prefix:` finds its car only
+  through Geely Connect's own entities in the registry; with none there, it
+  shows "No Geely vehicle found".
 - **Colours with meaning.** The accent is teal while charging and amber when
   something needs a look; the `--geely-accent` and `--geely-warn` theme
   variables override both.

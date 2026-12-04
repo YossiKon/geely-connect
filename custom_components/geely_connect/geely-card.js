@@ -17,9 +17,10 @@
  * illustration (drawn inline - no external assets), ultra-light oversized
  * numerals, letter-spaced micro-labels, hairline dividers, one electric
  * accent that follows the car's state (teal while charging, amber on
- * warnings). Open doors light amber markers on the car itself. Destructive
- * actions (unlock, trunk, frunk) arm on first tap and fire on the second, so
- * a stray touch on a wall tablet cannot open the car.
+ * warnings). Open doors light amber markers on the car itself. Actions that
+ * open the car (unlock, trunk, frunk, opening the windows or the sunroof) arm
+ * on first tap and fire on a second one at least CONFIRM_GAP_MS later, so a
+ * stray touch on a wall tablet cannot open the car.
  */
 "use strict";
 
@@ -654,6 +655,12 @@
   const DEFAULT_COOLDOWN_S = 3;
   /* How long the temperature stepper waits for the tapping to stop. */
   const TEMP_SETTLE_MS = 1100;
+  /* The least time between the tap that arms a two-tap action and the tap
+   * that confirms it, measured between the taps themselves. A double tap, or
+   * a click that bounces, puts its second half on the "sure?" the first half
+   * has just drawn, inside this; 500 ms is Windows' default double-click
+   * time, the longest of the common ones. */
+  const CONFIRM_GAP_MS = 500;
   /* What `_send` resolves with when it sent nothing: the controls were held,
    * there is no car to send to, or a second try was no longer wanted.
    * Nothing else resolves with it. */
@@ -1512,6 +1519,11 @@
              font-size:11.5px; padding:8px 11px; min-height:34px; border-radius:10px;
              cursor:pointer; -webkit-tap-highlight-color: transparent; }
     .cmini:active { transform: scale(.95); }
+    .cmini.armed, .win-menu button.armed {
+      color: ${WARN_TEXT};
+      border-color: ${AMBER};
+      background: color-mix(in srgb, ${AMBER} 18%, transparent);
+    }
     .cartop { display: block; width: 100%; overflow: visible; }
     .cartop .paint { fill: var(--geely-car-paint, url(#tp)); }
     .cartop .fall { fill: url(#tpv); }
@@ -1688,20 +1700,48 @@
     document.head.appendChild(st);
   };
 
+  /* showModal() focuses the first control inside a dialog - a button of the
+   * pop-up's card, or Open in the windows menu - where Enter, held or meant
+   * for something else, would send it. The dialog itself takes the focus
+   * instead; Tab still reaches every control and Escape still closes it. */
+  const _showModalUnfocused = (dlg) => {
+    dlg.tabIndex = -1;
+    dlg.style.outline = "none";
+    if (!dlg.dataset.noRepeat) {
+      dlg.dataset.noRepeat = "1";
+      dlg.addEventListener("keydown", _dropRepeatedPress, true);
+    }
+    dlg.showModal();
+    dlg.focus();
+  };
+
+  /* A key held down repeats, and a repeated Enter presses the focused button
+   * once per repeat: enough for a held key to arm a two-tap action and
+   * confirm it. Only a fresh press counts. (Space presses on release, once;
+   * its repeats are dropped too, which costs nothing.) */
+  function _dropRepeatedPress(ev) {
+    if (ev.repeat && (ev.key === "Enter" || ev.key === " ")) ev.preventDefault();
+  }
+
   class GeelyCardBase extends HTMLElement {
     static getStubConfig() { return {}; }
 
     constructor() {
       super();
       this.attachShadow({ mode: "open" });
+      // A held Enter repeats, and each repeat presses the focused button
+      // again: an armed Unlock would confirm itself (_guarded).
+      this.shadowRoot.addEventListener("keydown", _dropRepeatedPress, true);
       // The picker (and some dashboards) set `hass` before `setConfig` -
       // every field the render path touches must already exist.
       this._config = {};
       this._prefix = null;
       this._hass = null;
       this._map = {};
+      this._numbered = {};
       this._mapFor = null;
       this._armed = null;          // suffix of the armed destructive action
+      this._armedAt = 0;           // when the arming tap happened (event time)
       this._armedTimer = null;
       // Counted, for a temperature waiting on its second try: how many
       // stepper temperatures have gone to _send, and how many Climate-off
@@ -1824,11 +1864,11 @@
           }
         }
       }
-      const found = Object.keys(hass.states).find(
-        (id) => id.startsWith("sensor.") && id.endsWith("_battery") &&
-          hass.states[`climate.${id.slice(7, -8)}_climate`],
-      );
-      return found ? found.slice("sensor.".length, -"_battery".length) : null;
+      // Nothing of this integration's in the registry, or no registry yet:
+      // no car. Guessing from state ids - any battery sensor with a climate
+      // beside it - bound the card to another maker's car, Unlock included.
+      // The registry arrives with a later update, and this runs again then.
+      return null;
     }
 
     /* Entity resolution: the fast path joins prefix + suffix; when a user has
@@ -1841,10 +1881,16 @@
      * sensors at all, and a map over every Geely entity in the registry would
      * hand its card the hybrid's next to it - a fuel bar and a "combined
      * range" the car cannot have (#102). Only when no registered entity carries
-     * the prefix (every id renamed) is the whole platform consulted. */
+     * the prefix (every id renamed) is the whole platform consulted.
+     *
+     * An id the registry gives to another integration is never this car's,
+     * whatever its name says: a template lock, or another car's integration,
+     * at `lock.<prefix>_doors` would otherwise take the Unlock button. */
     _eid(domain, suffix) {
       const strict = `${domain}.${this._prefix}_${suffix}`;
-      if (this._hass.states[strict]) return strict;
+      const reg = (this._hass.entities || {})[strict];
+      const foreign = !!reg && reg.platform !== "geely_connect";
+      if (this._hass.states[strict] && !foreign) return strict;
       if (this._mapFor !== this._hass.entities || this._mapPrefix !== this._prefix) {
         this._mapFor = this._hass.entities;
         this._mapPrefix = this._prefix;
@@ -1875,21 +1921,36 @@
         // button (#117). There the card says no vehicle was found instead.
         // With one car the map still finds it whatever the prefix says.
         this._lost = !device && cars.size > 1;
+        this._numbered = {};
         for (const id in ents) {
           if (this._lost) break;
           if (ents[id].platform !== "geely_connect") continue;
           if (device && ents[id].device_id !== device) continue;
           const [dom, object] = id.split(".");
+          const bare = object.replace(/_\d+$/, "");
           for (const s of SUFFIXES) {
+            const key = `${dom}.${s}`;
             if (object === s || object.endsWith("_" + s)) {
-              const key = `${dom}.${s}`;
               if (!(key in this._map)) this._map[key] = id;
+              break;
+            }
+            if (bare !== object && (bare === s || bare.endsWith("_" + s))) {
+              if (!(key in this._numbered)) this._numbered[key] = id;
               break;
             }
           }
         }
       }
-      return this._map[`${domain}.${suffix}`] || strict;
+      const key = `${domain}.${suffix}`;
+      if (this._map[key]) return this._map[key];
+      // Not found, and the strict id names nothing to read or send to:
+      if (!foreign) return strict;
+      // ...unless another integration holds it. Home Assistant then gave this
+      // car's entity the id with "_2" (or "_3" ...) added - only then, since
+      // a numbered id is also one of this car's own (Trip Meter 2). With
+      // none, an id Home Assistant refuses as invalid ("__"), so the press
+      // fails with that error and nothing reaches the other entity.
+      return this._numbered[key] || `${strict}__not_geely`;
     }
 
     /* True when the prefix names no one car and the home has more than one
@@ -1907,7 +1968,13 @@
     }
 
     _signature(hass) {
-      if (!this._prefix) return "no-prefix";
+      // Before Home Assistant's entity list arrives no car can be found
+      // (_detectPrefix), and the card says nothing yet (_missing); after it,
+      // with still no car, the card says so - a different signature, or the
+      // render that says it would be skipped.
+      if (!this._prefix) {
+        return Object.keys(hass.entities || {}).length ? "no-prefix" : "no-registry";
+      }
       // ALWAYS_WATCHED is added to whatever the card listed. The driving banner
       // and the action lock are rendered by this base class for all five cards,
       // so a card that forgot to watch these would freeze its banner on screen
@@ -2090,8 +2157,9 @@
      */
     _send(fire, retried = false, still = null, opens = false) {
       // No car to send to: a dialog left open from before the prefix went
-      // stale must not fire at an id that names nothing.
-      if (this._waiting() || this._lostCar()) return Promise.resolve(NOT_SENT);
+      // stale must not fire at an id that names nothing, and neither may a
+      // card that has found no car at all.
+      if (this._waiting() || !this._prefix || this._lostCar()) return Promise.resolve(NOT_SENT);
       const hold = this._cooldownMs();
       const release = () => {
         this._holdUntil = Date.now() + hold;
@@ -2129,21 +2197,44 @@
         });
     }
 
-    /* Destructive actions arm on the first tap and fire on the second. */
-    _guarded(key, fire) {
+    /* Actions that open the car arm on the first tap and fire on the second.
+     *
+     * The second tap counts only once CONFIRM_GAP_MS have passed since the
+     * first. A double tap used to confirm on its own: its second half landed
+     * on the "sure?" the first had drawn, before anyone could read it. Such a
+     * tap is now ignored, the button stays armed, and a later tap confirms.
+     * `at` is when the tap happened (the event's timeStamp), not when this
+     * runs: on a slow tablet the second half of a double tap waits behind
+     * the render the first one caused, and arrives here seconds later. */
+    _guarded(key, fire, at = performance.now()) {
       if (this._armed === key) {
+        if (at - this._armedAt < CONFIRM_GAP_MS) return;
         clearTimeout(this._armedTimer);
         this._armed = null;
         fire();
-        this._sig = ""; this._safeRender();
+        this._renderKeepingFocus(key);
         return;
       }
       this._armed = key;
+      this._armedAt = at;
       clearTimeout(this._armedTimer);
       this._armedTimer = setTimeout(() => {
-        this._armed = null; this._sig = ""; this._safeRender();
+        this._armed = null; this._renderKeepingFocus(key);
       }, 3000);
+      this._renderKeepingFocus(key);
+    }
+
+    /* A render replaces every button, and the focus with it. A keyboard user
+     * who armed a button with Enter had to find it again to confirm, so the
+     * new button takes the focus the old one had. A held Enter cannot then
+     * confirm on its own: the card drops repeated keys (constructor). */
+    _renderKeepingFocus(key) {
+      const was = this.shadowRoot.activeElement;
+      const keep = !!was && !!was.dataset && was.dataset.act === key;
       this._sig = ""; this._safeRender();
+      if (!keep) return;
+      const now = this.shadowRoot.querySelector(`[data-act="${key}"]`);
+      if (now) now.focus();
     }
 
     /* Is the car being driven?
@@ -2212,18 +2303,22 @@
       </div>`;
     }
 
-    _onAction(key) {
+    /* `confirmed` is for a control that asked its own second tap - the
+     * compact card's windows menu - so the card does not ask for another.
+     * `at` is when the tap happened (see _guarded). */
+    _onAction(key, confirmed = false, at = performance.now()) {
       // The buttons are disabled while driving, but a disabled button is a
       // styling promise, not a lock: keyboard activation and anything that
       // reaches this method another way would still fire a command the car is
       // going to refuse. Refresh is a read, and live data is exactly what is
       // wanted mid-drive, so it stays.
       if (key !== "refresh" && this._isDriving()) return;
+      const guarded = (k, fire) => (confirmed ? fire() : this._guarded(k, fire, at));
       switch (key) {
         case "lock": this._call("lock", "lock", "doors"); break;
-        case "unlock": this._guarded("unlock", () => this._open("lock", "unlock", "doors")); break;
-        case "trunk": this._guarded("trunk", () => this._open("button", "press", "unlock_trunk")); break;
-        case "frunk": this._guarded("frunk", () => this._open("button", "press", "unlock_frunk")); break;
+        case "unlock": guarded("unlock", () => this._open("lock", "unlock", "doors")); break;
+        case "trunk": guarded("trunk", () => this._open("button", "press", "unlock_trunk")); break;
+        case "frunk": guarded("frunk", () => this._open("button", "press", "unlock_frunk")); break;
         case "climate": {
           const on = this._climateOn(this._st("climate.climate"));
           // A temperature dialled in just before, and not sent yet, goes to
@@ -2322,11 +2417,15 @@
           this._call("select", "select_option", key, { option: next });
           break;
         }
-        case "sunroof_open": this._open("cover", "open_cover", "sunroof"); break;
+        // The windows and the sunroof open the car to anyone passing, so they
+        // take two taps, like Unlock. The shade is inside the glass.
+        case "sunroof_open":
+          guarded("sunroof_open", () => this._open("cover", "open_cover", "sunroof")); break;
         case "sunroof_close": this._call("cover", "close_cover", "sunroof"); break;
         case "shade_open": this._open("cover", "open_cover", "sunshade"); break;
         case "shade_close": this._call("cover", "close_cover", "sunshade"); break;
-        case "windows_open": this._open("cover", "open_cover", "all_windows"); break;
+        case "windows_open":
+          guarded("windows_open", () => this._open("cover", "open_cover", "all_windows")); break;
         case "windows_close": this._call("cover", "close_cover", "all_windows"); break;
         case "windows_menu": this._openWindowsMenu(); break;
         case "gclean": this._call("switch", "toggle", "g_clean"); break;
@@ -2392,7 +2491,8 @@
 
     _wire() {
       this.shadowRoot.querySelectorAll("[data-act]").forEach((el) =>
-        el.addEventListener("click", () => this._onAction(el.dataset.act)));
+        el.addEventListener("click", (ev) => this._onAction(
+          el.dataset.act, false, ev.timeStamp || performance.now())));
       this.shadowRoot.querySelectorAll("input[data-time]").forEach((el) =>
         el.addEventListener("change", () => {
           if (/^\d\d:\d\d$/.test(el.value)) {
@@ -2517,11 +2617,15 @@
         const pos = st.attributes && st.attributes.current_position;
         const pct = (isOpen && typeof pos === "number" && pos > 0 && pos < 100)
           ? ` ${pos}%` : "";
-        const openWord = this._t("action.open", "Open");
+        // Armed by a first tap (the windows and the sunroof, see _onAction),
+        // the open button asks before it sends, as Unlock does.
+        const armed = this._armed === openKey;
+        const openWord = armed ? this._t("action.confirm_tap", "sure?")
+          : this._t("action.open", "Open");
         const closeWord = this._t("action.close", "Close");
         return `<div class="cpair ${isOpen ? "on" : ""}">
             ${icon(ic)}<span>${esc(label)}${pct}</span>
-            <button class="cmini" data-act="${openKey}" title="${esc(this._t("tooltip.cover_open", "Open {label}", { label }))}">${esc(openWord)}</button>
+            <button class="cmini${armed ? " armed" : ""}" data-act="${openKey}" title="${esc(this._t("tooltip.cover_open", "Open {label}", { label }))}">${esc(openWord)}</button>
             <button class="cmini" data-act="${closeKey}" title="${esc(this._t("tooltip.cover_close", "Close {label}", { label }))}">${esc(closeWord)}</button>
           </div>`;
       };
@@ -2867,7 +2971,7 @@
         this._expandCard = card;
       }
       this._expandCard.hass = this._hass;
-      this._expandDialog.showModal();
+      _showModalUnfocused(this._expandDialog);
     }
 
     /* A small Open / Close menu for the compact card's windows chip. Appended
@@ -2887,14 +2991,38 @@
       const title = document.createElement("h4");
       title.textContent = this._t("label.windows", "Windows");
       panel.appendChild(title);
-      const add = (label, act) => {
+      // Open asks twice, as the full card's windows row does (see _guarded),
+      // and the menu stays up for the second tap: armed through _onAction,
+      // the "sure?" would have gone to a card button that is not on screen.
+      const add = (label, act, twoTaps) => {
         const b = document.createElement("button");
         b.textContent = label;
-        b.addEventListener("click", () => { dlg.close(); this._onAction(act); });
+        let armedAt = null;   // when the arming tap happened (see _guarded)
+        let disarm = null;
+        b.addEventListener("click", (ev) => {
+          const at = ev.timeStamp || performance.now();
+          if (twoTaps) {
+            if (armedAt === null) {
+              armedAt = at;
+              b.textContent = this._t("action.confirm_tap", "sure?");
+              b.classList.add("armed");
+              disarm = setTimeout(() => {
+                armedAt = null;
+                b.textContent = label;
+                b.classList.remove("armed");
+              }, 3000);
+              return;
+            }
+            if (at - armedAt < CONFIRM_GAP_MS) return;
+            clearTimeout(disarm);
+          }
+          dlg.close();
+          this._onAction(act, twoTaps);
+        });
         panel.appendChild(b);
       };
-      add(this._t("action.open", "Open"), "windows_open");
-      add(this._t("action.close", "Close"), "windows_close");
+      add(this._t("action.open", "Open"), "windows_open", true);
+      add(this._t("action.close", "Close"), "windows_close", false);
       // The panel needs the card's theme tokens and its own class rules, so
       // carry a copy of the card CSS into the dialog's own scope.
       const style = document.createElement("style");
@@ -2904,7 +3032,7 @@
       dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
       dlg.addEventListener("close", () => dlg.remove());
       document.body.appendChild(dlg);
-      dlg.showModal();
+      _showModalUnfocused(dlg);
     }
 
     /* An unreachable image must fail quietly rather than leaving lamps hovering
@@ -3099,13 +3227,18 @@
     }
 
     _missing() {
+      // Home Assistant draws a dashboard before its entity list arrives, and
+      // without `prefix:` the car is found only through that list: saying no
+      // car was found then would flash on every page load.
+      const early = !this._prefix
+        && !Object.keys((this._hass && this._hass.entities) || {}).length;
       this.shadowRoot.innerHTML = `<style>${BASE_CSS}</style>
         <div class="shell"><p class="micro">${esc(this._t("status.no_vehicle_title", "Geely Connect"))}</p>
-        <p style="margin-top:8px;font-size:13px">
+        ${early ? "" : `<p style="margin-top:8px;font-size:13px">
           ${this._t("status.no_vehicle_body",
             "No Geely vehicle found. Set <code>prefix:</code> to your entity slug, "
             + "e.g. <code>my_geely_ex5</code> for <code>sensor.my_geely_ex5_battery</code>.")}
-        </p></div>`;
+        </p>`}</div>`;
     }
   }
 

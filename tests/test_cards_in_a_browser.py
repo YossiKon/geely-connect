@@ -149,6 +149,14 @@ window.mkHass = (opts) => {
            serviceCalls: served,
            callService: (d, s, data) => served.push([d, s, data]) };
 };
+// Arm a two-tap action and confirm it, as an owner does who reads "sure?"
+// first: the confirming tap is put past the card's least gap between the two
+// (CONFIRM_GAP_MS) by ageing the arm, not by waiting.
+window.tapTwice = (el, key) => {
+  el._onAction(key);
+  el._armedAt = -1e9;
+  el._onAction(key);
+};
 """
 
 
@@ -1798,7 +1806,7 @@ def test_a_busy_unlock_is_not_sent_again_after_the_car_was_locked():
         el.hass = hass;
         el.addEventListener("hass-notification", (e) => { surfaced = e.detail.message; });
         addEventListener("unhandledrejection", (e) => e.preventDefault());
-        el._onAction("unlock"); el._onAction("unlock");
+        tapTwice(el, "unlock");
         // One Lock inside the refusal's wait (200 ms), one after the moment
         // the old second try came due (400 ms).
         setTimeout(() => el._onAction("lock"), 30);
@@ -1832,10 +1840,11 @@ def test_no_command_that_opens_the_car_is_retried_and_a_closing_one_still_is():
         el.hass = hass;
         el.addEventListener("hass-notification", (e) => { surfaced = e.detail.message; });
         addEventListener("unhandledrejection", (e) => e.preventDefault());
-        for (let i = 0; i < taps; i += 1) el._onAction(action);
+        if (taps === 2) tapTwice(el, action);
+        else el._onAction(action);
         setTimeout(() => { el.remove(); done({ action, calls, surfaced }); }, 600);
     })))""" % (json.dumps([["unlock", 2], ["trunk", 2], ["frunk", 2],
-                           ["windows_open", 1], ["sunroof_open", 1],
+                           ["windows_open", 2], ["sunroof_open", 2],
                            ["shade_open", 1], ["vent", 1], ["rapidcool", 1],
                            ["lock", 1], ["windows_close", 1], ["find", 1],
                            ["rapidheat", 1]]), _BUSY)
@@ -1876,22 +1885,287 @@ def test_a_refusal_in_the_pop_up_or_after_the_card_left_still_reaches_home_assis
         const refuse = () => Promise.reject({ message: "%s" });
         // Inside Home Assistant's root, as a card on a dashboard is.
         const inside = mk(root, refuse);
-        inside._onAction("unlock"); inside._onAction("unlock");
+        tapTwice(inside, "unlock");
         // In a dialog under <body>, as the pop-up is.
         const dlg = document.createElement("dialog");
         document.body.appendChild(dlg);
         const popped = mk(dlg, refuse);
-        popped._onAction("unlock"); popped._onAction("unlock");
+        tapTwice(popped, "unlock");
         // Taken off the page while its command is in flight.
         let answer;
         const gone = mk(document.body, () => new Promise((_, no) => { answer = no; }));
-        gone._onAction("unlock"); gone._onAction("unlock");
+        tapTwice(gone, "unlock");
         gone.remove();
         answer({ message: "%s" });
         setTimeout(() => done(got), 400);
     })""" % (_BUSY, _BUSY)
     got = _evaluate(script, timeout=8000)
     assert got == [f"Geely: {_BUSY}"] * 3, got
+
+
+def test_a_double_tap_does_not_confirm_what_it_armed():
+    """The first tap draws "sure?" on the button, and a double tap - or a
+    click that bounces - put its second half there before anyone could read
+    it: Unlock went out on what was one gesture. A tap inside the least gap
+    is ignored and leaves the button armed; one after it unlocks.
+
+    The gap is measured between the taps, not between the handlers: on a
+    slow tablet the second half waits behind the render the first one
+    caused. Here two clicks made together are handled 700 ms apart, with a
+    long task between them, and still do not confirm."""
+    script = """() => new Promise((done) => {
+        const mk = () => {
+            const el = document.createElement("geely-card");
+            document.body.appendChild(el);
+            el.setConfig({});
+            el.hass = window.mkHass({});
+            return el;
+        };
+        const sent = (el) => el._hass.serviceCalls.map((c) => `${c[0]}.${c[1]} ${c[2].entity_id}`);
+        const q = (el) => el.shadowRoot.querySelector('[data-act="unlock"]');
+        const out = {};
+        const el = mk();
+        q(el).click(); q(el).click();
+        out.double = [sent(el).length, q(el).classList.contains("armed")];
+        const slow = mk();
+        const first = new MouseEvent("click"), second = new MouseEvent("click");
+        q(slow).dispatchEvent(first);
+        const until = performance.now() + 700;
+        while (performance.now() < until) { /* a long task: a slow tablet's render */ }
+        q(slow).dispatchEvent(second);
+        out.queued = [sent(slow).length, q(slow).classList.contains("armed")];
+        // A throw inside a timer would leave this promise pending for good.
+        setTimeout(() => {
+            try {
+                q(el).click();
+                out.later = [sent(el), q(el).classList.contains("armed")];
+                q(slow).click();
+                out.slowLater = sent(slow);
+            } catch (e) { out.error = String(e); }
+            done(out);
+        }, 650);
+    })"""
+    got = _evaluate(script, timeout=8000)
+    assert got["double"] == [0, True], got
+    assert got["queued"] == [0, True], got
+    assert got["later"] == [["lock.unlock lock.car_doors"], False], got
+    assert got["slowLater"] == ["lock.unlock lock.car_doors"], got
+
+
+def _with_page(act):
+    """Load the card like _evaluate, then hand the page to `act`, for the
+    cases that need real input: a key held down repeats, and only real key
+    events press a focused button."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        skip("playwright not installed")
+    pw = sync_playwright().start()
+    try:
+        browser = pw.chromium.launch(headless=True)
+    except Exception as e:                       # no browser build present
+        pw.stop()
+        skip(f"chromium unavailable: {str(e)[:60]}")
+    try:
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        _load(page, False)
+        page.wait_for_function(
+            "() => window.mkHass && !!customElements.get('geely-card')", timeout=4000)
+        value = act(page)
+        assert not errors, f"the card threw: {errors}"
+        return value
+    finally:
+        browser.close()
+        pw.stop()
+
+
+def test_a_held_enter_neither_confirms_nor_loses_the_button():
+    """Enter on a focused button presses it, and a held Enter repeats. On the
+    full card the arming render dropped the focus, so a keyboard user had to
+    find Unlock again to confirm; in the compact card's windows menu the
+    focus stayed, and a held Enter opened the windows. Now the focus comes
+    back to the re-drawn button, a repeat presses nothing, and a fresh press
+    confirms."""
+    def act(page):
+        out = {}
+        page.evaluate("""() => {
+            const el = document.createElement("geely-card");
+            document.body.appendChild(el);
+            el.setConfig({});
+            el.hass = window.mkHass({});
+            window.full = el;
+            el.shadowRoot.querySelector('[data-act="unlock"]').focus();
+        }""")
+        page.keyboard.down("Enter")                 # arms
+        page.wait_for_timeout(700)
+        page.keyboard.down("Enter")                 # still held: a repeat
+        out["full_held"] = page.evaluate("""() => [window.full._hass.serviceCalls.length,
+            (window.full.shadowRoot.activeElement || {}).dataset
+              ? window.full.shadowRoot.activeElement.dataset.act : null]""")
+        page.keyboard.up("Enter")
+        page.keyboard.press("Enter")                # a fresh press
+        out["full_fresh"] = page.evaluate(
+            "() => window.full._hass.serviceCalls.map((c) => c[1])")
+        page.evaluate("""() => {
+            const el = document.createElement("geely-card-compact");
+            document.body.appendChild(el);
+            el.setConfig({});
+            el.hass = window.mkHass({ covers: { windows: "open", windowsPos: 8 } });
+            window.compact = el;
+            el.shadowRoot.querySelector('[data-act="windows_menu"]').click();
+            [...document.querySelectorAll("dialog[open] .win-menu button")]
+              .find((b) => b.textContent.trim() === "Open").focus();
+        }""")
+        page.keyboard.down("Enter")                 # arms
+        page.wait_for_timeout(700)
+        page.keyboard.down("Enter")                 # still held: a repeat
+        out["menu_held"] = page.evaluate("() => window.compact._hass.serviceCalls.length")
+        page.keyboard.up("Enter")
+        page.keyboard.press("Enter")                # a fresh press
+        out["menu_fresh"] = page.evaluate(
+            "() => window.compact._hass.serviceCalls.map((c) => c[1])")
+        return out
+    got = _with_page(act)
+    assert got["full_held"] == [0, "unlock"], got
+    assert got["full_fresh"] == ["unlock"], got
+    assert got["menu_held"] == 0, got
+    assert got["menu_fresh"] == ["open_cover"], got
+
+
+def test_an_entity_registered_to_another_integration_is_never_used():
+    """The card joins the prefix and a suffix into an id and used whatever
+    held it. A template lock, or another car's integration, registered at
+    `lock.<prefix>_doors` took the Unlock button. The registry says whose an
+    id is: this car's own lock is found under a renamed id, or under the
+    "_2" Home Assistant gives when the id is taken, and with none, Unlock
+    goes to an id Home Assistant refuses, so nothing is sent to the other."""
+    script = """() => {
+        const run = (ownId) => {
+            const el = document.createElement("geely-card");
+            document.body.appendChild(el);
+            el.setConfig({});
+            const hass = window.mkHass({});
+            hass.entities["lock.car_doors"] = { platform: "template" };
+            if (ownId) {
+                hass.states[ownId] = { entity_id: ownId, state: "locked", attributes: {} };
+                hass.entities[ownId] = { platform: "geely_connect", device_id: "d" };
+            }
+            el.hass = hass;
+            tapTwice(el, "unlock");
+            return hass.serviceCalls.map((c) => c[2].entity_id);
+        };
+        return { renamed: run("lock.my_car_doors"), taken: run("lock.car_doors_2"),
+                 none: run(null) };
+    }"""
+    got = _evaluate(script)
+    assert got["renamed"] == ["lock.my_car_doors"], got
+    assert got["taken"] == ["lock.car_doors_2"], got
+    assert got["none"] == ["lock.car_doors__not_geely"], got
+
+
+def test_a_numbered_id_stands_in_only_where_another_integration_took_the_id():
+    """A "_2" id can be one of this car's own: Trip Meter 2 is
+    `sensor.<prefix>_trip_meter_2`. Read as a renamed Trip Meter it put its
+    reading in the "Trip meter" row whenever Trip Meter 1 was disabled. Only
+    when another integration holds `sensor.<prefix>_trip_meter` does the
+    numbered id stand in for it."""
+    script = """() => {
+        const run = (taken) => {
+            const el = document.createElement("geely-card");
+            document.body.appendChild(el);
+            el.setConfig({});
+            const hass = window.mkHass({});
+            hass.states["sensor.car_trip_meter_2"] = { entity_id: "sensor.car_trip_meter_2",
+                state: "167.4", attributes: { unit_of_measurement: "km" } };
+            hass.entities["sensor.car_trip_meter_2"] = { platform: "geely_connect", device_id: "d" };
+            if (taken) {
+                hass.states["sensor.car_trip_meter"] = { entity_id: "sensor.car_trip_meter",
+                    state: "9999", attributes: { unit_of_measurement: "km" } };
+                hass.entities["sensor.car_trip_meter"] = { platform: "template" };
+            }
+            el.hass = hass;
+            const text = el.shadowRoot.textContent;
+            el.remove();
+            return [el._eid("sensor", "trip_meter"), text.includes("167.4"), text.includes("9999")];
+        };
+        return { disabled: run(false), taken: run(true) };
+    }"""
+    got = _evaluate(script)
+    assert got["disabled"] == ["sensor.car_trip_meter", False, False], got
+    assert got["taken"] == ["sensor.car_trip_meter_2", True, False], got
+
+
+def test_no_car_is_guessed_from_state_ids_alone():
+    """With none of this integration's entities in the registry - none
+    there yet, or none at all - the card guessed the car from state ids: any
+    battery sensor with a climate beside it, which another maker's car has
+    too, Unlock included. Now it finds no car until the registry names one,
+    and binds then. Before the entity list has arrived at all the card says
+    nothing, since Home Assistant draws a dashboard first; with the list in
+    and no car on it, it says no vehicle was found."""
+    # Nothing is tapped until the hass updates have been read: a tap re-draws
+    # the card whatever it watches, and would hide a render the update skipped.
+    script = """() => {
+        const mk = () => {
+            const el = document.createElement("geely-card");
+            document.body.appendChild(el);
+            el.setConfig({});
+            return el;
+        };
+        const says = (el) => el.shadowRoot.textContent.includes("No Geely vehicle found");
+        const other = () => {
+            const h = window.mkHass({ entityOrder: ["sensor.car_battery"] });
+            h.entities["sensor.car_battery"] = { platform: "other_cars", device_id: "x" };
+            return h;
+        };
+        const el = mk();
+        el.hass = window.mkHass({ entityOrder: [] });
+        const before = [el._prefix, says(el)];
+        el.hass = other();
+        const none = [el._prefix, says(el)];
+        el.hass = window.mkHass({});
+        const after = [el._prefix, says(el)];
+        // And no send without a car, before the list or with none on it.
+        const sent = [window.mkHass({ entityOrder: [] }), other()].map((h) => {
+            const card = mk();
+            card.hass = h;
+            tapTwice(card, "unlock");
+            return h.serviceCalls.length;
+        });
+        return { before, none, after, sent };
+    }"""
+    got = _evaluate(script)
+    assert got["before"] == [None, False], got
+    assert got["none"] == [None, True], got
+    assert got["after"] == ["car", False], got
+    assert got["sent"] == [0, 0], got
+
+
+def test_a_pop_up_or_the_windows_menu_focuses_no_control_that_sends():
+    """showModal() focuses the first control in a dialog: a button of the
+    pop-up's card, and Open in the compact card's windows menu, where Enter,
+    held or meant for something else, sent it. The dialog itself takes the
+    focus now."""
+    script = """() => {
+        const el = document.createElement("geely-card-compact");
+        document.body.appendChild(el);
+        el.setConfig({});
+        el.hass = window.mkHass({ covers: { windows: "open", windowsPos: 8 } });
+        el._openFullCard();
+        const popUp = document.activeElement;
+        const out = { popUp: [popUp.tagName, popUp === el._expandDialog,
+                              !!(popUp.shadowRoot && popUp.shadowRoot.activeElement)] };
+        el._expandDialog.close();
+        el._onAction("windows_menu");
+        const menu = document.activeElement;
+        out.menu = [menu.tagName, !!menu.querySelector(".win-menu")];
+        return out;
+    }"""
+    got = _evaluate(script)
+    assert got["popUp"] == ["DIALOG", True, False], got
+    assert got["menu"] == ["DIALOG", True], got
 
 
 def test_no_card_says_parked_while_it_says_driving():
@@ -3581,6 +3855,7 @@ def test_the_frunk_button_arms_first_and_then_presses_unlock_frunk():
         q().click();
         out.armed = [q().classList.contains("armed"), q().textContent.trim(),
                      hass.serviceCalls.length];
+        el._armedAt = -1e9;   // the second tap after the least gap (tapTwice)
         q().click();
         out.sent = hass.serviceCalls.map((c) => [c[0], c[1], c[2].entity_id]);
 
@@ -3591,6 +3866,7 @@ def test_the_frunk_button_arms_first_and_then_presses_unlock_frunk():
         strip.hass = h2;
         strip._onAction("frunk");
         const first = h2.serviceCalls.length;
+        strip._armedAt = -1e9;
         strip._onAction("frunk");
         out.strip = [first, h2.serviceCalls.map((c) => c[2].entity_id)];
 
@@ -3622,7 +3898,7 @@ def test_a_renamed_frunk_button_is_still_drawn_and_pressed():
         el.hass = hass;
         const row = [...el.shadowRoot.querySelectorAll(".actions [data-act]")]
             .map((b) => b.dataset.act);
-        el._onAction("frunk"); el._onAction("frunk");
+        tapTwice(el, "frunk");
         return { row, sent: hass.serviceCalls.map((c) => c[2].entity_id) };
     }"""
     got = _evaluate(script)
@@ -3791,12 +4067,44 @@ def test_no_windows_control_without_the_cover_entity():
     assert got is False, got
 
 
-def test_pressing_windows_open_calls_the_cover_service():
-    got = _mount("geely-card", """(() => {
-            el.shadowRoot.querySelector('[data-act="windows_open"]').click();
-            return el._hass.serviceCalls;
-        })()""", covers={"windows": "closed"})
-    assert ["cover", "open_cover", {"entity_id": "cover.car_all_windows"}] in got, got
+def test_opening_the_windows_or_the_sunroof_asks_first_and_then_opens():
+    """The windows and the sunroof open the car to anyone passing, and one
+    tap on Open used to send it. Now the first tap arms the button - "sure?",
+    nothing sent - and the second opens, on the full card and on the top
+    card, whose climate panel draws the same row. The shade is inside the
+    glass and still opens on one tap; closing anything never asks."""
+    # A card per tap: a command sent holds every control for the cooldown.
+    script = """() => {
+        const run = (act, taps, tag = "geely-card") => {
+            const el = document.createElement(tag);
+            document.body.appendChild(el);
+            el.setConfig({});
+            el.hass = window.mkHass({ covers: { windows: "closed", sunroof: "closed",
+                                                sunshade: "closed" } });
+            const q = () => el.shadowRoot.querySelector(`[data-act="${act}"]`);
+            q().click();
+            const first = [q().classList.contains("armed"), q().textContent.trim(),
+                           el._hass.serviceCalls.length];
+            if (taps === 2) {
+                el._armedAt = -1e9;   // the second tap after the least gap (tapTwice)
+                q().click();
+            }
+            const calls = el._hass.serviceCalls.map((c) => [c[1], c[2].entity_id]);
+            el.remove();
+            return [first, calls];
+        };
+        return { windows: run("windows_open", 2), sunroof: run("sunroof_open", 2),
+                 shade: run("shade_open", 1), close: run("windows_close", 1),
+                 top: run("windows_open", 2, "geely-card-top") };
+    }"""
+    got = _evaluate(script)
+    assert got["windows"] == [[True, "sure?", 0],
+                              [["open_cover", "cover.car_all_windows"]]], got
+    assert got["top"] == got["windows"], got
+    assert got["sunroof"] == [[True, "sure?", 0], [["open_cover", "cover.car_sunroof"]]], got
+    assert got["shade"] == [[False, "Open", 1], [["open_cover", "cover.car_sunshade"]]], got
+    assert got["close"] == [[False, "Close", 1],
+                            [["close_cover", "cover.car_all_windows"]]], got
 
 
 def test_windows_show_their_open_percentage_when_partly_open():
@@ -3845,19 +4153,52 @@ def test_compact_windows_chip_absent_when_closed():
 
 
 def test_compact_windows_chip_opens_an_open_close_menu_that_acts():
-    got = _mount("geely-card-compact", """(() => {
-            document.querySelectorAll('dialog.win-menu, dialog .win-menu').forEach(d => {
-                const dlg = d.closest('dialog'); if (dlg) dlg.remove();
-            });
-            el.shadowRoot.querySelector('[data-act="windows_menu"]').click();
-            const menu = document.querySelector('.win-menu');
-            const labels = menu ? [...menu.querySelectorAll('button')].map(b => b.textContent.trim()) : [];
-            const open = menu && [...menu.querySelectorAll('button')].find(b => /open/i.test(b.textContent));
-            if (open) open.click();
-            return { labels, calls: el._hass.serviceCalls };
-        })()""", covers={"windows": "open", "windowsPos": 8})
+    """Open asks twice here too, and the menu stays up for the second tap: a
+    second tap made with the first does nothing, even when a long task holds
+    it back 700 ms (the gap is timed between the taps), and one made after
+    the least gap opens the windows and closes the menu. Close sends on one
+    tap."""
+    script = """() => new Promise((done) => {
+        const el = document.createElement("geely-card-compact");
+        document.body.appendChild(el);
+        // A short cooldown: a command sent holds every control for it.
+        el.setConfig({ cooldown: 0.05 });
+        el.hass = window.mkHass({ covers: { windows: "open", windowsPos: 8 } });
+        const calls = () => el._hass.serviceCalls.map((c) => [c[1], c[2].entity_id]);
+        // A closed menu leaves the page a moment later (its close event).
+        const menu = () => document.querySelector("dialog[open] .win-menu");
+        const button = (word) => [...menu().querySelectorAll("button")]
+            .find((b) => b.textContent.trim() === word);
+        el.shadowRoot.querySelector('[data-act="windows_menu"]').click();
+        const out = { labels: [...menu().querySelectorAll("button")].map((b) => b.textContent.trim()) };
+        const first = new MouseEvent("click"), second = new MouseEvent("click");
+        button("Open").dispatchEvent(first);
+        out.armed = [button("sure?").classList.contains("armed"), calls().length];
+        const until = performance.now() + 700;
+        while (performance.now() < until) { /* a long task between the two halves */ }
+        button("sure?").dispatchEvent(second);
+        out.tooSoon = [calls().length, !!menu()];
+        // A throw inside a timer would leave this promise pending for good.
+        const step = (fn) => () => {
+            try { fn(); } catch (e) { out.error = String(e); done(out); }
+        };
+        setTimeout(step(() => {
+            button("sure?").click();
+            out.opened = [calls(), !!menu()];
+            setTimeout(step(() => {
+                el.shadowRoot.querySelector('[data-act="windows_menu"]').click();
+                button("Close").click();
+                out.closed = [calls().length, !!menu()];
+                done(out);
+            }), 200);
+        }), 650);
+    })"""
+    got = _evaluate(script, timeout=8000)
     assert got["labels"] == ["Open", "Close"], got
-    assert ["cover", "open_cover", {"entity_id": "cover.car_all_windows"}] in got["calls"], got
+    assert got["armed"] == [True, 0], got
+    assert got["tooSoon"] == [0, True], got
+    assert got["opened"] == [[["open_cover", "cover.car_all_windows"]], False], got
+    assert got["closed"] == [2, False], got
 
 
 # ------------------------------------------- #130: an E2's placeholder day
