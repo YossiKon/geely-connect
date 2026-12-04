@@ -531,6 +531,21 @@ off removes them again.
 > The window, sunroof and sunshade controls are live. They are ordinary dashboard
 > controls, so put them somewhere you won't hit them by accident.
 
+> **Voice.** Home Assistant hands its own assistant, Assist, every new cover,
+> switch and climate entity that has no entity category, unless you change
+> that. Here that means the **All Windows**, **Sunroof** and **Sunshade**
+> covers, the **Window Ventilation**, **Charging**, **Defrost**, **Steering
+> Wheel Heat**, **G-Clean** and **Parking Comfort** switches, and **Remote
+> Pre-Conditioning**; Scheduled Charging is a configuration entity, so it is
+> not handed over. So anyone who can talk to Assist - any Home Assistant user,
+> or anyone near a voice satellite - can open the windows or the roof. Assist
+> also gets the door, trunk, hood, fuel flap and lock sensors and the
+> temperature and humidity sensors, so it will tell anyone who asks whether the
+> car is locked. It
+> does not get the **Doors** lock, the **Unlock Trunk** and **Unlock Frunk**
+> buttons or the car's location. To keep an entity away from voice, un-expose
+> it under **Settings → Voice assistants → Expose**.
+
 See the [control support and evidence guide](docs/CONTROL_SUPPORT.md) for the
 full API inventory and model/backend limits. The
 [native departure script blueprint](blueprints/script/geely_connect/native_departure.yaml)
@@ -975,6 +990,9 @@ error alone. So:
    from a **different network** (e.g. a mobile hotspot instead of home Wi-Fi),
    and only then add it to the `pins` list for that host in
    `.storage/geely_connect/<VIN>/server_pins.json` and restart.
+
+**Found a security problem?** Report it privately, not in a public issue - see
+[SECURITY.md](SECURITY.md).
 
 ---
 

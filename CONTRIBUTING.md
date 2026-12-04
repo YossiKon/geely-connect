@@ -13,6 +13,9 @@ and include:
 - The one-click **diagnostics** download (Settings → Devices & Services →
   Geely Connect → ⋮ → Download diagnostics) - secrets are masked automatically
 
+A security problem goes in a private report instead, never a public issue: see
+[SECURITY.md](SECURITY.md).
+
 If setup stops with *"This Geely account is served by a regional backend this
 integration has no credentials for"*, see [Supported
 regions](README.md#-supported-regions) first: adding a region needs that
