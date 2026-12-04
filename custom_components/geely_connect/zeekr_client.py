@@ -497,7 +497,8 @@ def _check_resp(resp: dict, *, ok_codes: set | None = None,
 
     The message is the gateway's own sentence, not a structure redact() can
     walk, so the values the request sent (`hide`) are taken out of it - in
-    the error raised here and in an answer handed back (_without_echo).
+    the error raised here and in an answer handed back (_without_echo). A
+    message that does come as a structure is masked by key first.
     """
     hide = tuple(hide)
     success = resp.get("success")
@@ -508,6 +509,8 @@ def _check_resp(resp: dict, *, ok_codes: set | None = None,
         ok_codes is not None and code is not None and code not in ok_codes
     ):
         msg = resp.get("message") or resp.get("msg") or "unknown"
+        if not isinstance(msg, str):
+            msg = redact(msg)
         raise ZeekrApiError(hide_values(f"code={code} message={msg}", hide))
     return _without_echo(resp, hide)
 

@@ -422,6 +422,24 @@ def test_an_identity_gateway_refusal_carries_its_status_and_leaves_out_the_acces
             _clean(text)
 
 
+def test_a_refusal_whose_message_is_not_a_sentence_is_redacted_by_key():
+    """_check_resp quotes the gateway's message. One that arrives as a
+    structure is masked by key first, as the old platform's control refusal
+    and the poller already mask theirs, so a token named in it under a key
+    redact() knows - one the request never sent, which the value pass cannot
+    know - is not quoted whole. A sentence is quoted as before."""
+    issued = "srv-issued-token-0001"
+    said = {"accessToken": issued, "reason": "refused"}
+    for field, words in (("message", said), ("msg", said), ("message", [said])):
+        e = _raises(zc._check_resp, {"success": False, "code": "9300", field: words})
+        assert type(e) is zc.ZeekrApiError, repr(e)
+        text = str(e)
+        assert issued not in text and "***redacted***" in text, text
+        assert text.startswith("code=9300 message=") and "refused" in text, text
+    e = _raises(zc._check_resp, {"success": False, "code": "9300", "message": "busy"})
+    assert str(e) == "code=9300 message=busy", str(e)
+
+
 def test_a_named_call_keeps_the_text_the_classifiers_read():
     """A call's name rides as a note: the text _session_dead and the other
     classifiers read stays the gateway's, the innermost block names the

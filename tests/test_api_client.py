@@ -1571,6 +1571,24 @@ def test_a_refusal_that_repeats_the_app_id_leaves_it_out():
     _left_out(a.without_secrets(OSError(_echo(app))), (app,))
 
 
+def test_a_refusal_that_repeats_the_device_id_leaves_it_out():
+    """Every call to the control host sends the device id
+    (X-DEVICE-IDENTIFIER), a hash of the user id and the VIN that stays the
+    same while the account holds the car. A refusal worded around it reached
+    the re-authentication card and the log whole, and so did an outside error
+    quoted through without_secrets()."""
+    dev = "0123456789abcdef0123456789abcdef"
+    a = _session_client(device_id=dev)
+    _scripted_mtls(a, [{"code": 60000001, "message": _echo(dev)}])
+    try:
+        a.vehicle_status()
+    except api.GeelyAuthError as e:
+        _left_out(str(e), (dev,))
+    else:
+        raise AssertionError("a refused session read was taken as data")
+    _left_out(a.without_secrets(OSError(_echo(dev))), (dev,))
+
+
 def test_a_refusal_that_repeats_the_session_leaves_it_out_of_the_press_and_the_trail():
     """The platforms show a refusal's message as the error of the press, and
     the trail keeps it for the diagnostics report."""
@@ -1700,6 +1718,63 @@ def test_a_cert_server_refusal_that_repeats_the_account_leaves_it_out():
                     key_out_path=os.path.join(d, "key.pem"))
             except (RuntimeError, api.GeelyRegionError) as e:
                 _left_out(str(e), sent)
+            else:
+                raise AssertionError("a refused certificate was taken as issued")
+
+
+def test_a_region_refusal_whose_message_is_not_a_sentence_is_redacted_by_key():
+    """The region refusal quotes the server's own words. A hint or message
+    that arrives as a structure is masked by key first, as a control
+    refusal's is, so a token the server names in it - one the request never
+    sent, which the value pass cannot know - is not quoted whole."""
+    import importlib.util
+    if importlib.util.find_spec("cryptography") is None:
+        skip("cryptography not installed")
+    issued = "srv-issued-token-0001"
+    said = {"accessToken": issued, "reason": "verify"}
+    for field, words in (("hint", said), ("message", said), ("message", [said])):
+        refusal = {"code": "1501", field: words}
+
+        def fake_raw(host, method, path, headers, body, **kw):
+            return json.dumps(refusal).encode()
+
+        with tempfile.TemporaryDirectory() as d, _patched(_raw_https=fake_raw):
+            try:
+                api.provision_user_cert(
+                    app_id="APPID", app_secret="s", user_id=_USER, cidpsso_token=_CIDPSSO,
+                    cert_out_path=os.path.join(d, "cert.pem"),
+                    key_out_path=os.path.join(d, "key.pem"))
+            except api.GeelyRegionError as e:
+                assert issued not in str(e), (field, str(e))
+                assert "***redacted***" in str(e) and "verify" in str(e), (field, str(e))
+            else:
+                raise AssertionError("a refused certificate was taken as issued")
+
+
+def test_a_cert_file_refusal_that_repeats_the_certificate_device_id_leaves_it_out():
+    """The certificate request sends a device id of its own, derived from the
+    user id alone and the same at every setup of the account. A refusal of
+    that request worded around it - a fault, and the region refusal said in
+    words - reaches the setup log."""
+    import hashlib
+    import importlib.util
+    if importlib.util.find_spec("cryptography") is None:
+        skip("cryptography not installed")
+    dev = hashlib.sha256(f"{_USER}_geely_ex5_ha".encode()).hexdigest()
+    for file in ({"code": 500, "message": _echo(dev)},
+                 {"code": "1501", "message": _echo(dev)}):
+        def fake_raw(host, method, path, headers, body, **kw):
+            return json.dumps({"code": 1000, "data": {"checkCode": "chk"}}
+                              if path.endswith("/info") else file).encode()
+
+        with tempfile.TemporaryDirectory() as d, _patched(_raw_https=fake_raw):
+            try:
+                api.provision_user_cert(
+                    app_id="APPID", app_secret="s", user_id=_USER, cidpsso_token=_CIDPSSO,
+                    cert_out_path=os.path.join(d, "cert.pem"),
+                    key_out_path=os.path.join(d, "key.pem"))
+            except (RuntimeError, api.GeelyRegionError) as e:
+                _left_out(str(e), (dev,))
             else:
                 raise AssertionError("a refused certificate was taken as issued")
 

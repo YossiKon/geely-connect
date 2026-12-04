@@ -59,6 +59,9 @@ _REDACT = {
     # keep beside that session's tokens - and still keeps after going back to
     # a version that does not store it. Both spellings, as for the tokens.
     "session_user_id", "sessionUserId",
+    # The other spellings a vehicle record may carry its VIN under
+    # (zeekr_client.vehicle_vin). redact() masks them by normalised name.
+    "VIN", "vehicleVin", "vinCode", "tboxVin",
     # The new platform's per-vehicle x-vin token - a capability secret that
     # addresses and controls the car. redact() (the first pass) already masks
     # it by normalised name; this is the belt to that pass's braces.

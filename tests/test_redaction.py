@@ -251,6 +251,20 @@ def test_a_vin_passed_as_a_parameter_pair_keeps_only_its_tail():
     assert got[0]["value"] == f"...{FAKE_VIN[-4:]}"
 
 
+def test_a_vin_under_each_spelling_a_vehicle_record_uses_keeps_only_its_tail():
+    """zeekr_client.vehicle_vin() reads a vehicle record's VIN under
+    vehicleVin, vinCode and tboxVin as well as vin, and redact() knew only
+    the last: a record quoted under another spelling - another car in the
+    same garage, which no value pass knows - kept its whole VIN. Both
+    passes of a report know all five spellings vehicle_vin() reads."""
+    for k in ("VIN", "vehicleVin", "vinCode", "tboxVin"):
+        got = api.redact({k: FAKE_VIN, "nickname": "car"})
+        assert got == {k: f"...{FAKE_VIN[-4:]}", "nickname": "car"}, got
+    if have_homeassistant():
+        diag = load("diagnostics")
+        assert {"vin", "VIN", "vehicleVin", "vinCode", "tboxVin"} <= diag._REDACT
+
+
 def test_ordinary_control_parameters_stay_completely_readable():
     """The trail and the log are worthless if every parameter is stars. These
     are the real ones from the AVD captures."""

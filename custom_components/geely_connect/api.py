@@ -187,6 +187,10 @@ _IDENTIFYING_KEYS: set = {
     # keep beside that session's tokens - and still keeps after going back to
     # a version that does not store it.
     "sessionuserid",
+    # The other spellings zeekr_client.vehicle_vin() reads a vehicle record's
+    # VIN under. A record quoted whole may be another car in the same garage,
+    # whose VIN no value pass knows.
+    "vehiclevin", "vincode", "tboxvin",
 }
 
 
@@ -1088,16 +1092,19 @@ class GeelyApi(CommandTrail):
         """What error text built from a gateway's answer leaves out
         (hide_values): the session token, the long-lived cidpsso token, the
         user id - the account's and the one the session was issued to - the
-        e-mail address, and the app id its signed calls send, which for an
-        area signed with local keys is the owner's own (#105). The VIN is
-        shortened instead, to its last four characters, as the command trail
-        shows it (_shorten_vin). A user id shorter than six characters is
-        left, as everywhere hide_values runs: that short, it cannot be told
-        from a code or a count. Read with getattr, as the trail reads the
-        VIN: a client built without the constructor must not turn a working
-        command into an exception."""
+        e-mail address, the app id its signed calls send, which for an area
+        signed with local keys is the owner's own (#105), and the device id
+        every call to the control host sends as X-DEVICE-IDENTIFIER: derived
+        from the user id and the VIN, it stays the same while this account
+        holds the car. The VIN is shortened instead, to its last four
+        characters, as the command trail shows it (_shorten_vin). A user id
+        shorter than six characters is left, as everywhere hide_values runs:
+        that short, it cannot be told from a code or a count. Read with
+        getattr, as the trail reads the VIN: a client built without the
+        constructor must not turn a working command into an exception."""
         return tuple(getattr(self, name, None) for name in
-                     ("_jwt", "cidpsso_token", "user_id", "_jwt_uid", "email", "app_id"))
+                     ("_jwt", "cidpsso_token", "user_id", "_jwt_uid", "email", "app_id",
+                      "device_id"))
 
     def _said(self, j: dict, *sent: Any) -> str:
         """An answer as error text: redact() by key, then hide_values() by
@@ -1786,8 +1793,12 @@ def _region_refusal(cert_host: str, j: dict,
     market no backend here matches is signed for EU). On a UAE car set up with
     owner-supplied keys (#105) it is the UAE cert server refusing, and those
     keys are the first thing to check. The server's own words are quoted with
-    each of `hide` - what the request sent - masked in them."""
-    said = hide_values(str(j.get("hint") or j.get("message")), hide)
+    each of `hide` - what the request sent - masked in them; words that come
+    as a structure are first masked by key, as a control refusal's are."""
+    words = j.get("hint") or j.get("message")
+    if words and not isinstance(words, str):
+        words = redact(words)
+    said = hide_values(str(words), hide)
     return GeelyRegionError(
         f"Geely's cert server ({cert_host}) rejected this account "
         f"(code {j.get('code')}: {said}). "
@@ -1848,6 +1859,9 @@ def provision_user_cert(*, app_id: str, app_secret: str, user_id: str,
 
     # 3. POST /auth/cert/file → signed cert
     device_for_cert = hashlib.sha256(f"{user_id}_geely_ex5_ha".encode()).hexdigest()
+    # Sent with the certificate request, and the same at every setup of the
+    # account: an answer that repeats it is masked like the rest.
+    sent = (*sent, device_for_cert)
     body = json.dumps({
         "csr": csr_pem,
         "identityType": "geelyos",
