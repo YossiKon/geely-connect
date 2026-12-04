@@ -400,6 +400,53 @@ def test_close_quietly_swallows_close_failures():
     assert s.closed
 
 
+def test_the_pin_store_makes_the_vin_folder_and_the_one_above_it_private():
+    """The pin store can be written before the certificate step ever ran (a
+    first setup that failed there), and makedirs gave its 0700 to the VIN's
+    folder only: .storage/geely_connect stayed 0755, so any local account
+    could list it and read the VIN off a folder name. The store tightens both
+    now, as the certificate step does. A parent that is not the
+    integration's folder is left alone, and a filesystem without mode bits
+    does not stop the write."""
+    calls = []
+
+    class _Os:
+        def __init__(self, refuse=False):
+            self.refuse = refuse
+
+        def __getattr__(self, name):
+            return getattr(os, name)
+
+        def chmod(self, path, mode):
+            calls.append((os.path.relpath(path, root), mode))
+            if self.refuse:
+                raise OSError("mode bits unsupported")
+
+    orig = api.os
+    with tempfile.TemporaryDirectory() as root:
+        base = os.path.join(".storage", "geely_connect")
+        ours = os.path.join(root, base, FAKE_VIN, "server_pins.json")
+        # A folder of that name anywhere but in .storage is not ours either.
+        loose = os.path.join(root, "geely_connect", FAKE_VIN, "server_pins.json")
+        other = os.path.join(root, "elsewhere", FAKE_VIN, "server_pins.json")
+        try:
+            api.os = _Os()
+            api._save_pin_store(ours, {})
+            api._save_pin_store(loose, {})
+            api._save_pin_store(other, {})
+            api.os = _Os(refuse=True)
+            api._save_pin_store(ours, {"h": {"pins": [], "strict": False}})
+        finally:
+            api.os = orig
+        with open(ours) as fh:
+            assert json.load(fh) == {"h": {"pins": [], "strict": False}}
+    vin_dir = os.path.join(base, FAKE_VIN)
+    assert calls == [(vin_dir, 0o700), (base, 0o700),
+                     (os.path.join("geely_connect", FAKE_VIN), 0o700),
+                     (os.path.join("elsewhere", FAKE_VIN), 0o700),
+                     (vin_dir, 0o700), (base, 0o700)], calls
+
+
 def test_an_interrupted_pin_store_write_leaves_no_debris():
     """A failed write must remove the .tmp file: a stale tmp is confusing and
     a truncated real file would make _load_pin_store fail closed forever."""

@@ -747,8 +747,25 @@ def _load_pin_store(pin_path: str | None) -> dict[str, dict]:
 def _save_pin_store(pin_path: str, store: dict) -> None:
     """Write the pin store atomically, so an interrupted write cannot leave a
     truncated file that _load_pin_store would then refuse (or, worse, that an
-    older parser would read as 'no pins known')."""
-    os.makedirs(os.path.dirname(pin_path), mode=0o700, exist_ok=True)
+    older parser would read as 'no pins known').
+
+    The store sits in the VIN's folder, and it can be written before the
+    certificate step ever ran - a first setup that failed there - so this
+    makes the folders private as that step does: the VIN's folder, and the
+    integration's own folder above it, whose entries are named after VINs.
+    makedirs gives `mode` to the leaf only. The parent is touched only when
+    it is that folder, .storage/geely_connect."""
+    vin_dir = os.path.dirname(pin_path)
+    os.makedirs(vin_dir, mode=0o700, exist_ok=True)
+    parent = os.path.dirname(vin_dir)
+    # .storage/<const.DOMAIN>, written out: this module does not import const.
+    ours = (os.path.basename(parent) == "geely_connect"
+            and os.path.basename(os.path.dirname(parent)) == ".storage")
+    for d in (vin_dir, parent) if ours else (vin_dir,):
+        try:
+            os.chmod(d, 0o700)
+        except OSError:
+            pass   # a filesystem without mode bits (FAT, some mounts)
     tmp_path = f"{pin_path}.tmp"
     fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
