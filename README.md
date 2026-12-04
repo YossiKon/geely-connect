@@ -556,12 +556,12 @@ off removes them again.
 > Pre-Conditioning**; Scheduled Charging is a configuration entity, so it is
 > not handed over. So anyone who can talk to Assist - any Home Assistant user,
 > or anyone near a voice satellite - can open the windows or the roof. Assist
-> also gets the door, trunk, hood, fuel flap and lock sensors and the
-> temperature and humidity sensors, so it will tell anyone who asks whether the
-> car is locked. It
-> does not get the **Doors** lock, the **Unlock Trunk** and **Unlock Frunk**
-> buttons or the car's location. To keep an entity away from voice, un-expose
-> it under **Settings → Voice assistants → Expose**.
+> also gets the door, trunk, hood, fuel flap and lock sensors, the cabin,
+> outside and tire temperature sensors and the cabin humidity sensor, so it
+> will tell anyone who asks whether the car is locked. It does not get the
+> **Doors** lock, the **Unlock Trunk** and **Unlock Frunk** buttons or the
+> car's location. To keep an entity away from voice, un-expose it under
+> **Settings → Voice assistants → Expose**.
 
 See the [control support and evidence guide](docs/CONTROL_SUPPORT.md) for the
 full API inventory and model/backend limits. The
