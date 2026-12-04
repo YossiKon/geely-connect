@@ -14,7 +14,7 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/YossiKon/geely-connect/issues",
   "requirements": [
-    "pycryptodome>=3.18.0",
+    "pycryptodome>=3.19.1",
     "numpy>=1.26.0",
     "scipy>=1.11.0"
   ],
