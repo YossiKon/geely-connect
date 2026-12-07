@@ -241,8 +241,8 @@ resources only when it loads
   it comes due, and quietly if the card was changed to another car.
 - **Locked while driving.** While the car is being driven, the larger cards show
   a banner instead of buttons the car would refuse, and the one-row cards say so
-  on their status line. **Refresh Data stays live**, because it reads the car
-  rather than commanding it, and so do the map links. Driving means *engine
+  on their status line. **Refresh Data stays live**, because it locks, opens
+  and starts nothing, and so do the map links. Driving means *engine
   running or any speed*: speed alone reads 0 at every red light. An E2 reports
   its engine running while remote climate runs, so with no speed, the park brake
   on and remote climate on, it counts as parked

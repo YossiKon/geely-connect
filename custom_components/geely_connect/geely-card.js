@@ -2560,8 +2560,8 @@
       // The buttons are disabled while driving, but a disabled button is a
       // styling promise, not a lock: keyboard activation and anything that
       // reaches this method another way would still fire a command the car is
-      // going to refuse. Refresh is a read, and live data is exactly what is
-      // wanted mid-drive, so it stays.
+      // going to refuse. Refresh locks, opens and starts nothing, and live data
+      // is exactly what is wanted mid-drive, so it stays.
       if (key !== "refresh" && this._isDriving()) return;
       const guarded = (k, fire) => (confirmed ? fire() : this._guarded(k, fire, at));
       switch (key) {
@@ -2775,10 +2775,11 @@
      * card visibly jump: one press cost two full renders and three taps on the
      * temperature stepper cost five. Toggling attributes in place costs none.
      *
-     * Refresh survives the driving lock, because it reads the car rather than
-     * commanding it. It does not survive the wait, because the wait blocks every
-     * command including that one, and a button that looks live while being
-     * silently dropped is worse than one that looks held.
+     * Refresh survives the driving lock, because it locks, opens and starts
+     * nothing; it can still wake the car for fresh data. It does not survive
+     * the wait, because the wait blocks every command including that one, and
+     * a button that looks live while being silently dropped is worse than one
+     * that looks held.
      */
     _applyGate() {
       const driving = this._isDriving();

@@ -538,8 +538,8 @@ def test_every_card_says_the_car_is_driving_and_offers_nothing_to_press():
     for tag in CARD_TAGS:
         got = _mount(tag, _driving_probe(), speed="63", engine="Running")
         assert "Driving" in got["text"], (tag, got)
-        # Refresh is a read, not a command, and live data is the one thing worth
-        # having mid-drive - everything else has to be disabled.
+        # Refresh locks, opens and starts nothing, and live data is the one
+        # thing worth having mid-drive - everything else has to be disabled.
         assert got["live"] in ([], ["refresh"]), (tag, got["live"])
         assert got["timers"] == 0, (tag, got["timers"])
 
@@ -650,8 +650,8 @@ def test_no_command_is_sent_while_driving_even_if_a_button_is_reached():
 
 
 def test_refresh_still_works_while_driving():
-    """Deliberately exempt: it reads the car rather than commanding it, and a
-    moving car is when fresh data is worth most."""
+    """Deliberately exempt: it locks, opens and starts nothing, and a moving
+    car is when fresh data is worth most."""
     script = """() => {
         const el = document.createElement("geely-card");
         document.body.appendChild(el);
@@ -2641,9 +2641,10 @@ def test_a_second_try_that_is_the_only_start_still_goes_out():
 
 
 def test_refresh_is_held_by_the_wait_though_not_by_the_driving_lock():
-    """It reads rather than commands, so a moving car may still be polled - but
-    the wait blocks every command including that one, and a button that looks
-    live while being silently dropped is worse than one that looks held."""
+    """It locks, opens and starts nothing, so a moving car may still be polled
+    - but the wait blocks every command including that one, and a button that
+    looks live while being silently dropped is worse than one that looks
+    held."""
     probe = """(() => {
         const b = el.shadowRoot.querySelector('[data-act="refresh"]');
         return b ? !b.hasAttribute("disabled") : null;
