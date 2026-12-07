@@ -1,10 +1,16 @@
 {
   "domain": "geely_connect",
   "name": "Geely Connect",
+  "categories": [
+    "vehicles_transport.cars_evs"
+  ],
   "codeowners": [
     "@YossiKon"
   ],
   "config_flow": true,
+  "connectivity": [
+    "cloud"
+  ],
   "dependencies": [
     "http",
     "frontend"
