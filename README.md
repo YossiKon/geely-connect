@@ -233,8 +233,15 @@ resources only when it loads
   sends the car a newer command first, or if the controls are still held for
   another command when it comes due, and a toast says so, even when the car
   refused that newer command too. No toast comes if that newer command was the
-  same one again. The cards cannot see a command from the Geely app,
-  an automation, Assist or another device. Refresh Data is not a newer command,
+  same one again. Lock and the closes are the exception, so that the car is not
+  left open for nothing: they give way only to a newer command that would undo
+  them (Lock to Unlock, the tailgate or the front trunk; closing the windows to
+  opening them, the window vent or rapid cooling; closing the sunroof or the
+  sunshade to opening it). When the controls are held for another command,
+  they wait for up to three holds to end and then go, or after the third are
+  dropped with a toast. The cards see only what these cards sent from the same
+  tab, not a command from Home Assistant's own controls, the Geely app, an
+  automation, Assist or another device. Refresh Data is not a newer command,
   and its hold does not stop a retry. A temperature gives way only to a newer
   number, Climate off, a rapid preset or held controls, and quietly. Any retry,
   a temperature too, is dropped with a toast if the car is being driven when

@@ -682,6 +682,29 @@
    * which of their commands went out later (_send). */
   let lastStamp = 0;
   const GLOBAL_VEHICLE_SCOPE = {};
+  /* Commands that secure the car, each with the commands that would undo
+   * it, as `domain.service.suffix` (_call). Refused as busy, one of these
+   * gives way only to a newer command from its own list that opens
+   * something, or to itself again: sent late over anything else - Find, a
+   * seat, the climate - it undoes nothing the owner asked for since, and
+   * dropping it would leave the car open (_send). The rapid preset is listed
+   * for the windows because starting rapid cooling cracks them; its other
+   * presets do not open anything, and do not count. */
+  const SECURING = {
+    "lock.lock.doors": ["lock.unlock.doors", "button.press.unlock_trunk",
+                        "button.press.unlock_frunk"],
+    "cover.close_cover.all_windows": ["cover.open_cover.all_windows",
+                                      "switch.toggle.window_ventilation",
+                                      "climate.set_preset_mode.climate"],
+    "cover.close_cover.sunroof": ["cover.open_cover.sunroof"],
+    "cover.close_cover.sunshade": ["cover.open_cover.sunshade"],
+  };
+  /* How many holds on its own card a Lock or a Close waits out before it is
+   * given up with a toast. A command holds the controls from its press and
+   * again from its answer, so one command can take two; a third covers one
+   * more command whose answer lands meanwhile. The limit keeps a pile-up
+   * from holding a retry back without end. */
+  const SECURING_WAITS = 3;
 
   const ALWAYS_WATCHED = [
     "sensor.speed", "sensor.engine_state",
@@ -2182,6 +2205,7 @@
         entity,
         vehicle: this._vehicleKey(entity),
         request: JSON.stringify([domain, service, entity, data]),
+        kind: `${domain}.${service}.${entitySuffix}`,
       });
     }
 
@@ -2268,7 +2292,7 @@
       }
       let state = byVehicle.get(vehicleKey);
       if (!state) {
-        state = { last: null, tempSeq: 0, tempGiveUps: 0 };
+        state = { last: null, byKind: new Map(), tempSeq: 0, tempGiveUps: 0 };
         byVehicle.set(vehicleKey, state);
       }
       return state;
@@ -2299,9 +2323,16 @@
      * from this card or another on the page (_vehicleState): sent late, a Lock
      * would land on top of the owner's newer Unlock. A toast says so, unless
      * the newer command was this one again. A newer command that was refused
-     * still gets the toast: its own toast says nothing about this one. Refresh Data is not a newer command, and a retry is not held
-     * back by its wait. A try that comes due while the car reads as driving is
-     * given up with a toast too; one for a card that changed cars, quietly.
+     * still gets the toast: its own toast says nothing about this one. Refresh
+     * Data is not a newer command, and a retry is not held back by its wait.
+     * A try that comes due while the car reads as driving is given up with a
+     * toast too; one for a card that changed cars, quietly.
+     *
+     * A Lock or a Close (SECURING) gives way only to a newer command that
+     * would undo it, or to itself again. Given up for a Find or a seat, it
+     * would leave the car open for nothing. Held back when it comes due by
+     * another command's hold on this card, it waits for the hold to end and
+     * goes; any other try held back is given up with a toast.
      *
      * `still` is the caller's answer, asked when that second try comes due,
      * to "is this command still wanted?". Only the temperature gives one: a
@@ -2339,21 +2370,31 @@
       // give up the retry of a Lock pressed after it. It keeps the first
       // attempt's record, so its refusal is the one a later check sees.
       const sentAs = (retried && cmd.sentAs)
-        || { request: cmd.request, stamp: 0 };
+        || { request: cmd.request, kind: cmd.kind, opens, stamp: 0 };
       if (affectsCar && !retried) {
         sentAs.stamp = ++lastStamp;
         vstate.last = cmd.sentAs = sentAs;
+        // The newest of each command, kept apart when it opens something, so
+        // that a later rapid warming cannot hide an earlier rapid cooling.
+        vstate.byKind.set(opens ? `${cmd.kind}!` : cmd.kind, sentAs);
       }
+      const undoneBy = SECURING[cmd.kind];
       // Given up for a newer command to the same car? Said, unless the newer
       // one was this again. Said even when the newer one was refused: its own
       // toast does not tell the owner that this one will not come.
       // The car is looked up again as well: before Home Assistant's entity
       // registry arrives it is known by its battery sensor's id, and after,
       // by its device, so a newer Unlock may be in the other record.
+      // A Lock or a Close looks up the newest of itself and of each command
+      // that opens what it closes: the newest command of all could be a Find
+      // sent after an Unlock.
       const superseded = () => {
         if (still || !affectsCar) return false;
         const now = cmd.entity ? this._vehicleState(this._vehicleKey(cmd.entity)) : vstate;
-        const newer = [vstate.last, now.last]
+        const newer = (undoneBy
+          ? [vstate, now].flatMap((rec) => [cmd.kind, ...undoneBy.map((k) => `${k}!`)]
+            .map((key) => rec.byKind.get(key)))
+          : [vstate.last, now.last])
           .filter((last) => last && last.stamp > sentAs.stamp)
           .sort((a, b) => b.stamp - a.stamp)[0];
         if (!newer) return false;
@@ -2408,7 +2449,9 @@
             if (still && !still()) return NOT_SENT;
             if (superseded()) return NOT_SENT;
             if (!affectsCar && this._gateCommand !== command) return NOT_SENT;
-            return new Promise((resolve) => {
+            // True once `ms` have passed; false if the card was changed to
+            // another car first (_clearRetries).
+            const wait = (ms) => new Promise((resolve) => {
               let timer;
               const cancel = () => {
                 clearTimeout(timer);
@@ -2419,8 +2462,9 @@
               timer = setTimeout(() => {
                 this._retryTimers.delete(cancel);
                 resolve(true);
-              }, hold * 2);
-            }).then((ready) => {
+              }, ms);
+            });
+            const due = (ready, waits) => {
               if (!ready || cmd.context !== this._commandContext) return NOT_SENT;
               if (still && !still()) return NOT_SENT;
               if (superseded()) return NOT_SENT;
@@ -2429,14 +2473,22 @@
                 return NOT_SENT;
               }
               // Held for another command that went out meanwhile (a retry of
-              // its own): said, as above. A temperature goes back quietly.
+              // its own): a Lock or a Close waits for the hold to end and runs
+              // the checks above again, for up to SECURING_WAITS holds (an
+              // answer that lands meanwhile starts a new one); anything else
+              // is said, as above. A temperature goes back quietly.
               if (affectsCar && !still && this._waiting()
                   && !(this._gateCommand && this._gateCommand.isRefresh)) {
+                if (undoneBy && waits < SECURING_WAITS) {
+                  return wait(Math.max(0, this._holdUntil - Date.now()))
+                    .then((again) => due(again, waits + 1));
+                }
                 this._toastNotRetried(cmd.label);
                 return NOT_SENT;
               }
               return this._send(fire, true, still, opens, cmd);
-            });
+            };
+            return wait(hold * 2).then((ready) => due(ready, 0));
           }
           release();
           // Anything else is the car saying no, or saying no twice. Hiding that

@@ -488,11 +488,13 @@ def test_busy_refusal_keeps_controls_held_through_cooldown():
 
 
 def test_busy_retry_drops_with_toast_when_another_command_was_sent():
-    """Once a newer car command is sent after a busy refusal, the waiting
-    retry must never run (whether the newer command still holds controls or
-    has already finished) and must tell the owner with a toast - unless the
-    newer command was the same one again, which went out. A newer command
-    that was refused gets its own toast as well."""
+    """Once a newer command that would undo it is sent after a busy refusal,
+    the waiting retry must never run (whether the newer command still holds
+    controls or has already finished) and must tell the owner with a toast -
+    unless the newer command was the same one again, which went out. A newer
+    command that was refused gets its own toast as well. A Lock or a Close is
+    not given up for anything else: it waits out the newer command's hold
+    and goes."""
     dropped = "Geely: Lock was not retried: another command was sent"
     cases = (
         # Commands that open the car are never retried (f8890e0), so the
@@ -502,9 +504,20 @@ def test_busy_retry_drops_with_toast_when_another_command_was_sent():
         ("windows_close", "windows_open", ["cover.close_cover", "cover.open_cover"],
          ["Geely: Windows was not retried: another command was sent"]),
         ("lock", "lock", ["lock.lock", "lock.lock"], []),
-        ("lock", "find", ["lock.lock", "button.press:find_car"], [dropped]),
-        ("lock", "find_refused", ["lock.lock", "button.press:find_car"],
-         ["Geely: rejected", dropped]),
+        # Nothing here undoes the refused command: its retry, due at 6.3 s
+        # under the newer command's hold, goes when that hold ends at 7.5 s.
+        ("lock", "find", ["lock.lock", "button.press:find_car", "lock.lock"], []),
+        ("lock", "find_refused", ["lock.lock", "button.press:find_car", "lock.lock"],
+         ["Geely: rejected"]),
+        ("lock", "windows_open", ["lock.lock", "cover.open_cover", "lock.lock"], []),
+        ("windows_close", "lock", ["cover.close_cover", "lock.lock", "cover.close_cover"], []),
+        # The climate's presets undo a windows Close only when the preset
+        # opens something: starting rapid cooling cracks the windows, rapid
+        # warming does not.
+        ("windows_close", "rapidheat",
+         ["cover.close_cover", "climate.set_preset_mode", "cover.close_cover"], []),
+        ("windows_close", "rapidcool", ["cover.close_cover", "climate.set_preset_mode"],
+         ["Geely: Windows was not retried: another command was sent"]),
     )
     for first, second, expected_calls, expected_toasts in cases:
         with _keyboard_page() as page:
@@ -525,7 +538,7 @@ def test_busy_retry_drops_with_toast_when_another_command_was_sent():
                 if (++count === 1) {{
                   return new Promise((_, reject) => setTimeout(() => reject({{ code: 8070 }}), 300));
                 }}
-                if (window.refuse) {{
+                if (window.refuse && d === 'button') {{
                   return new Promise((_, reject) => setTimeout(() => reject({{ message: 'rejected' }}), 500));
                 }}
                 return new Promise((resolve) => setTimeout(resolve, 500));
@@ -559,7 +572,8 @@ def test_busy_retry_drops_with_toast_when_another_command_was_sent():
 def test_busy_retry_still_drops_after_newer_command_hold_already_ended():
     """Even if the newer command answers fast and its cooldown ends before
     the earlier retry timer fires, the older retry must still be dropped
-    with a toast."""
+    with a toast. The newer command is an Unlock, which a late Lock would
+    undo."""
     with _keyboard_page() as page:
         page.clock.install(time=1_000_000)
         page.clock.pause_at(1_001_000)
@@ -582,14 +596,18 @@ def test_busy_retry_still_drops_after_newer_command_hold_already_ended():
           el.hass = hass;
           el._onAction('lock');
         }""")
-        # With cooldown: 1, Unlock is refused busy at 0.3 s (visual hold ends
+        # With cooldown: 1, Lock is refused busy at 0.3 s (visual hold ends
         # at 1.3 s, retry at 2.3 s, and _waiting() is already false). Sending
-        # Find at 1.25 s with an instant answer ends Lock's cooldown at 2.25 s,
+        # Unlock at 1.25 s with an instant answer ends its cooldown at 2.25 s,
         # before Lock's retry comes due at 2.3 s.
         page.clock.run_for(1250)  # t = 1.25 s
-        page.evaluate("() => el._onAction('find')")
+        page.evaluate("""() => {
+          const at = performance.now();
+          el._onAction('unlock', false, at);
+          el._onAction('unlock', false, at + 600);
+        }""")
         page.clock.run_for(1500)  # t = 2.75 s
-        assert page.evaluate("calls") == ["lock.lock", "button.press"]
+        assert page.evaluate("calls") == ["lock.lock", "lock.unlock"]
         assert page.evaluate("toasts") == [
             "Geely: Lock was not retried: another command was sent"
         ]
@@ -639,12 +657,25 @@ def test_refresh_data_does_not_cancel_or_block_a_waiting_busy_retry():
 
 
 def test_busy_refusal_after_another_command_took_the_gate_shows_toast():
-    """When another car command has already taken the gate before a busy
-    refusal arrives (with cooldown: 0, or once the cooldown from the press
-    has run out), the card must not retry and must show the same
-    retry-dropped toast. Refresh Data taking the gate must not trigger that
+    """When a command that would undo it has already taken the gate before a
+    busy refusal arrives (with cooldown: 0, or once the cooldown from the
+    press has run out), the card must not retry and must show the same
+    retry-dropped toast. Find taking the gate does not undo a Lock, which
+    still goes out, and Refresh Data taking the gate must not trigger that
     drop."""
-    for cooldown, wait_ms in ((0, 100), (3, 3500)):
+    newer_unlock = """() => {
+      const at = performance.now();
+      el._onAction('unlock', false, at);
+      el._onAction('unlock', false, at + 600);
+    }"""
+    for cooldown, wait_ms, newer, calls, toasts in (
+        (0, 100, newer_unlock, ["lock.lock", "lock.unlock"],
+         ["Geely: Lock was not retried: another command was sent"]),
+        (3, 3500, newer_unlock, ["lock.lock", "lock.unlock"],
+         ["Geely: Lock was not retried: another command was sent"]),
+        (0, 100, "() => el._onAction('find')", ["lock.lock", "button.press", "lock.lock"], []),
+        (3, 3500, "() => el._onAction('find')", ["lock.lock", "button.press", "lock.lock"], []),
+    ):
         with _keyboard_page() as page:
             page.clock.install(time=1_000_000)
             page.clock.pause_at(1_001_000)
@@ -669,13 +700,11 @@ def test_busy_refusal_after_another_command_took_the_gate_shows_toast():
               el._onAction('lock');
             }}""")
             page.clock.run_for(wait_ms)
-            page.locator("geely-card [data-act='find']").click()
+            page.evaluate(newer)
             page.evaluate("() => rejectLock()")
             page.clock.run_for(10000)
-            assert page.evaluate("calls") == ["lock.lock", "button.press"], cooldown
-            assert page.evaluate("toasts") == [
-                "Geely: Lock was not retried: another command was sent"
-            ], cooldown
+            assert page.evaluate("calls") == calls, (cooldown, newer)
+            assert page.evaluate("toasts") == toasts, (cooldown, newer)
 
     # With cooldown: 0, Refresh Data taking the gate must still let Lock retry.
     with _keyboard_page() as page:
@@ -757,7 +786,7 @@ def test_waiting_busy_retry_is_dropped_while_driving_or_after_a_car_change():
 def test_cross_card_newer_command_drops_earlier_cards_waiting_busy_retry():
     """Two cards bound to the same vehicle device (with different configured
     prefixes, both with and without a registered battery entity) share command
-    sequencing: Lock refused busy on compact followed by Lock on full must
+    sequencing: Lock refused busy on compact followed by Unlock on full must
     drop Lock's retry with a toast."""
     for register_battery in (True, False):
         with _keyboard_page() as page:
@@ -793,9 +822,13 @@ def test_cross_card_newer_command_drops_earlier_cards_waiting_busy_retry():
               compact._onAction('lock');
             }}""")
             page.clock.run_for(4000)
-            page.evaluate("() => full._onAction('find')")
+            page.evaluate("""() => {
+              const at = performance.now();
+              full._onAction('unlock', false, at);
+              full._onAction('unlock', false, at + 600);
+            }""")
             page.clock.run_for(5000)
-            assert page.evaluate("calls") == ["lock.lock", "button.press"]
+            assert page.evaluate("calls") == ["lock.lock", "lock.unlock"]
             assert page.evaluate("toasts") == [
                 "Geely: Lock was not retried: another command was sent"
             ]
@@ -1111,16 +1144,21 @@ def test_localized_retry_dropped_toasts():
               el._onAction('lock');
             }}""")
             page.clock.run_for(4000)
-            page.evaluate("() => el._onAction('find')")
+            page.evaluate("""() => {
+              const at = performance.now();
+              el._onAction('unlock', false, at);
+              el._onAction('unlock', false, at + 600);
+            }""")
             page.clock.run_for(3000)
-            assert page.evaluate("calls") == ["lock.lock", "button.press"], lang
+            assert page.evaluate("calls") == ["lock.lock", "lock.unlock"], lang
             assert page.evaluate("toasts") == [expected_toast], lang
 
 
 def test_superseded_retry_on_detached_card_still_notifies_dashboard():
     """If card A gets a busy refusal, is detached on a Lovelace view switch,
-    and card B sends a newer command for the same car, the retry-dropped toast
-    must still reach the connected dashboard host (<home-assistant> or body)."""
+    and card B sends a newer command for the same car that undoes it, the
+    retry-dropped toast must still reach the connected dashboard host
+    (<home-assistant> or body)."""
     for with_ha_host in (True, False):
         with _keyboard_page() as page:
             page.clock.install(time=1_000_000)
@@ -1153,10 +1191,14 @@ def test_superseded_retry_on_detached_card_still_notifies_dashboard():
             }}""")
             page.clock.run_for(1000)  # Lock refused at 0.3 s; detach card A at 1.0 s
             page.evaluate("() => cardA.remove()")
-            page.clock.run_for(3000)  # t = 4.0 s: Find sent from card B
-            page.evaluate("() => cardB._onAction('find')")
+            page.clock.run_for(3000)  # t = 4.0 s: Unlock sent from card B
+            page.evaluate("""() => {
+              const at = performance.now();
+              cardB._onAction('unlock', false, at);
+              cardB._onAction('unlock', false, at + 600);
+            }""")
             page.clock.run_for(3000)  # t = 7.0 s: Lock's 6.3 s retry comes due
-            assert page.evaluate("calls") == ["lock.lock", "button.press"], with_ha_host
+            assert page.evaluate("calls") == ["lock.lock", "lock.unlock"], with_ha_host
             assert page.evaluate("toasts") == [
                 "Geely: Lock was not retried: another command was sent"
             ], with_ha_host
@@ -1374,12 +1416,12 @@ def test_cards_share_what_was_sent_through_home_assistants_connection():
     the same `hass.connection`, and that is what the cards share what they
     sent through. With a shared connection and a separate callService each,
     Lock refused busy on one card is dropped with a toast once the other card
-    sends Find. With no connection and separate callService functions,
+    sends Unlock. With no connection and separate callService functions,
     nothing is shared, and the retry goes out."""
     for shared, calls, toasts in (
-        (True, ["lock.lock", "button.press"],
+        (True, ["lock.lock", "lock.unlock"],
          ["Geely: Lock was not retried: another command was sent"]),
-        (False, ["lock.lock", "button.press", "lock.lock"], []),
+        (False, ["lock.lock", "lock.unlock", "lock.lock"], []),
     ):
         with _keyboard_page() as page:
             page.clock.install(time=1_000_000)
@@ -1409,7 +1451,11 @@ def test_cards_share_what_was_sent_through_home_assistants_connection():
               cardA._onAction('lock');
             }""", shared)
             page.clock.run_for(4000)
-            page.evaluate("() => cardB._onAction('find')")
+            page.evaluate("""() => {
+              const at = performance.now();
+              cardB._onAction('unlock', false, at);
+              cardB._onAction('unlock', false, at + 600);
+            }""")
             page.clock.run_for(3000)
             assert page.evaluate("calls") == calls, shared
             assert page.evaluate("toasts") == toasts, shared
@@ -1535,46 +1581,54 @@ def test_the_old_cars_answer_does_not_hold_the_new_cars_controls():
             "press:button.car_refresh_data", "lock:lock.fleet_b_doors"]
 
 
-def test_a_lock_retry_held_back_by_an_older_retry_says_so():
-    """On one card: temperature refused busy at 1.1 s, Lock refused busy at
-    4.3 s. The temperature's retry goes out at 7.1 s and answers at 8.9 s,
-    holding the controls through 11.9 s, so Lock's retry at 10.3 s cannot
-    go out. It must say so rather than vanish."""
-    with _keyboard_page() as page:
-        page.clock.install(time=1_000_000)
-        page.clock.pause_at(1_001_000)
-        page.evaluate(r"""() => {
-          window.el = document.createElement('geely-card');
-          document.body.append(el);
-          el.setConfig({});
-          window.hass = mkHass({});
-          window.calls = [];
-          window.toasts = [];
-          el.addEventListener('hass-notification', (ev) => toasts.push(ev.detail.message));
-          const seen = {};
-          hass.callService = (d, s) => {
-            calls.push(`${d}.${s}`);
-            seen[s] = (seen[s] || 0) + 1;
-            if (seen[s] === 1) return Promise.reject({ code: 8070 });
-            return new Promise((resolve) => setTimeout(resolve, 1800));
-          };
-          el.hass = hass;
-          el._onAction('tempup');
-        }""")
-        page.clock.run_for(4300)
-        page.evaluate("() => el._onAction('lock')")
-        page.clock.run_for(8000)
-        assert page.evaluate("calls") == [
-            "climate.set_temperature", "lock.lock", "climate.set_temperature"]
-        assert page.evaluate("toasts") == [
-            "Geely: Lock was not retried: another command was sent"]
+def test_a_retry_held_back_by_an_older_retry_waits_if_it_secures_and_says_so_if_not():
+    """On one card: temperature refused busy at 1.1 s, then Lock or Find
+    refused busy at 4.3 s. The temperature's retry goes out at 7.1 s and
+    answers at 8.9 s, holding the controls through 11.9 s, so the second
+    command's retry, due at 10.3 s, cannot go out then. A Lock waits for
+    that hold to end and goes at 11.9 s. A Find must say so rather than
+    vanish."""
+    for second, calls, toasts in (
+        ("lock", ["climate.set_temperature", "lock.lock",
+                  "climate.set_temperature", "lock.lock"], []),
+        ("find", ["climate.set_temperature", "button.press", "climate.set_temperature"],
+         ["Geely: Find was not retried: another command was sent"]),
+    ):
+        with _keyboard_page() as page:
+            page.clock.install(time=1_000_000)
+            page.clock.pause_at(1_001_000)
+            page.evaluate(r"""() => {
+              window.el = document.createElement('geely-card');
+              document.body.append(el);
+              el.setConfig({});
+              window.hass = mkHass({});
+              window.calls = [];
+              window.toasts = [];
+              el.addEventListener('hass-notification', (ev) => toasts.push(ev.detail.message));
+              const seen = {};
+              hass.callService = (d, s) => {
+                calls.push(`${d}.${s}`);
+                seen[s] = (seen[s] || 0) + 1;
+                if (seen[s] === 1) return Promise.reject({ code: 8070 });
+                return new Promise((resolve) => setTimeout(resolve, 1800));
+              };
+              el.hass = hass;
+              el._onAction('tempup');
+            }""")
+            page.clock.run_for(4300)
+            page.evaluate(f"() => el._onAction({second!r})")
+            page.clock.run_for(7500)  # t = 11.8 s: the hold has not ended
+            assert page.evaluate("calls") == calls[:3], second
+            page.clock.run_for(500)  # t = 12.3 s
+            assert page.evaluate("calls") == calls, second
+            assert page.evaluate("toasts") == toasts, second
 
 
-def test_a_newer_command_refused_on_its_retry_still_says_the_lock_is_dropped():
+def test_a_newer_find_refused_for_good_does_not_give_up_a_slow_lock():
     """Lock is slow to answer. A newer Find is refused busy, retried, and
     refused for good, with its own toast. When Lock's own busy refusal
-    arrives after it, the Lock is given up and that is said too: Find's
-    refusal alone would read as "the Lock is still coming"."""
+    arrives after it, the Lock still gets its retry: a Find would not undo
+    it, and giving it up would leave the car open."""
     with _keyboard_page() as page:
         page.clock.install(time=1_000_000)
         page.clock.pause_at(1_001_000)
@@ -1601,10 +1655,12 @@ def test_a_newer_command_refused_on_its_retry_still_says_the_lock_is_dropped():
         page.evaluate("() => { el._call('button', 'press', 'find_car').catch(() => {}); }")
         page.clock.run_for(6100)  # Find's retry is refused at 9.5 s
         page.evaluate("() => rejectLock({ code: 8070 })")
-        page.clock.run_for(7000)
+        page.clock.run_for(5900)  # t = 15.5 s: Lock's retry is due at 15.6 s
         assert page.evaluate("calls") == ["lock.lock", "button.press", "button.press"]
-        assert page.evaluate("toasts") == [
-            "Geely: rejected", "Geely: Lock was not retried: another command was sent"]
+        page.clock.run_for(1100)
+        assert page.evaluate("calls") == [
+            "lock.lock", "button.press", "button.press", "lock.lock"]
+        assert page.evaluate("toasts") == ["Geely: rejected"]
 
 
 def test_a_lock_given_up_for_an_unlock_the_car_also_refused_says_so():
@@ -1764,4 +1820,131 @@ def test_a_command_to_another_car_does_not_give_up_this_cars_retry():
         page.clock.run_for(3000)
         assert page.evaluate("calls") == [
             "lock:lock.car_doors", "lock:lock.fleet_b_doors", "lock:lock.car_doors"]
+        assert page.evaluate("toasts") == []
+
+
+def _two_cards_one_car(first_refused_kind):
+    """Cards A and B on one car and one connection. The first call of
+    `first_refused_kind` ("lock" or "close_cover") is refused busy at 0.3 s;
+    every other call answers after 0.5 s."""
+    return r"""() => {
+      window.toasts = [];
+      window.calls = [];
+      window.hass = mkHass({ covers: { windows: 'open', windowsPos: 50 } });
+      document.body.addEventListener('hass-notification', (ev) => toasts.push(ev.detail.message));
+      let refused = false;
+      hass.callService = (d, s, data) => {
+        const suffix = (data && data.entity_id || '').replace(/^[^.]+\.car_/, '');
+        calls.push(d === 'button' ? `${d}.${s}:${suffix}` : `${d}.${s}`);
+        if (s === '""" + first_refused_kind + r"""' && !refused) {
+          refused = true;
+          return new Promise((_, reject) => setTimeout(() => reject({ code: 8070 }), 300));
+        }
+        return new Promise((resolve) => setTimeout(resolve, 500));
+      };
+      window.a = document.createElement('geely-card');
+      window.b = document.createElement('geely-card');
+      document.body.append(a, b);
+      a.setConfig({}); b.setConfig({});
+      a.hass = hass; b.hass = hass;
+    }"""
+
+
+def test_a_lock_gives_way_to_an_unlock_even_with_a_find_sent_after_it():
+    """Lock refused busy on card A; card B sends Unlock, then Find. The
+    newest command, Find, would not undo a Lock, but the Unlock before it
+    would: sent at 6.3 s, the Lock would lock the car the owner unlocked."""
+    with _keyboard_page() as page:
+        page.clock.install(time=1_000_000)
+        page.clock.pause_at(1_001_000)
+        page.evaluate(_two_cards_one_car("lock"))
+        page.evaluate("() => a._onAction('lock')")
+        page.clock.run_for(1000)  # t = 1.0 s: Unlock from B, answered at 1.5 s
+        page.evaluate("""() => {
+          const at = performance.now();
+          b._onAction('unlock', false, at);
+          b._onAction('unlock', false, at + 600);
+        }""")
+        page.clock.run_for(4000)  # t = 5.0 s: B's hold ended at 4.5 s
+        page.evaluate("() => b._onAction('find')")
+        page.clock.run_for(3000)  # t = 8.0 s
+        assert page.evaluate("calls") == [
+            "lock.lock", "lock.unlock", "button.press:find_car"]
+        assert page.evaluate("toasts") == [
+            "Geely: Lock was not retried: another command was sent"]
+
+
+def test_rapid_warming_after_rapid_cooling_still_gives_the_close_up():
+    """Closing the windows refused busy on card A; card B starts rapid
+    cooling, which cracks the windows, then rapid warming. The warming is the
+    newer preset, but the cooling before it would be undone: the Close is
+    given up with a toast."""
+    with _keyboard_page() as page:
+        page.clock.install(time=1_000_000)
+        page.clock.pause_at(1_001_000)
+        page.evaluate(_two_cards_one_car("close_cover"))
+        page.evaluate("() => a._onAction('windows_close')")
+        page.clock.run_for(1000)  # t = 1.0 s: rapid cooling, answered at 1.5 s
+        page.evaluate("() => b._onAction('rapidcool')")
+        page.clock.run_for(4000)  # t = 5.0 s: B's hold ended at 4.5 s
+        page.evaluate("() => b._onAction('rapidheat')")
+        page.clock.run_for(3000)  # t = 8.0 s
+        assert page.evaluate("calls") == [
+            "cover.close_cover", "climate.set_preset_mode", "climate.set_preset_mode"]
+        assert page.evaluate("toasts") == [
+            "Geely: Windows was not retried: another command was sent"]
+
+
+def test_a_refused_close_still_goes_out_after_a_lock_from_another_card():
+    """Closing the windows refused busy on card A, then Lock from card B: the
+    Lock does not undo the close, so the windows still close at 6.3 s rather
+    than leaving a locked car with its windows open."""
+    with _keyboard_page() as page:
+        page.clock.install(time=1_000_000)
+        page.clock.pause_at(1_001_000)
+        page.evaluate(_two_cards_one_car("close_cover"))
+        page.evaluate("() => a._onAction('windows_close')")
+        page.clock.run_for(1000)
+        page.evaluate("() => b._onAction('lock')")
+        page.clock.run_for(5200)  # t = 6.2 s
+        assert page.evaluate("calls") == ["cover.close_cover", "lock.lock"]
+        page.clock.run_for(200)  # t = 6.4 s
+        assert page.evaluate("calls") == [
+            "cover.close_cover", "lock.lock", "cover.close_cover"]
+        assert page.evaluate("toasts") == []
+
+
+def test_a_lock_waits_again_when_the_hold_it_waited_for_is_renewed():
+    """Lock refused busy at 0.3 s; a slow Find from the same card at 4.0 s
+    holds the controls until 7.0 s and answers at 6.8 s, which holds them
+    again until 9.8 s. The Lock's retry, due at 6.3 s, waits for the first
+    hold, finds the second, and goes when that one ends."""
+    with _keyboard_page() as page:
+        page.clock.install(time=1_000_000)
+        page.clock.pause_at(1_001_000)
+        page.evaluate(r"""() => {
+          window.el = document.createElement('geely-card');
+          document.body.append(el);
+          el.setConfig({});
+          window.hass = mkHass({});
+          window.calls = [];
+          window.toasts = [];
+          el.addEventListener('hass-notification', (ev) => toasts.push(ev.detail.message));
+          let locks = 0;
+          hass.callService = (d, s) => {
+            calls.push(`${d}.${s}`);
+            if (s === 'lock' && ++locks === 1) {
+              return new Promise((_, reject) => setTimeout(() => reject({ code: 8070 }), 300));
+            }
+            return new Promise((resolve) => setTimeout(resolve, s === 'press' ? 2800 : 500));
+          };
+          el.hass = hass;
+          el._onAction('lock');
+        }""")
+        page.clock.run_for(4000)
+        page.evaluate("() => el._onAction('find')")
+        page.clock.run_for(5700)  # t = 9.7 s
+        assert page.evaluate("calls") == ["lock.lock", "button.press"]
+        page.clock.run_for(200)  # t = 9.9 s
+        assert page.evaluate("calls") == ["lock.lock", "button.press", "lock.lock"]
         assert page.evaluate("toasts") == []
