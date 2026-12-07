@@ -303,6 +303,9 @@
       "topview.open": "Open",
       "topview.unknown": "—",
       "topview.tire_low": "LOW",
+      "toast.command": "Command",
+      "toast.retry_dropped": "{command} was not retried: another command was sent",
+      "toast.retry_driving": "{command} was not retried: the car is being driven",
       "topview.tire_flat": "FLAT",
     },
     th: {
@@ -418,6 +421,9 @@
       "topview.open": "เปิด",
       "topview.unknown": "—",
       "topview.tire_low": "ต่ำ",
+      "toast.command": "คำสั่ง",
+      "toast.retry_dropped": "{command}: ไม่ได้ลองใหม่ เพราะมีการส่งคำสั่งอื่นไปแล้ว",
+      "toast.retry_driving": "{command}: ไม่ได้ลองใหม่ เพราะรถกำลังถูกขับ",
       "topview.tire_flat": "แบน",
     },
     it: {
@@ -533,6 +539,9 @@
       "topview.open": "Aperto",
       "topview.unknown": "—",
       "topview.tire_low": "BASSA",
+      "toast.command": "Comando",
+      "toast.retry_dropped": "{command}: nessun nuovo tentativo, è stato inviato un altro comando",
+      "toast.retry_driving": "{command}: nessun nuovo tentativo, l'auto è in marcia",
       "topview.tire_flat": "FORATA",
     },
     bg: {
@@ -648,6 +657,9 @@
       "topview.open": "Отворено",
       "topview.unknown": "—",
       "topview.tire_low": "НИСКО",
+      "toast.command": "Команда",
+      "toast.retry_dropped": "{command}: без повторен опит, защото е изпратена друга команда",
+      "toast.retry_driving": "{command}: без повторен опит, защото колата се движи",
       "topview.tire_flat": "СПУКАНА",
     },
   };
@@ -665,6 +677,11 @@
    * there is no car to send to, or a second try was no longer wanted.
    * Nothing else resolves with it. */
   const NOT_SENT = Symbol("not sent");
+  const VEHICLE_STATE = new WeakMap();
+  /* Counts every command sent from this page, so that two records can say
+   * which of their commands went out later (_send). */
+  let lastStamp = 0;
+  const GLOBAL_VEHICLE_SCOPE = {};
 
   const ALWAYS_WATCHED = [
     "sensor.speed", "sensor.engine_state",
@@ -1299,6 +1316,7 @@
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .chip {
       display: inline-flex; align-items: center; gap: 5px;
+      font: inherit; letter-spacing: inherit; line-height: inherit;
       font-size: 11px; font-weight: 500; padding: 4px 10px; border-radius: 999px;
       border: 1px solid var(--divider-color, rgba(120,130,140,.25));
       color: var(--secondary-text-color, #7a7f87); white-space: nowrap;
@@ -1743,11 +1761,11 @@
       this._armed = null;          // suffix of the armed destructive action
       this._armedAt = 0;           // when the arming tap happened (event time)
       this._armedTimer = null;
-      // Counted, for a temperature waiting on its second try: how many
-      // stepper temperatures have gone to _send, and how many Climate-off
-      // and rapid-preset taps there have been - each gives a waiting one up.
-      this._tempSends = 0;
-      this._tempGiveUps = 0;
+      // Moved on when the card changes cars: a try still waiting for the old
+      // car is not sent to the new one (setConfig, _send).
+      this._commandContext = 0;
+      this._visualHoldUntil = 0;   // greyed, not held (see _send)
+      this._retryTimers = new Set();
       this._sig = "";
     }
 
@@ -1759,12 +1777,15 @@
       this._ensureMinuteTick(false);
       // The expand dialog lives in document.body, so it will not be removed
       // with the card's own DOM - take it with us.
-      if (this._expandDialog) {
-        try { this._expandDialog.close(); } catch (e) { /* not open */ }
-        this._expandDialog.remove();
-        this._expandDialog = null;
-        this._expandCard = null;
-      }
+      this._dropExpandDialog();
+    }
+
+    _dropExpandDialog() {
+      if (!this._expandDialog) return;
+      try { this._expandDialog.close(); } catch (e) { /* not open */ }
+      this._expandDialog.remove();
+      this._expandDialog = null;
+      this._expandCard = null;
     }
 
     // A once-a-minute self-render so a charging countdown ticks down between
@@ -1780,6 +1801,7 @@
     }
 
     setConfig(config) {
+      const previousVehicle = this._hass && this._vehicleBinding();
       this._config = config || {};
       // YAML hands over a bare number for `prefix: 2024`; _title() and the
       // entity ids need a string.
@@ -1787,8 +1809,40 @@
       this._sig = "";
       if (this._hass) {
         this._prefix = this._prefix || this._detectPrefix(this._hass);
+        if (previousVehicle !== this._vehicleBinding()) {
+          this._commandContext += 1;
+          this._dropPendingTemp();
+          this._clearRetries();
+          clearTimeout(this._armedTimer);
+          this._armed = null;
+          // The windows menu, armed or not, and the cached pop-up were made
+          // for the old car; so was the hold its answer would start.
+          if (this._windowsMenu) this._windowsMenu.close();
+          this._dropExpandDialog();
+          this._gateCommand = null;
+          clearTimeout(this._holdTimer);
+          this._holdUntil = 0;
+          this._visualHoldUntil = 0;
+        }
         this._safeRender();
       }
+    }
+
+    _vehicleBinding() {
+      const entity = this._eid("sensor", "battery");
+      const registered = (this._hass.entities || {})[entity];
+      if (registered && registered.device_id) return registered.device_id;
+      this._ensureMap();
+      const strict = `sensor.${this._prefix}_battery`;
+      if (this._hass.states[strict]) return this._exactDeviceId || strict;
+      return this._deviceId || entity;
+    }
+
+    _vehicleKey(entity) {
+      const ents = (this._hass && this._hass.entities) || {};
+      const registered = entity && ents[entity];
+      if (registered && registered.device_id) return registered.device_id;
+      return (this._hass && this._vehicleBinding()) || this._prefix || "";
     }
 
     set hass(hass) {
@@ -1885,62 +1939,70 @@
      *
      * An id the registry gives to another integration is never this car's,
      * whatever its name says: a template lock, or another car's integration,
-     * at `lock.<prefix>_doors` would otherwise take the Unlock button. */
-    _eid(domain, suffix) {
-      const strict = `${domain}.${this._prefix}_${suffix}`;
-      const reg = (this._hass.entities || {})[strict];
-      const foreign = !!reg && reg.platform !== "geely_connect";
-      if (this._hass.states[strict] && !foreign) return strict;
-      if (this._mapFor !== this._hass.entities || this._mapPrefix !== this._prefix) {
-        this._mapFor = this._hass.entities;
-        this._mapPrefix = this._prefix;
-        this._map = {};
-        const ents = this._hass.entities || {};
-        const head = `${this._prefix}_`;
-        let device = (ents[`sensor.${head}battery`] || {}).device_id;
-        // Which car the prefix names when its battery sensor does not say:
-        // the one device with an id that is the prefix plus a known suffix,
-        // or else the one device whose ids merely start with it. Taking the
-        // first match in registry order picked either of two cars whose
-        // slugs both begin with a shortened prefix.
-        const cars = new Set(), exact = new Set(), loose = new Set();
-        for (const id in ents) {
-          const e = ents[id];
-          if (e.platform !== "geely_connect" || !e.device_id) continue;
-          cars.add(e.device_id);
-          const object = id.split(".")[1] || "";
-          if (!object.startsWith(head)) continue;
-          (SUFFIXES.includes(object.slice(head.length)) ? exact : loose)
-            .add(e.device_id);
-        }
-        const only = (set) => (set.size === 1 ? [...set][0] : undefined);
-        if (!device) device = only(exact) || (exact.size ? undefined : only(loose));
-        // A prefix that names no one car, in a home with more than one: the
-        // whole-platform map below would hand this card another car's
-        // entities - its battery on screen and its lock under the Unlock
-        // button (#117). There the card says no vehicle was found instead.
-        // With one car the map still finds it whatever the prefix says.
-        this._lost = !device && cars.size > 1;
-        this._numbered = {};
-        for (const id in ents) {
-          if (this._lost) break;
-          if (ents[id].platform !== "geely_connect") continue;
-          if (device && ents[id].device_id !== device) continue;
-          const [dom, object] = id.split(".");
-          const bare = object.replace(/_\d+$/, "");
-          for (const s of SUFFIXES) {
-            const key = `${dom}.${s}`;
-            if (object === s || object.endsWith("_" + s)) {
-              if (!(key in this._map)) this._map[key] = id;
-              break;
-            }
-            if (bare !== object && (bare === s || bare.endsWith("_" + s))) {
-              if (!(key in this._numbered)) this._numbered[key] = id;
-              break;
-            }
+     * at `lock.<prefix>_doors` would otherwise take the Unlock button.
+     *
+     * `hass` is the one to read from: _isDriving() asks the page's live one,
+     * which can be newer than the card's. */
+    _ensureMap(hass = this._hass) {
+      if (this._mapFor === hass.entities && this._mapPrefix === this._prefix) return;
+      this._mapFor = hass.entities;
+      this._mapPrefix = this._prefix;
+      this._map = {};
+      const ents = hass.entities || {};
+      const head = `${this._prefix}_`;
+      let device = (ents[`sensor.${head}battery`] || {}).device_id;
+      // Which car the prefix names when its battery sensor does not say:
+      // the one device with an id that is the prefix plus a known suffix,
+      // or else the one device whose ids merely start with it. Taking the
+      // first match in registry order picked either of two cars whose
+      // slugs both begin with a shortened prefix.
+      const cars = new Set(), exact = new Set(), loose = new Set();
+      for (const id in ents) {
+        const e = ents[id];
+        if (e.platform !== "geely_connect" || !e.device_id) continue;
+        cars.add(e.device_id);
+        const object = id.split(".")[1] || "";
+        if (!object.startsWith(head)) continue;
+        (SUFFIXES.includes(object.slice(head.length)) ? exact : loose)
+          .add(e.device_id);
+      }
+      const only = (set) => (set.size === 1 ? [...set][0] : undefined);
+      if (!device) device = only(exact) || (exact.size ? undefined : only(loose));
+      // A prefix that names no one car, in a home with more than one: the
+      // whole-platform map below would hand this card another car's
+      // entities - its battery on screen and its lock under the Unlock
+      // button (#117). There the card says no vehicle was found instead.
+      // With one car the map still finds it whatever the prefix says.
+      this._lost = !device && cars.size > 1;
+      this._exactDeviceId = (ents[`sensor.${head}battery`] || {}).device_id || only(exact) || null;
+      this._deviceId = device || (cars.size === 1 ? only(cars) : null);
+      this._numbered = {};
+      for (const id in ents) {
+        if (this._lost) break;
+        if (ents[id].platform !== "geely_connect") continue;
+        if (device && ents[id].device_id !== device) continue;
+        const [dom, object] = id.split(".");
+        const bare = object.replace(/_\d+$/, "");
+        for (const s of SUFFIXES) {
+          const key = `${dom}.${s}`;
+          if (object === s || object.endsWith("_" + s)) {
+            if (!(key in this._map)) this._map[key] = id;
+            break;
+          }
+          if (bare !== object && (bare === s || bare.endsWith("_" + s))) {
+            if (!(key in this._numbered)) this._numbered[key] = id;
+            break;
           }
         }
       }
+    }
+
+    _eid(domain, suffix, hass = this._hass) {
+      const strict = `${domain}.${this._prefix}_${suffix}`;
+      const reg = (hass.entities || {})[strict];
+      const foreign = !!reg && reg.platform !== "geely_connect";
+      if (hass.states[strict] && !foreign) return strict;
+      this._ensureMap(hass);
       const key = `${domain}.${suffix}`;
       if (this._map[key]) return this._map[key];
       // Not found, and the strict id names nothing to read or send to:
@@ -1962,9 +2024,15 @@
       return !!this._lost;
     }
 
-    _st(entity) {
+    _liveHass() {
+      const ha = document.querySelector("home-assistant");
+      if (ha && ha.hass && ha.hass.states) return ha.hass;
+      return this._hass;
+    }
+
+    _st(entity, hass = this._hass) {
       const [domain, suffix] = entity.split(".");
-      return this._hass.states[this._eid(domain, suffix)];
+      return hass.states[this._eid(domain, suffix, hass)];
     }
 
     _signature(hass) {
@@ -2035,6 +2103,64 @@
       return this._holdUntil != null && Date.now() < this._holdUntil;
     }
 
+    _controlsHeld() {
+      return this._waiting()
+        || (this._visualHoldUntil != null && Date.now() < this._visualHoldUntil);
+    }
+
+    _clearRetries() {
+      for (const cancel of [...this._retryTimers]) cancel();
+      this._retryTimers.clear();
+    }
+
+    /* The name a "not retried" toast gives a command. Only a command that
+     * can be retried reaches one: never Refresh Data, and never one that
+     * opens the car (Unlock, Trunk, Frunk, starting rapid cooling, the vent
+     * and every open), which is not retried at all (_send). */
+    _commandLabel(domain, service, entitySuffix) {
+      if (domain === "lock") return this._t("action.lock", "Lock");
+      if (domain === "button" && entitySuffix === "find_car") {
+        return this._t("action.find", "Find");
+      }
+      if (domain === "climate") {
+        return service === "set_preset_mode"
+          ? this._t("action.rapid_heat", "Rapid heat")
+          : this._t("action.climate", "Climate");
+      }
+      if (domain === "cover") {
+        if (entitySuffix === "all_windows") return this._t("label.windows", "Windows");
+        if (entitySuffix === "sunroof") return this._t("label.sunroof", "Sunroof");
+        if (entitySuffix === "sunshade") return this._t("label.shade", "Shade");
+      }
+      if (domain === "select") {
+        if (entitySuffix && entitySuffix.indexOf("seat_vent") === 0) {
+          return this._t("label.seat_cooling", "Seat cooling");
+        }
+        if (entitySuffix && entitySuffix.indexOf("seat_heat") === 0) {
+          return this._t("label.seat_heat", "Seat heat");
+        }
+      }
+      if (domain === "switch") {
+        if (entitySuffix === "defrost") return this._t("action.defrost", "Defrost");
+        if (entitySuffix === "steering_wheel_heat") return this._t("label.wheel_heat", "Wheel heat");
+        if (entitySuffix === "charging") return this._t("action.charging", "Charging");
+        if (entitySuffix === "scheduled_charging") return this._t("action.schedule", "Schedule");
+        if (entitySuffix === "parking_comfort") return this._t("label.parking_comfort", "Parking comfort");
+        if (entitySuffix === "g_clean") return this._t("label.fresh_air", "Fresh air");
+      }
+      if (domain === "time") return this._t("action.schedule", "Schedule");
+      return this._t("toast.command", "Command");
+    }
+
+    _toastNotRetried(label, driving = false) {
+      const command = label || this._t("toast.command", "Command");
+      this._toast(driving
+        ? this._t("toast.retry_driving",
+          "{command} was not retried: the car is being driven", { command })
+        : this._t("toast.retry_dropped",
+          "{command} was not retried: another command was sent", { command }));
+    }
+
     /* Does this rejection mean "the car is still busy" rather than "no"? */
     _isBusyError(err) {
       const text = `${(err && (err.message || err.error || err.code)) || err || ""}`;
@@ -2046,10 +2172,17 @@
       // "Failed to perform the action" toast before we get a chance to see
       // whether the car simply wanted another moment. We surface the failures
       // that matter ourselves, in _send.
+      const entity = this._eid(domain, entitySuffix);
       return this._send(() => this._hass.callService(
         domain, service,
-        { entity_id: this._eid(domain, entitySuffix), ...data },
-        undefined, false), false, still, opens);
+        { entity_id: entity, ...data },
+        undefined, false), false, still, opens, {
+        isRefresh: domain === "button" && entitySuffix === "refresh_data",
+        label: this._commandLabel(domain, service, entitySuffix),
+        entity,
+        vehicle: this._vehicleKey(entity),
+        request: JSON.stringify([domain, service, entity, data]),
+      });
     }
 
     /* A command that opens the car: the doors, the tailgate, the front trunk,
@@ -2087,13 +2220,14 @@
      * <body>, and a card taken off the page while its command was still in
      * flight. The toast is the only sign that a refused command that opens
      * the car did not go out (see _send). With no root - a bare test page -
-     * the card dispatches it itself. */
+     * the card dispatches it itself, or <body> once it is off the page. */
     _toast(message) {
-      (document.querySelector("home-assistant") || this).dispatchEvent(
-        new CustomEvent("hass-notification", {
-          detail: { message: `Geely: ${message}` },
-          bubbles: true, composed: true,
-        }));
+      const target = document.querySelector("home-assistant")
+        || (this.isConnected ? this : (document.body || this));
+      target.dispatchEvent(new CustomEvent("hass-notification", {
+        detail: { message: `Geely: ${message}` },
+        bubbles: true, composed: true,
+      }));
     }
 
     /* Every visible label on the card goes through here. `key` looks up
@@ -2120,6 +2254,26 @@
       return out;
     }
 
+    /* Counts kept per car rather than per card, so that every card on this
+     * page that commands the same car - a pop-up, a second dashboard view -
+     * sees what the others sent. Keyed by Home Assistant's connection: two
+     * cards on one page share it; nothing outside this browser tab is seen. */
+    _vehicleState(vehicleKey) {
+      const scope = (this._hass && (this._hass.connection || this._hass.callService))
+        || GLOBAL_VEHICLE_SCOPE;
+      let byVehicle = VEHICLE_STATE.get(scope);
+      if (!byVehicle) {
+        byVehicle = new Map();
+        VEHICLE_STATE.set(scope, byVehicle);
+      }
+      let state = byVehicle.get(vehicleKey);
+      if (!state) {
+        state = { last: null, tempSeq: 0, tempGiveUps: 0 };
+        byVehicle.set(vehicleKey, state);
+      }
+      return state;
+    }
+
     /* One command at a time, with a gap after it.
      *
      * The car executes one remote command at a time and refuses the next with
@@ -2130,7 +2284,10 @@
      * There is no way to know when the car has finished: the gateway
      * acknowledges receipt, not execution, and nothing in the payload reports
      * a command completing. So this is a timer, not a status - held for
-     * `cooldown` after the call resolves, with the controls visibly waiting.
+     * `cooldown` from the press, and again for `cooldown` after the call
+     * resolves, with the controls visibly waiting. A slow call does not hold
+     * them for its whole round trip: a Refresh Data press waits for a whole
+     * poll, and Lock must not wait behind it.
      *
      * A command the car refused *because it was busy* is retried once, after
      * twice the wait. That is not the double-fire this project reverted in
@@ -2138,14 +2295,21 @@
      * running, whereas this one never ran at all, and a retry is the only way
      * it happens.
      *
+     * The try is given up when a newer command has gone to the same car since,
+     * from this card or another on the page (_vehicleState): sent late, a Lock
+     * would land on top of the owner's newer Unlock. A toast says so, unless
+     * the newer command was this one again. A newer command that was refused
+     * still gets the toast: its own toast says nothing about this one. Refresh Data is not a newer command, and a retry is not held
+     * back by its wait. A try that comes due while the car reads as driving is
+     * given up with a toast too; one for a card that changed cars, quietly.
+     *
      * `still` is the caller's answer, asked when that second try comes due,
      * to "is this command still wanted?". Only the temperature gives one: a
      * number given up in the meantime - the climate switched off, a rapid
      * preset - would otherwise arrive seconds later as a start, and one
      * followed by a newer dial the stepper already tried to send is out of
-     * date: sent, it would go over that newer number.
-     * A later tap stops the try only while its own hold lasts; this stops it
-     * after that as well.
+     * date: sent, it would go over that newer number. A temperature is given
+     * up only for those, quietly; another command does not stop it.
      *
      * A command that `opens` the car is never retried. The try comes due
      * seconds later without knowing what happened since - a Lock from this
@@ -2154,23 +2318,75 @@
      * goes is decided when it lands. So is starting rapid cooling, which
      * cracks the windows. Refused as busy, such a command is said like any
      * refusal (_toast), and the owner presses again.
+     *
+     * `cmd` comes from _call: whether this is Refresh Data, the name for a
+     * toast, the entity and the car it goes to, and the request itself.
      */
-    _send(fire, retried = false, still = null, opens = false) {
+    _send(fire, retried = false, still = null, opens = false, cmd = {}) {
+      cmd = { context: this._commandContext, isRefresh: false, label: null,
+              request: null, ...cmd };
+      if (!("vehicle" in cmd)) cmd.vehicle = this._vehicleKey();
+      const affectsCar = !cmd.isRefresh;
       // No car to send to: a dialog left open from before the prefix went
       // stale must not fire at an id that names nothing, and neither may a
       // card that has found no car at all.
-      if (this._waiting() || !this._prefix || this._lostCar()) return Promise.resolve(NOT_SENT);
-      const hold = this._cooldownMs();
-      const release = () => {
-        this._holdUntil = Date.now() + hold;
-        clearTimeout(this._holdTimer);
-        this._holdTimer = setTimeout(() => {
-          this._holdUntil = 0;
-          this._applyGate();
-        }, hold);
+      const gateIsRefresh = Boolean(this._gateCommand && this._gateCommand.isRefresh);
+      const blocked = this._waiting() && !(retried && affectsCar && gateIsRefresh);
+      if (cmd.context !== this._commandContext || blocked || !this._prefix || this._lostCar()
+          || (affectsCar && this._isDriving())) return Promise.resolve(NOT_SENT);
+      const vstate = this._vehicleState(cmd.vehicle);
+      // A retry is the owner's old command, not a newer one: counted, it would
+      // give up the retry of a Lock pressed after it. It keeps the first
+      // attempt's record, so its refusal is the one a later check sees.
+      const sentAs = (retried && cmd.sentAs)
+        || { request: cmd.request, stamp: 0 };
+      if (affectsCar && !retried) {
+        sentAs.stamp = ++lastStamp;
+        vstate.last = cmd.sentAs = sentAs;
+      }
+      // Given up for a newer command to the same car? Said, unless the newer
+      // one was this again. Said even when the newer one was refused: its own
+      // toast does not tell the owner that this one will not come.
+      // The car is looked up again as well: before Home Assistant's entity
+      // registry arrives it is known by its battery sensor's id, and after,
+      // by its device, so a newer Unlock may be in the other record.
+      const superseded = () => {
+        if (still || !affectsCar) return false;
+        const now = cmd.entity ? this._vehicleState(this._vehicleKey(cmd.entity)) : vstate;
+        const newer = [vstate.last, now.last]
+          .filter((last) => last && last.stamp > sentAs.stamp)
+          .sort((a, b) => b.stamp - a.stamp)[0];
+        if (!newer) return false;
+        const said = cmd.request && newer.request === cmd.request;
+        if (!said) this._toastNotRetried(cmd.label);
+        return true;
       };
-      this._holdUntil = Date.now() + hold;
-      this._applyGate();
+      const hold = this._cooldownMs();
+      const command = { isRefresh: cmd.isRefresh };
+      this._gateCommand = command;
+      const gate = (delay, visualOnly = false) => {
+        if (this._gateCommand !== command) return;
+        clearTimeout(this._holdTimer);
+        this._holdTimer = null;
+        if (delay > 0) {
+          const until = Date.now() + delay;
+          this._holdUntil = visualOnly ? 0 : until;
+          this._visualHoldUntil = visualOnly ? until : 0;
+          this._holdTimer = setTimeout(() => {
+            if (this._gateCommand !== command) return;
+            this._holdTimer = null;
+            this._holdUntil = 0;
+            this._visualHoldUntil = 0;
+            this._applyGate();
+          }, delay);
+        } else {
+          this._holdUntil = 0;
+          this._visualHoldUntil = 0;
+        }
+        this._applyGate();
+      };
+      const release = () => gate(hold);
+      release();
       // Fired now rather than on a microtask: a command should leave the moment
       // the button is pressed, and only its *result* is handled asynchronously.
       let sent;
@@ -2182,14 +2398,47 @@
       }
       return Promise.resolve(sent)
         .then(release, (err) => {
-          release();
           if (!retried && !opens && this._isBusyError(err)) {
             // Retried quietly: the car was busy, the command never ran, and a
             // toast for something that is about to work on its own is noise.
-            this._holdUntil = 0;
-            return new Promise((r) => setTimeout(r, hold * 2))
-              .then(() => (still && !still() ? NOT_SENT : this._send(fire, true, still)));
+            // The controls stay greyed for the cooldown, as before, without
+            // holding back a temperature that settles meanwhile.
+            gate(hold, true);
+            if (cmd.context !== this._commandContext) return NOT_SENT;
+            if (still && !still()) return NOT_SENT;
+            if (superseded()) return NOT_SENT;
+            if (!affectsCar && this._gateCommand !== command) return NOT_SENT;
+            return new Promise((resolve) => {
+              let timer;
+              const cancel = () => {
+                clearTimeout(timer);
+                this._retryTimers.delete(cancel);
+                resolve(false);
+              };
+              this._retryTimers.add(cancel);
+              timer = setTimeout(() => {
+                this._retryTimers.delete(cancel);
+                resolve(true);
+              }, hold * 2);
+            }).then((ready) => {
+              if (!ready || cmd.context !== this._commandContext) return NOT_SENT;
+              if (still && !still()) return NOT_SENT;
+              if (superseded()) return NOT_SENT;
+              if (affectsCar && this._isDriving()) {
+                this._toastNotRetried(cmd.label, true);
+                return NOT_SENT;
+              }
+              // Held for another command that went out meanwhile (a retry of
+              // its own): said, as above. A temperature goes back quietly.
+              if (affectsCar && !still && this._waiting()
+                  && !(this._gateCommand && this._gateCommand.isRefresh)) {
+                this._toastNotRetried(cmd.label);
+                return NOT_SENT;
+              }
+              return this._send(fire, true, still, opens, cmd);
+            });
           }
+          release();
           // Anything else is the car saying no, or saying no twice. Hiding that
           // would leave the owner believing a command worked.
           this._toast(`${(err && (err.message || err.error)) || "command failed"}`);
@@ -2265,14 +2514,15 @@
       // on for an hour" - and a stuck flag here would grey out every control on
       // every card with no way back. `driving_lock: false` gives that back.
       if (this._config.driving_lock === false) return false;
-      const speed = NUM(this._st("sensor.speed"));
+      const hass = this._liveHass();
+      const speed = NUM(this._st("sensor.speed", hass));
       // No unit needed here: "is it moving" is the same question in mph.
       if (speed != null && speed > 0) return true;
-      const eng = this._st("sensor.engine_state");
+      const eng = this._st("sensor.engine_state", hass);
       const raw = eng ? String(eng.state).trim().toLowerCase() : "";
       if (!DRIVING_STATES.has(raw)) return false;
-      const brake = this._st("binary_sensor.park_brake_engaged");
-      const preClimate = this._climateOn(this._st("climate.climate"));
+      const brake = this._st("binary_sensor.park_brake_engaged", hass);
+      const preClimate = this._climateOn(this._st("climate.climate", hass));
       return !(brake && brake.state === "on" && preClimate);
     }
 
@@ -2326,7 +2576,7 @@
           // back on. So would one refused as busy and waiting for its second
           // try, which is given up here as well.
           if (on) {
-            this._tempGiveUps += 1;
+            this._vehicleState(this._vehicleKey(this._eid("climate", "climate"))).tempGiveUps += 1;
             this._dropPendingTemp();
           }
           this._call("climate", on ? "turn_off" : "turn_on", "climate");
@@ -2352,9 +2602,20 @@
           // re-rendering the card, so a run of taps does not make it jump.
           this._showPendingTemp();
           clearTimeout(this._tempTimer);
+          const entity = this._eid("climate", "climate");
+          const vehicleKey = this._vehicleKey(entity);
+          const vstate = this._vehicleState(vehicleKey);
+          const context = this._commandContext;
+          const giveUps = vstate.tempGiveUps;
           const timer = this._tempTimer = setTimeout(() => {
             const target = this._pendingTemp;
             if (target == null) return;
+            if (context !== this._commandContext
+                || entity !== this._eid("climate", "climate")
+                || vstate.tempGiveUps !== giveUps) {
+              this._dropPendingTemp();
+              return;
+            }
             // Held, NOT cleared on firing. Clearing it here made the display
             // fall back to the entity's old target for as long as the round
             // trip took - so the number the user had just dialled in visibly
@@ -2369,9 +2630,8 @@
             // goes out instead, as after any command that is not sent. A
             // newer dial still waiting to settle does not count; there the
             // try goes out as before.
-            const mine = ++this._tempSends;
-            const giveUps = this._tempGiveUps;
-            const wanted = () => this._tempSends === mine && this._tempGiveUps === giveUps;
+            const mine = ++vstate.tempSeq;
+            const wanted = () => vstate.tempSeq === mine && vstate.tempGiveUps === giveUps;
             this._call("climate", "set_temperature", "climate",
                        { temperature: target }, wanted)
               .then((out) => {
@@ -2383,8 +2643,9 @@
                 // it goes back to the car's.
                 if (out === NOT_SENT && this._tempTimer === timer) this._dropPendingTemp();
               }, () => {
-                this._pendingTemp = null;
-                this._showPendingTemp();
+                // Refused: the car's number again - unless a newer dial,
+                // perhaps for another car, has been tapped in since.
+                if (this._tempTimer === timer) this._dropPendingTemp();
               });
           }, TEMP_SETTLE_MS);
           break;
@@ -2396,7 +2657,7 @@
           // Either tap supersedes a temperature dialled in just before, and
           // one waiting for its second try: a rapid preset carries its own,
           // and ending one is the climate's off.
-          this._tempGiveUps += 1;
+          this._vehicleState(this._vehicleKey(this._eid("climate", "climate"))).tempGiveUps += 1;
           this._dropPendingTemp();
           // Rapid cooling cracks the windows, so starting it is a command
           // that opens the car (see _send). Ending it, and rapid warming,
@@ -2521,7 +2782,7 @@
      */
     _applyGate() {
       const driving = this._isDriving();
-      const waiting = this._waiting();
+      const waiting = this._controlsHeld();
       this.shadowRoot.querySelectorAll("[data-act]").forEach((el) => {
         const off = waiting || (driving && el.dataset.act !== "refresh");
         el.toggleAttribute("disabled", off);
@@ -3030,8 +3291,12 @@
         ? this.shadowRoot.querySelector("style").textContent : "";
       dlg.append(style, panel);
       dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
-      dlg.addEventListener("close", () => dlg.remove());
+      dlg.addEventListener("close", () => {
+        dlg.remove();
+        if (this._windowsMenu === dlg) this._windowsMenu = null;
+      });
       document.body.appendChild(dlg);
+      this._windowsMenu = dlg;
       _showModalUnfocused(dlg);
     }
 
@@ -3350,7 +3615,7 @@
         s.doorsOpen.length > 0 && `<span class="chip warn">${esc(this._t("chip.n_open", "{count} open", { count: s.doorsOpen.length }))}</span>`,
         // Windows: only while open, the lit fraction shows how far, and a tap
         // opens a small Open / Close menu (blocked while driving like any action).
-        windowsOpen && `<span class="chip lvl" style="--lvl:${winFrac}" data-act="windows_menu" role="button" tabindex="0" title="${esc(this._t("tooltip.windows_menu", "Open or close the windows"))}">${icon("window")} ${esc(windowsWord)}${typeof winPos === "number" ? ` ${winPos}%` : ""}</span>`,
+        windowsOpen && `<button type="button" class="chip lvl" style="--lvl:${winFrac}" data-act="windows_menu" title="${esc(this._t("tooltip.windows_menu", "Open or close the windows"))}">${icon("window")} ${esc(windowsWord)}${typeof winPos === "number" ? ` ${winPos}%` : ""}</button>`,
       ].filter(Boolean).join("");
 
       // `buttons:` picks them, as on the strip and mini (#87). Unset, it is
