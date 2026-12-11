@@ -960,7 +960,7 @@ section above](#the-new-geely-em-zeekr-platform--a-different-experimental-model)
 | **EU / International** (and South African accounts, which resolve here) | `api.ecloudeu.com` | ✅ supported |
 | **NA** (US, CA, MX - and Brazilian accounts, which resolve here) | `api.ecloudus.com` | ✅ supported |
 | **APAC** (AU, NZ, JP, KR, SG, TH…) | `api.ecloudkr.com` | ✅ supported |
-| **UAE** (vehicle record names `AE`) | `tsp-geely-api-uae.xcloudsvc.com` | ⚠️ with your own app keys in a local file, reported working on one EX5 (#105, [setup](docs/LOCAL-REGION-KEYS.md)) |
+| **UAE** (vehicle record names `AE`) | `tsp-geely-api-uae.xcloudsvc.com` | ⚠️ with your own app keys in a local file, reported working on one EX5, commands such as locking, unlocking and climate control included (#105, [setup](docs/LOCAL-REGION-KEYS.md)) |
 | **SA** | `tsp-geely-api-sa.xcloudsvc.com` | ❌ credentials not public |
 
 The area belongs to the **vehicle**, not to the country you pick at setup, so it

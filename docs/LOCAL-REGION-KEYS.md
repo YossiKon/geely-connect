@@ -75,7 +75,9 @@ Tried on one car so far. On a UAE EX5 running v1.58.0, with `region` set to
 its owner reports it fully working (#105, 2026-12-01). That version creates
 the entities only after the first status read succeeds, and that read needs a
 login code from `m-lcmsam-ae.geely.com` that the UAE control server accepted.
-No command through the UAE servers has been reported yet.
+On 2026-12-09, still on v1.58.0, the same owner reported every feature tested
+working through the UAE servers, remote commands included, such as locking
+and unlocking the doors and climate control (#105).
 
 If setup reaches the certificate step and stops there, the app ID or secret is
 the first thing to check, and the log line says so. If the certificate is
