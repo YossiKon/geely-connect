@@ -24,7 +24,7 @@ region's app credentials, which is not a code change.
 ## Development
 
 The integration lives in `custom_components/geely_connect/` and follows the
-[Home Assistant integration layout](https://developers.home-assistant.io/docs/creating_integration_file_structure):
+[Home Assistant integration layout](https://contributors.home-assistant.io/core/integrations/file-structure/):
 one file per platform, a `config_flow.py`, `strings.json` + `translations/`,
 `manifest.json`, and a `brand/` folder with the icon and logo (Home Assistant
 2026.3 and later serve those directly, so no `home-assistant/brands` PR is
@@ -57,7 +57,7 @@ code.
   match. Migrations must never delete anything a user could have history on.
 - Bump `version` in `manifest.json` and cut a matching GitHub release, or HACS
   has nothing to offer users as an update.
-- CI runs the test suite under coverage, [hassfest](https://developers.home-assistant.io/blog/2020/04/16/hassfest)
+- CI runs the test suite under coverage, [hassfest](https://contributors.home-assistant.io/blog/2020/04/16/hassfest/)
   and [HACS validation](https://hacs.xyz/docs/publish/action) on pull requests
   and on pushes to main - keep all three green. The suite fails below 100%
   coverage of the integration's Python code, so new code needs tests that
