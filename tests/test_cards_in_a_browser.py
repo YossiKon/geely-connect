@@ -2686,7 +2686,7 @@ def test_the_trunk_button_says_it_only_unlocks():
         # not inside it: nothing shows the unlock is what lets it open the gate.
         assert t.endswith(
             "re-locks itself. if it does not lift, try the button on the trunk."), (tag, got["title"])
-    for lang, ending in (("th", "ล็อกกลับเอง ถ้ายกไม่ขึ้น ลองกดปุ่มบนท้ายรถ"),
+    for lang, ending in (("th", "ล็อกกลับเอง ถ้ายกไม่ขึ้น ลองกดปุ่มที่ท้ายรถ"),
                          ("it", "da solo. Se non si solleva, prova a premere il pulsante sul bagagliaio."),
                          ("bg", "отново. Ако не се повдига, опитайте с бутона на багажника.")):
         got = _mount_lang("geely-card", probe, lang)
