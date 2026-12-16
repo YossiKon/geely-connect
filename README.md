@@ -905,9 +905,12 @@ login's **New-app server region** field; country alone does not change servers,
 and existing new-app entries and the default selection stay on SEA. See
 [European setup](docs/LOCAL-EU-KEYS.md). Discovery and status reads were
 verified on an E2 in Spain and an E2 Max+ in France, where lock and unlock also
-moved the car ([#97](https://github.com/YossiKon/geely-connect/issues/97)).
-Other European markets and the other remote commands still need independent
-validation.
+moved the car ([#97](https://github.com/YossiKon/geely-connect/issues/97)). On
+an E2 in Germany its owner reported the status reads coming in and these
+commands working at the car: lock / unlock, charging start / stop, climate
+on / off, defrost, steering-wheel and seat heat, and windows open / close
+(#139). Other European markets and the remote commands not named here still
+need independent validation.
 
 **Migrated accounts.** When the official app moves an account onto the new
 platform, the old backend stops knowing the car, and every read answers
