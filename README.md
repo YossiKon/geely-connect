@@ -885,11 +885,17 @@ platform marker stays on it. The **Geely EM (Zeekr)** option is
 
 **What is verified.** On real Australian **EX2s**: the vehicle read (status,
 position and capabilities) and - for a migrated car addressed by its vehicle
-token - remote commands through the new gateway's own control route: find /
-lights (confirmed by two owners), windows, sunshade and vent, rapid heat / cool,
-G-Clean, seat and steering-wheel heat, defrost, the GPS position wake, and door
-lock / unlock, held back until a second owner had run the cycle on his own car,
-because a reversed mapping there would open a car instead of securing it. Another
+token - remote commands through the new gateway's own control route. Owners
+ran these on their cars: Find Car (horn and lights) on two; windows,
+steering-wheel heat on and off, and the GPS position wake on one; and door
+lock / unlock, held back until a second owner had run the cycle on their own
+car, because a reversed mapping there would open a car instead of securing it.
+Rapid heat / cool, seat heat, defrost, window vent and G-Clean are built from
+captures of the official app on one of these cars
+([#60](https://github.com/YossiKon/geely-connect/pull/60)). That car has no
+sunshade, so the sunshade request was not among the captures; the Sunshade
+cover still sends it, as the windows request with the sunshade as its target
+([#63](https://github.com/YossiKon/geely-connect/issues/63)). Another
 owner confirmed the frunk release at the car, and on the same car Trunk Lock
 read unlocked seconds after the tailgate request. There, after **Unlock Trunk**,
 as after the app's own tailgate button, a pull by hand did not open the gate and
@@ -905,12 +911,11 @@ login's **New-app server region** field; country alone does not change servers,
 and existing new-app entries and the default selection stay on SEA. See
 [European setup](docs/LOCAL-EU-KEYS.md). Discovery and status reads were
 verified on an E2 in Spain and an E2 Max+ in France, where lock and unlock also
-moved the car (#97). On
-an E2 in Germany its owner reported the status reads coming in and these
-commands working at the car: lock / unlock, charging start / stop, climate
-on / off, defrost, steering-wheel and seat heat, and windows open / close
-(#139). Other European markets and the remote commands not named here still
-need independent validation.
+moved the car (#97). On an E2 in Germany its owner reported the status reads
+coming in and these commands working at the car: lock / unlock, charging
+start / stop, climate on / off, defrost, steering-wheel and seat heat, and
+windows open / close (#139). Other European markets and the remote commands
+not named here still need independent validation.
 
 **Migrated accounts.** When the official app moves an account onto the new
 platform, the old backend stops knowing the car, and every read answers
