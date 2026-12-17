@@ -28,23 +28,23 @@ vehicle-token route; its older fallback route has different capabilities.
 
 | Control | Available surface | Evidence and limits |
 | --- | --- | --- |
-| Door lock / unlock | Lock entity, cards | Mapped on both routes; EM direction checked by two owners. |
-| Climate on/off, setpoint | Climate entity, cards | Both routes. E2/EX2 1.0 uses its captured request and whole-degree setpoints. |
+| Door lock / unlock | Lock entity, cards | Mapped on both routes; EM direction checked by two Australian owners. On the European app, lock and unlock moved an E2 Max+ in France (#97), and a German E2 owner reported both working at the car (#139). |
+| Climate on/off, setpoint | Climate entity, cards | Both routes. E2/EX2 1.0 uses its captured request and whole-degree setpoints. A German E2 owner on the European app reported climate on and off working at the car (#139). |
 | Rapid warming | Climate preset, cards | Compound request; seat effects vary by car. A spaced follow-up script is supplied for cars that ignore the compound seat request. |
 | Rapid cooling | Climate preset, cards | May open windows. EM compound seat ventilation is omitted pending a fitted-car capture. |
-| Seat heat | Per-seat select, full card climate panel | Front seats mapped on both routes; rear seats require catalogue and hardware support. |
+| Seat heat | Per-seat select, full card climate panel | Front seats mapped on both routes; rear seats require catalogue and hardware support. A German E2 owner on the European app reported seat heat working at the car (#139). |
 | Seat ventilation | Per-seat select, full card climate panel | Front seats mapped on original route; rear seats require catalogue and hardware support. EM standalone translation is inferred; physical support remains unverified ([#63](https://github.com/YossiKon/geely-connect/issues/63)). |
 | Steering-wheel heat | Switch, full card climate panel | Confirmed on a real car on the original route ([#4](https://github.com/YossiKon/geely-connect/issues/4)). On EM, switching it on and off worked on one Australian EX2 ([#60](https://github.com/YossiKon/geely-connect/pull/60)). A German E2 owner on the European app reported it working at the car (#139). |
 | Windscreen defrost | Switch, cards | Both routes mapped. The EM request follows a capture of the official app on one Australian EX2 ([#60](https://github.com/YossiKon/geely-connect/pull/60)). A German E2 owner on the European app reported it working at the car (#139). No run on the original route is recorded here. |
 | Cabin purge / G-Clean | Switch, full card | Both routes mapped, different request shapes; no run on a car is recorded here. |
-| All windows | Cover, full card | Group open/close; mapped on both routes. E2 has a separate captured request. |
+| All windows | Cover, full card | Group open/close; mapped on both routes. E2 has a separate captured request. On EM, the owner of one Australian EX2 reported the windows working ([#60](https://github.com/YossiKon/geely-connect/pull/60)). A German E2 owner on the European app reported open and close working at the car (#139). |
 | Window ventilation | Switch, cards | Mapped on both routes; E2 motion owner-confirmed, read-back still a separate issue. |
 | Sunroof | Cover, full card | Fitted hardware required; EM catalogue gating remains unresolved (#63). |
-| Sunshade | Cover, full card | Same fitted-feature limitation. |
+| Sunshade | Cover, full card | Same fitted-feature limitation. On EM it sends the windows request with the sunshade as its target; the car the EM captures came from has no sunshade (#63). |
 | Boot unlatch | Button, cards | Releases a latch; does not power the gate open. Confirmed on three cars on the original route. On one Australian EX2 on the EM vehicle-token route, Trunk Lock read unlocked seconds after the request. On that car, after Unlock Trunk, as after the app's own tailgate button, a pull by hand did not open the gate and the button on the tailgate did ([#135](https://github.com/YossiKon/geely-connect/issues/135)). On one other car the indicators flash and the latch does not move ([#20](https://github.com/YossiKon/geely-connect/issues/20)). |
 | Powered EX5 boot | No supported control | Inspected EX5 firmware lacks a remote open handler ([#20](https://github.com/YossiKon/geely-connect/issues/20)). |
 | Frunk release | Button, cards | Owner-confirmed E2/EX2 request preserved. On EM, the catalogue's `hood` unlock target, on the vehicle-token route only; confirmed on one Australian EX2 ([#135](https://github.com/YossiKon/geely-connect/issues/135)). |
-| Charging start/stop | Switch, cards | Both routes mapped where supported. E2 1.0 catalogues without an actual charge switch are excluded. |
+| Charging start/stop | Switch, cards | Both routes mapped where supported. E2 1.0 catalogues without an actual charge switch are excluded. A German E2 owner on the European app reported start and stop working at the car (#139). |
 | Charging schedule | Switch and start/end time entities, full card | Original slots 6/2 and EM mappings. Off-state edits can be discarded on original APAC ([#123](https://github.com/YossiKon/geely-connect/issues/123)); do not assume an acknowledgement persisted. |
 | Charge connector release | No independent control | The reported latch follows door locks; stopping charge is not a separate release command. |
 | Native one-off departure | Administrator action and [script blueprint](../blueprints/script/geely_connect/native_departure.yaml) | Original 2.0 request only. Reads current settings before writing. EM and E2 1.0 writes remain refused. |
