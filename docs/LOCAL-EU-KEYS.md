@@ -113,6 +113,7 @@ including the EU branch. In `tj.j.e`, the GEELY brand branch returns the existin
 `GEELYSEACH001M0001` application ID independently of country.
 
 These observations support retaining the values used by the experimental build;
-they do not prove either header is necessary on every EU endpoint. No fresh live
-login or forced renewal has been performed on this PR revision. SEA header
-behavior is unchanged.
+they do not prove either header is necessary on every EU endpoint. New entries
+in France and Germany have since signed in and read their cars with both
+headers in place (see [Validation limits](#validation-limits)). No forced
+session renewal has been reported. SEA header behavior is unchanged.
