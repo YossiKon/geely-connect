@@ -318,9 +318,9 @@ def parse(items: list[dict]) -> dict[str, Any]:
     # (`booking_travel_1_*`, `remote_charge_1_chargestarttime`) and no G2 row;
     # on both, slot 6 answers the generic empty envelope, and the 23:00-07:00
     # schedule one owner set in the app sits in slot 2 in a different shape
-    # (scheduleList / timerActivation / day). He reported the switch here had
-    # no effect - it was writing a slot his car does not use. So that
-    # declaration gets `scheduled_charging.slot_2`: the switch and the time
+    # (scheduleList / timerActivation / day). That owner reported the switch
+    # here had no effect - it was writing a slot the car does not use. So
+    # that declaration gets `scheduled_charging.slot_2`: the switch and the time
     # entities read and write slot 2 in the body the E2's own app sends,
     # captured in both directions (#72). The Colombian EX2 declares the same
     # rows, so it gets the same, untried there. A bare

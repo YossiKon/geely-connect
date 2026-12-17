@@ -580,7 +580,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # The flow derives it once at setup and stores "" when no known app
         # build matches - which is what an owner on an uncaptured build (iOS,
         # #84) got, silently, and nothing ever tried again: a key pair added
-        # in a later release could only reach him by removing and re-adding
+        # in a later release could only reach them by removing and re-adding
         # the entry. Now a restart is enough. Before the first refresh, so the
         # status read and the catalogue take the new-gateway path in this
         # same setup; persisted into the entry before the update listener

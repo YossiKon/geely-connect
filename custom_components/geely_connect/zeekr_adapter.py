@@ -238,7 +238,7 @@ def _translate_command(service_id: str, command: str,
         # centralLockingStatus, not the names: RDU+stop UNLOCKS, RDL+start
         # LOCKS. Mapped the other way round lock.lock silently unlocks the
         # car, which is why this was the one mapping held back until a second
-        # owner had run the cycle on his own vehicle - two AU cars now lock
+        # owner had run the cycle on their own vehicle - two AU cars now lock
         # and unlock as written (#55). An unrecognised target still returns
         # None rather than guessing a direction on a door.
         target = p.get("target")

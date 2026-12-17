@@ -224,7 +224,7 @@ def test_a_nulled_fuel_block_is_not_a_tank_either():
 # --------------------------------------------------- #28: a zero is not a tank
 # An Australian EX5 - battery only - reports `aveFuelConsumption: 0`, which read
 # as tank evidence. The entity set was still right (the declaration wins), but
-# its owner was warned on every restart that the integration disagreed with his
+# its owner was warned on every restart that the integration disagreed with their
 # car about what it was. That is how a log stops being read.
 
 def test_a_zero_fuel_reading_is_not_evidence_of_a_tank():

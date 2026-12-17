@@ -2182,7 +2182,7 @@ def list_vehicles(cidpsso_token: str, user_id: str | None = None,
 
     An empty v2 garage falls back to the Korean v1 endpoint. Reported by an
     Australian owner (#32) whose account authenticates on the global gateway and
-    then shows no cars there, while his own app reads them from the KR host - and
+    then shows no cars there, while their own app reads them from the KR host - and
     it matches a pattern this file already documents, since APAC access codes
     have to be minted on that same host (see _get_access_code).
 

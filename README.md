@@ -388,7 +388,7 @@ All of these are created **enabled** - nothing to switch on by hand.
 ### 🔋 Range at full charge - two honest answers
 
 This entity can be read two ways, and they can differ by more than half on the
-same car. One owner's card said **426 km** while his lifetime consumption was
+same car. One owner's card said **426 km** while their lifetime consumption was
 **22.7 kWh/100 km** - which on a 60.22 kWh pack is **265 km**. Both numbers are
 real:
 
@@ -1144,7 +1144,7 @@ re-authenticate. Tip: run the first setup on a network you trust.
 
 **A parked Geely stops reporting.** The cloud keeps serving its last snapshot,
 every poll faithfully republishes it, and Home Assistant draws that as a
-confident flat line that reads like a live measurement. One owner graphed his
+confident flat line that reads like a live measurement. One owner graphed their
 EX5's exterior and interior temperatures against two real sensors over a day:
 both Geely lines sat flat from midnight until 14:00 while the real air moved by
 ten degrees.

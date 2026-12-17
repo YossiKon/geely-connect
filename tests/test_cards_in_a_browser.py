@@ -346,7 +346,7 @@ def test_the_top_views_own_caption_follows_the_same_wording():
 def test_the_top_view_draws_the_drivers_door_on_the_drivers_side():
     """The car reports doors by role - driver, passenger - and the drawing has
     sides, so a right-hand-drive car had its open driver's door painted on the
-    left (#18). The reporter opened his two left-hand doors and the card lit
+    left (#18). The reporter opened their two left-hand doors and the card lit
     the front right."""
     lit = """[...el.shadowRoot.querySelectorAll('.cartop .ind.on')]
                .map((c) => Number(c.getAttribute('cx')) < 200 ? 'left' : 'right')"""
@@ -2977,7 +2977,7 @@ def test_pressing_steering_wheel_heat_toggles_the_switch():
 # ------------------------- #50: which consumption the card is showing
 
 def test_the_consumption_row_says_it_is_the_lifetime_one():
-    """An owner compared this tile with his car's screen and reported the
+    """An owner compared this tile with their car's screen and reported the
     integration as wrong by roughly a factor of two (#50). Both numbers were
     right: the row is the average since the car was new, and a car screen
     almost always shows the current trip - a real payload has the two 48%
@@ -3021,8 +3021,8 @@ def _head_line(tag, **hass_opts):
 
 
 def test_the_mini_card_shows_the_battery_percentage():
-    """An owner asked for it as "the most important data point for me", and he
-    was right that it was missing: the mini carried the cabin reading and no
+    """An owner asked for it as "the most important data point for me", and they
+    were right that it was missing: the mini carried the cabin reading and no
     percentage, while the compact carried the percentage and no cabin reading
     (#52). No bar is added - that part of the mini's design is untouched."""
     line = _head_line("geely-card-mini")

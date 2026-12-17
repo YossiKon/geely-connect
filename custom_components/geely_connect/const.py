@@ -361,8 +361,8 @@ SERVICE_FIND_CAR_PARAMS = [{"key": "rhl", "value": "horn-light-flash"}]
 # FOUR owners now report that the official app only ever *unlocks* the tailgate
 # and never opens it, across three trims - EX5 Inspire, EX5 Tech and P145 PHEV -
 # with the powered open coming from the key fob long-press or the car's own
-# screen (#14, #20). One owner reports otherwise; his is the single dissenting
-# account and his issue stays open for it.
+# screen (#14, #20). One owner reports otherwise; theirs is the single dissenting
+# account and their issue stays open for it.
 #
 # So this is not a missing feature but the same action the app performs: the
 # powered open appears not to be exposed by this cloud API at all, and the fob

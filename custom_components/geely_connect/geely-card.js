@@ -164,7 +164,7 @@
   const RAPID_HEAT_HINT = "Rapid warming: the car's own preset - drives the "
     + "setpoint to its maximum and heats both front seats, plus the steering "
     + "wheel where fitted";
-  /* Read off the card by an owner who compared it with his car's screen and
+  /* Read off the card by an owner who compared it with their car's screen and
    * reported the integration as wrong by a factor of two (#50). Both numbers
    * were right: this row is the average since the car was new, and a car
    * screen almost always shows the current trip. A real payload has the two
@@ -3068,7 +3068,7 @@
     /* The icon buttons on the strip and mini cards, chosen with `buttons:`
      * (#83), and on the compact card when it is set (#87). An owner who
      * unlocks the car and stops the charge every morning had a strip whose
-     * buttons were rapid heat and cool - fixed, and not the two he presses.
+     * buttons were rapid heat and cool - fixed, and not the two they press.
      * Names, drawn in the order given: lock (follows the car: Lock or Unlock),
      * heat, cool, defrost, trunk, frunk, find, charging, climate, refresh -
      * and the map apps of `nav:`, maps, waze, apple and here, as links that

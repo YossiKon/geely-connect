@@ -56,7 +56,7 @@ _LOCK_STATE_PATH = (
 # E2 reports all four per-door locks and no `centralLockingStatus` at all, so
 # this entity sat at Unknown through every lock and unlock while the four door
 # sensors beside it read Locked correctly - the owner ended up rebuilding the
-# aggregate himself in a template (#72).
+# aggregate themselves in a template (#72).
 #
 # Sound because these are the same four fields the door-lock sensors already
 # publish, and they were captured moving in lockstep with `centralLockingStatus`

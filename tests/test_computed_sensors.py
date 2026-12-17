@@ -286,8 +286,8 @@ def test_the_offset_plumbing_still_works_for_a_future_calibration():
 
 
 # ------------------------- Range At Full Charge: two answers, one honest state
-# An owner circled this figure: his card read 426 km while the same card showed
-# his lifetime consumption at 22.7 kWh/100 km, which on a 60.22 kWh pack is 265.
+# An owner circled this figure: their card read 426 km while the same card showed
+# their lifetime consumption at 22.7 kWh/100 km, which on a 60.22 kWh pack is 265.
 # Both numbers are real. 426 is the car's own optimistic estimate scaled up - it
 # lands near the WLTP figure for that pack - and 265 is what this car actually
 # does. The pack size is not in any payload and cannot be guessed (the EX5 alone
@@ -433,10 +433,10 @@ def test_the_tyre_temperatures_are_read_at_last():
 
 
 # ------------------ #24: the car stops reporting when it sleeps ---------------
-# An owner graphed his exterior AND interior temperatures against two real
+# An owner graphed their exterior AND interior temperatures against two real
 # sensors over 24 hours. Both Geely lines sat flat - the outside one at 35 C -
 # from midnight to 14:00 while the real air went 13 -> 9 -> 19, and moved only
-# when he shifted the car. A poll every thirty seconds republishes a snapshot the
+# when the car was shifted. A poll every thirty seconds republishes a snapshot the
 # car has not refreshed, and the recorder draws that as a live measurement.
 
 def _with_update_time(ms):

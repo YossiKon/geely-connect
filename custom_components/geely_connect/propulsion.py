@@ -138,7 +138,7 @@ def _is_evidence(value: Any) -> bool:
     None and "" were already excluded; **zero has to go too**. An Australian EX5
     - a battery-only car - reports `aveFuelConsumption: 0` in `runningStatus`,
     which read as "this car has a tank" and warned its owner on every restart
-    that the integration disagreed with his car about what it was (#28).
+    that the integration disagreed with their car about what it was (#28).
 
     Zero litres in a tank that has burned zero fuel is indistinguishable from a
     field that exists because the backend sends the whole schema. The cost of

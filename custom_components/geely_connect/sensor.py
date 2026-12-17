@@ -681,7 +681,7 @@ class GeelySensor(CoordinatorEntity, _AutoPrecision):
 
         A parked Geely stops reporting and the cloud keeps serving its last
         snapshot, so a temperature can be hours stale while the entity looks
-        live - an owner graphed both of his sitting flat for fourteen hours
+        live - an owner graphed both readings sitting flat for fourteen hours
         against two real sensors (#24). Every field in the payload ages together,
         but these are the two anyone compares against a thermometer, so the age
         belongs where they will see it.
@@ -892,10 +892,10 @@ class GeelyCarReportedAtSensor(CoordinatorEntity, SensorEntity):
     read, including reads that bring back a snapshot the car has not refreshed. The
     difference matters more than it sounds, and #24 is why it exists.
 
-    An owner graphed his EX5's exterior and interior temperatures against two
+    An owner graphed their EX5's exterior and interior temperatures against two
     real sensors over 24 hours. Both Geely lines sat perfectly flat - the outside
     one at 35 C - from midnight until 14:00, while the real air went from 13 down
-    to 9 and back up to 19. They moved only when he shifted the car a couple of
+    to 9 and back up to 19. They moved only when the car was shifted a couple of
     metres. A parked Geely stops reporting, the cloud keeps serving the last
     snapshot, and a poll every thirty seconds republishes it - which the recorder
     draws as a confident flat line and any owner reads as a live measurement.
@@ -997,7 +997,7 @@ class GeelyFullRangeSensor(CoordinatorEntity, _AutoPrecision):
 
         Inherits whatever the car assumed about the driving to come, which on an
         EX5 lands near the WLTP figure - one owner's card read 426 km while the
-        same card showed his lifetime consumption at 22.7 kWh/100 km, which on a
+        same card showed their lifetime consumption at 22.7 kWh/100 km, which on a
         60.22 kWh pack is 265 km. Both numbers are real; they answer different
         questions, and this one is the optimistic answer.
         """

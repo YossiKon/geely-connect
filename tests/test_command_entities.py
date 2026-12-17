@@ -1260,7 +1260,7 @@ def test_the_slot_2_times_read_and_write_the_window():
 
 
 def test_a_time_change_after_a_switch_press_keeps_the_pressed_state():
-    """maknij's sequence on his E2 (#72): switch on from HA, a poll puts the
+    """maknij's sequence on their E2 (#72): switch on from HA, a poll puts the
     server's stale `timerId` "2" back, then a time change a minute later. It
     went out as `stop` and switched the schedule off. For the switch's 60 s
     hold the time entity sends what was pressed; after it, what the slot
