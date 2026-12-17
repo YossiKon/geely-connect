@@ -1,8 +1,9 @@
-"""New-platform remote-command translation (find, windows, climate, air-clean).
+"""New-platform remote-command translation (doors, find, windows, climate,
+air-clean).
 
-Every mapping here is from a capture of the official app (2026-08-27..29):
-the request is watched on the wire, not read off the service names. The
-lock/unlock mapping lives in its own change; this covers everything else.
+The find, windows, climate and air-clean mappings follow captures of the
+official app (2026-08-27..29): the request is watched on the wire, not read
+off the service names. The door mappings were run at a car (#55, #135).
 """
 from conftest import load
 
@@ -72,9 +73,10 @@ def test_an_uncaptured_service_is_refused():
 
 
 # ---- lock / unlock -----------------------------------------------------
-# The directions are the held part: verified against centralLockingStatus,
+# The directions were the held part: verified against centralLockingStatus,
 # not the service names, because RDU+stop UNLOCKS and RDL+start LOCKS. This
-# stays single-source until a second new-platform owner confirms the cycle.
+# was held back until a second new-platform owner had run the cycle; two
+# Australian cars now lock and unlock as written (#55).
 
 def test_lock_is_rdl_start():
     assert tc("RDL_2", "start", [{"key": "door", "value": "all"}]) == (

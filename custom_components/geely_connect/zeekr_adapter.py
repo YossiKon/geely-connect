@@ -208,12 +208,23 @@ def _translate_command(service_id: str, command: str,
                        parameters: list[dict] | None):
     """Legacy (serviceId, command, params) -> the new gateway's vocabulary.
 
-    Captured from the official app (2026-08-27..29). The new platform drops the
-    `_2` suffix, and the parameter shapes differ per service. This covers the
-    climate family (RCE), air-clean (RCC), find/horn/lights (RHL) and windows
-    (RWS); the door lock/unlock mapping is handled separately.
+    The new platform drops the `_2` suffix, and the parameter shapes differ
+    per service. The climate family (RCE), air-clean (RCC), find / horn /
+    lights (RHL) and windows (RWS) follow captures of the official app
+    (2026-08-27..29), except the seat-ventilation key, which is inferred;
+    charging start / stop (RCS) follows one from 2026-11-13. Run at a car:
+    lock and unlock (RDL, RDU; #55), the tailgate and the frunk (RDU by
+    target; #135), Find (RHL) on two cars, and the windows and the steering
+    wheel on one (#60).
 
-    Returns None for anything not captured, so an unmapped control fails
+    Parameters pass through as the caller built them, unchecked: the whole
+    list on RHL, RWS and the RCE fall-through (AC and defrost), the rcs.*
+    entries on RCS. So a windows target no capture covered - the sunshade's,
+    the sunroof's - still goes out, as does whatever fire_control is given
+    on those paths.
+
+    Returns None for a service with no branch here, and for an RDU target
+    other than the tailgate's and the frunk's, so such a control fails
     loudly instead of sending a guessed body to a vehicle.
     """
     p = {q.get("key"): q.get("value") for q in (parameters or [])}
@@ -281,10 +292,11 @@ def _translate_command(service_id: str, command: str,
         return "RCS", command, [q for q in (parameters or [])
                                 if str(q.get("key", "")).startswith("rcs.")]
 
-    if service_id == "RWS_2":                        # windows / sunshade
-        # serviceId RWS (no _2); target passes through (window / ventilate /
-        # sunshade); start = open/down, stop = close/up - mirroring the door
-        # service.
+    if service_id == "RWS_2":                        # windows / sunshade / sunroof
+        # serviceId RWS (no _2); the target passes through (window /
+        # ventilate / sunshade / sunroof). The captures held window and
+        # ventilate; the car they came from has neither a sunshade nor a
+        # sunroof (#63). start = open/down, stop = close/up.
         return "RWS", command, list(parameters or [])
 
     return None

@@ -1,8 +1,9 @@
-"""Cover entities: sunshade (sun-curtain) and all windows.
+"""Cover entities: sunshade (sun-curtain), sunroof and all windows.
 
-Service `RWS_2` with `target=sunshade|window` - same on Geely / Zeekr. A car
-whose catalogue speaks the 1.0 scheme (an E2, #72) moves its windows with `RWS`
-and `rws` instead: start `window` to open, stop `all` to close.
+Service `RWS_2` with `target=sunshade|sunroof|window` - same on Geely /
+Zeekr. A car whose catalogue speaks the 1.0 scheme (an E2, #72) moves its
+windows with `RWS` and `rws` instead: start `window` to open, stop `all` to
+close.
 
 Open and close only, and that is the whole of what the API offers rather than
 a gap in this file. The capability catalogue looks like it promises more: an
@@ -75,7 +76,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add_entitie
 class _BaseGeelyCover(CoordinatorEntity, CoverEntity):
     _attr_has_entity_name = True
     _attr_supported_features = CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE
-    _target: str = ""   # "sunshade" or "window"
+    _target: str = ""   # "sunshade", "sunroof" or "window"
     _device_class: CoverDeviceClass | None = None
     _key: str = ""
     _entity_name: str = ""
