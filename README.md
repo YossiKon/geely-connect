@@ -892,17 +892,18 @@ lock / unlock, held back until a second owner had run the cycle on their own
 car, because a reversed mapping there would open a car instead of securing it.
 Rapid heat / cool, seat heat, defrost, window vent and G-Clean are built from
 captures of the official app on one of these cars
-([#60](https://github.com/YossiKon/geely-connect/pull/60)). That car has no
-sunshade, so the sunshade request was not among the captures; the Sunshade
-cover still sends it, as the windows request with the sunshade as its target
+([#60](https://github.com/YossiKon/geely-connect/pull/60)). That car has
+neither a sunshade nor a sunroof, so neither request was among the captures;
+the Sunshade and Sunroof covers still send them, as the windows request with
+the sunshade or the sunroof as its target
 ([#63](https://github.com/YossiKon/geely-connect/issues/63)). Another
 owner confirmed the frunk release at the car, and on the same car Trunk Lock
 read unlocked seconds after the tailgate request. There, after **Unlock Trunk**,
 as after the app's own tailgate button, a pull by hand did not open the gate and
 the button on the tailgate did
 ([#135](https://github.com/YossiKon/geely-connect/issues/135)). A
-service the catalogue does not cover answers with a clear "not mapped" error
-rather than a guessed body.
+service with no mapping for the vehicle-token route answers with a clear
+"not mapped" error rather than a guessed body.
 
 **European Geely app.** Accounts using `com.geely.global` need the European
 identity and vehicle gateways, plus app keys supplied by the installation owner

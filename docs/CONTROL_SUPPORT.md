@@ -11,14 +11,17 @@ selector, and the script blueprint provides a Start/Stop workflow using the
 existing vehicle request.
 
 Lights-only flashing remains unexposed. A captured mapping suggests `RHL` with
-`light-flash`, but it has no owner-confirmed physical result. Catalogue
-declarations alone do not establish safe command direction: EM doors and boot
-use `stop` to open. It needs an owner to run the action and report what the car
-actually does before it becomes a button. EM frunk release went through that
-step: `RDU start` with target `hood`, run on an Australian EX2, released the
-frunk, so the Unlock Frunk button now sends it on the EM vehicle-token route
-([#135](https://github.com/YossiKon/geely-connect/issues/135)). The E2/EX2's
-existing frunk button is unchanged.
+`light-flash`. In the pull request that mapped it
+([#60](https://github.com/YossiKon/geely-connect/pull/60)), an owner wrote
+that Find, lights and windows work with the pull request's mappings on their
+Australian EX2, without describing what the car did for a lights-only request.
+Catalogue declarations alone do not establish safe command direction: EM doors
+and boot use `stop` to open. It needs an owner to run the action and report
+what the car actually does before it becomes a button. EM frunk release went
+through that step: `RDU start` with target `hood`, run on an Australian EX2,
+released the frunk, so the Unlock Frunk button now sends it on the EM
+vehicle-token route ([#135](https://github.com/YossiKon/geely-connect/issues/135)).
+The E2/EX2's existing frunk button is unchanged.
 
 ## Control inventory
 
@@ -39,7 +42,7 @@ vehicle-token route; its older fallback route has different capabilities.
 | Cabin purge / G-Clean | Switch, full card | Both routes mapped, different request shapes; no run on a car is recorded here. |
 | All windows | Cover, full card | Group open/close; mapped on both routes. E2 has a separate captured request. On EM, the owner of one Australian EX2 reported the windows working ([#60](https://github.com/YossiKon/geely-connect/pull/60)). A German E2 owner on the European app reported open and close working at the car (#139). |
 | Window ventilation | Switch, cards | Mapped on both routes; E2 motion owner-confirmed, read-back still a separate issue. |
-| Sunroof | Cover, full card | Fitted hardware required; EM catalogue gating remains unresolved (#63). |
+| Sunroof | Cover, full card | Fitted hardware required; EM catalogue gating remains unresolved. On EM it sends the windows request with the sunroof as its target; the car the EM captures came from has no sunroof (#63). |
 | Sunshade | Cover, full card | Same fitted-feature limitation. On EM it sends the windows request with the sunshade as its target; the car the EM captures came from has no sunshade (#63). |
 | Boot unlatch | Button, cards | Releases a latch; does not power the gate open. Confirmed on three cars on the original route. On one Australian EX2 on the EM vehicle-token route, Trunk Lock read unlocked seconds after the request. On that car, after Unlock Trunk, as after the app's own tailgate button, a pull by hand did not open the gate and the button on the tailgate did ([#135](https://github.com/YossiKon/geely-connect/issues/135)). On one other car the indicators flash and the latch does not move ([#20](https://github.com/YossiKon/geely-connect/issues/20)). |
 | Powered EX5 boot | No supported control | Inspected EX5 firmware lacks a remote open handler ([#20](https://github.com/YossiKon/geely-connect/issues/20)). |
@@ -53,7 +56,7 @@ vehicle-token route; its older fallback route has different capabilities.
 | HA-timed preconditioning | Existing automation blueprints | HA calls the climate entity at the chosen time. Distinct from a departure stored in the car. |
 | Camping / Parking Comfort | Switch where available | State reading demonstrated; accepted remote writes have not demonstrated a vehicle effect ([#45](https://github.com/YossiKon/geely-connect/issues/45)). EM token route suppresses the unmapped switch. |
 | Find Car | Button, cards | Horn and flashing lights. On EM, confirmed on two Australian EX2s ([#60](https://github.com/YossiKon/geely-connect/pull/60)); no run on the original route is recorded here. |
-| Flash Lights | No exposed control | Captured lights-only mapping remains pending owner confirmation; Find Car also sounds the horn. |
+| Flash Lights | No exposed control | Captured lights-only mapping. On EM, an owner wrote that Find, lights and windows work with the mappings of [#60](https://github.com/YossiKon/geely-connect/pull/60) on an Australian EX2, without describing what a lights-only request did. Find Car also sounds the horn. |
 | Horn only | No dedicated control | Catalogue lead; exact supported request not established here. |
 | Cabin fan speed | No setter | Rapid climate uses the car's own programme; no captured remote fan-speed parameter. |
 | Individual windows / percentage | No setter | Covers support group open/close, not set-position. A position reading does not establish a writable position. |
