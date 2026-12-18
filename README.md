@@ -954,8 +954,21 @@ those six are left out instead, and Parking Comfort reads unknown.
   is redacted from logs and from the diagnostics report, and **encrypted at rest
   (AES-256-GCM)** if you add a `geely_password_key` to `secrets.yaml` before
   adding the entry - otherwise it is stored in plain text in Home Assistant's
-  `.storage`. You can decline to store it and re-authenticate by hand every
-  couple of days instead, or stay on the existing backend.
+  `.storage`. The encryption key is a single SHA-256 of that value, with no
+  salt and no stretching, so it is only as strong as the value you choose:
+  make it long and random, such as 32 or more random letters and digits (YAML
+  reads those as written), never a word or a password you use elsewhere. The
+  encryption protects the password in a copy of `.storage` that leaves
+  without `secrets.yaml` (the session tokens beside it stay readable), not in
+  one that leaves with it. A value added after the entry applies only when the
+  password is next stored, which the silent renewals never do: run the
+  entry's **Reconfigure** and sign in again. A changed or removed value leaves
+  the stored password unreadable from the integration's next start, and the
+  log says so; Home Assistant then asks you to re-authenticate when the
+  session next needs renewing, and the password you enter is stored under the
+  new value, or in plain text if there is none. You can decline to store it
+  and re-authenticate by hand every couple of days instead, or stay on the
+  existing backend.
 
 ---
 
