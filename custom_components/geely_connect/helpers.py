@@ -178,7 +178,12 @@ def vehicle_metadata(vehicle: dict) -> dict[str, str]:
 # AES-256-GCM encrypted ("enc:" + base64). Without a key the value is stored
 # plaintext with a warning - identical to the integration's existing posture
 # (the legacy flow stores the mTLS private key in .storage). The key lives in
-# secrets.yaml, OUTSIDE .storage, so a copy of .storage alone yields nothing.
+# secrets.yaml, OUTSIDE .storage, so a copy of .storage alone does not carry
+# it. The AES key is one SHA-256 of the secrets.yaml value, with no salt and
+# no stretching, so the encryption is only as strong as that value (README
+# asks for 32 or more random letters and digits); and only the password is
+# encrypted - the session and vehicle tokens beside it in the entry stay in
+# clear.
 
 _ENC_PREFIX = "enc:"
 _SECRET_KEY_NAME = "geely_password_key"
