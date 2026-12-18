@@ -59,6 +59,7 @@ import random
 import ssl
 import string
 import time
+import unicodedata
 import uuid
 from collections.abc import Iterable
 from datetime import datetime, timezone
@@ -188,15 +189,25 @@ def derive_x_vin(vin: str, key: bytes, iv: bytes) -> str:
 
 
 def clean_x_vin(value: str | None) -> str:
-    """An x-vin with every whitespace character taken out.
+    """An x-vin with every whitespace character and every format character
+    (Unicode category Cf) taken out.
 
-    The token is Base64, so none belongs in it, and one copied from a wrapped
-    line arrives with some. A space where the line broke went out inside the
-    header, in a token that never had one, and so did a break followed by an
-    indent, folded. A bare break never left this machine: http.client refuses
-    the header with an error that quotes the whole value - the token - and
-    that text reached the log as the reason the poll failed."""
-    return "".join(str(value or "").split())
+    The token is Base64, so neither belongs in it, and one copied from a
+    wrapped line arrives with whitespace. A space where the line broke went
+    out inside the header, in a token that never had one, and so did a break
+    followed by an indent, folded. A bare break never left this machine:
+    http.client refuses the header with an error that quotes the whole value
+    - the token - and that text reached the log as the reason the poll failed.
+
+    Most format characters do not show in the form - a zero-width space, a
+    direction mark, a byte-order mark - and copied text can carry them. Every
+    one but the soft hyphen lies above U+00FF, and http.client sends a header
+    as Latin-1, so a token holding one never left this machine either: each
+    call that carries it - every poll's status read on the new gateway -
+    stopped on an encoding error that gives the place, never the token. The
+    soft hyphen went out inside the token."""
+    return "".join(ch for ch in str(value or "")
+                   if not ch.isspace() and unicodedata.category(ch) != "Cf")
 
 # Per-install device identity for HF requests: the app derives one per
 # device, so a shared static value would let the vendor correlate every HA

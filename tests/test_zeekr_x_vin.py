@@ -7,6 +7,7 @@ beyond the public material, or captured request is in this file.
 from __future__ import annotations
 
 import base64
+import http.client
 import logging
 
 from conftest import load
@@ -112,6 +113,32 @@ def test_a_token_loses_its_whitespace_where_the_client_keeps_it():
     for key, iv, _note in zc._X_VIN_MATERIAL:
         derived = zc.derive_x_vin(FAKE_VIN, key, iv)
         assert zc.clean_x_vin(derived) == derived
+
+
+def test_a_token_loses_the_marks_that_do_not_show():
+    """A zero-width space, a direction mark or a byte-order mark does not show
+    in the form, and Base64 has none. Above U+00FF http.client cannot put one
+    in a header at all, so a token holding it stopped every call that carried
+    it before the call left; cleaned, the same token goes out."""
+    pasted = "\u200eAAAA\u200bBBBB\ufeffCC\u00ad==\u200f"
+    assert zc.clean_x_vin(pasted) == "AAAABBBBCC=="
+    client = zc.ZeekrClient(email="a@b.c", password="")
+    client.enc_vin = pasted
+    assert client.enc_vin == "AAAABBBBCC=="
+    # The real http.client, before anything connects: the header built from
+    # the kept token is accepted, the pasted one is refused.
+    conn = http.client.HTTPConnection("geely.invalid")
+    try:
+        conn.putrequest("GET", "/")
+        conn.putheader("x-vin", client.enc_vin)
+        try:
+            conn.putheader("x-vin", pasted)
+        except UnicodeEncodeError:
+            pass
+        else:
+            raise AssertionError("http.client took a header it cannot encode")
+    finally:
+        conn.close()
 
 
 # --------------------------------------------------- #84: say what happened

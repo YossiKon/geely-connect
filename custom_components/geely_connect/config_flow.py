@@ -1137,7 +1137,8 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
         new_platform = current.get(CONF_PLATFORM, DEFAULT_PLATFORM) == PLATFORM_ZEEKR
         if user_input is not None:
             # A token pasted from a wrapped line carries the break, or a space
-            # where the break was; neither is part of it. A field the owner
+            # where the break was, and copied text can carry a mark that does
+            # not show (clean_x_vin); none is part of it. A field the owner
             # emptied can arrive without its key - the frontend leaves an empty
             # optional field out - and either way the override is gone.
             if new_platform:
