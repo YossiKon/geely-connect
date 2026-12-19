@@ -12,14 +12,16 @@ widget field takes a **Jinja template**, nothing else.
 ## Adding one
 
 1. Long-press your Android home screen → **Widgets** → **Home Assistant** →
-   **Template**.
+   **Template widget**.
 2. Drop it where you want it and pick your Home Assistant server.
 3. Open one of the `.jinja` files here, copy **the whole file**, and paste it
    into the **Template** field.
 4. Search-replace `my_geely_ex5` with your own entity suffix - find it under
    Settings → Devices & Services → Geely Connect → your car; ids look like
    `sensor.my_geely_ex5_battery`.
-5. Set **text size** (12-16 reads well) and a theme, then **UPDATE WIDGET**.
+5. Set **Widget text size** (12-16 reads well) and a theme, then tap
+   **Add widget** (**Update widget** when you are changing one already on
+   the home screen).
 
 ## Making it actually do something
 
