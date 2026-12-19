@@ -219,6 +219,43 @@ def test_no_module_references_an_unimported_name():
     assert not problems, problems
 
 
+def test_generic_constants_come_from_homeassistant_const():
+    """No ATTR_* or SERVICE_* name is taken from a platform package.
+
+    On Home Assistant's development branch for 2027.1 most of those are
+    deprecated (to be removed in 2028.2), and importing one logs a warning
+    that names this integration and asks whoever reads the log to report it.
+    Neither gate leg has the deprecation, so a log check cannot see it: the
+    generic constants come from homeassistant.const, which keeps them. A name
+    with no twin there needs the plain string, or the platform's enum, which
+    2026.2.3 lacks. A package imported whole is checked for such reads too.
+    """
+    import ast, glob, io, os, re
+    from conftest import PKG
+    wanted = re.compile(r"(ATTR|SERVICE)_")
+    found = []
+    for f in sorted(glob.glob(os.path.join(PKG, "*.py"))):
+        tree = ast.parse(io.open(f, encoding="utf-8").read())
+        name = os.path.basename(f)
+        packages = set()
+        for n in ast.walk(tree):
+            if isinstance(n, ast.ImportFrom) and n.level == 0 and n.module:
+                if n.module.startswith("homeassistant.components."):
+                    found += ["%s:%d %s" % (name, n.lineno, a.name)
+                              for a in n.names if wanted.match(a.name)]
+                elif n.module == "homeassistant.components":
+                    packages |= {a.asname or a.name for a in n.names}
+            elif isinstance(n, ast.Import):
+                packages |= {a.asname for a in n.names if a.asname
+                             and a.name.startswith("homeassistant.components.")}
+        found += ["%s:%d %s.%s" % (name, n.lineno, n.value.id, n.attr)
+                  for n in ast.walk(tree)
+                  if isinstance(n, ast.Attribute)
+                  and isinstance(n.value, ast.Name)
+                  and n.value.id in packages and wanted.match(n.attr)]
+    assert not found, found
+
+
 def _api_with(jwt, exp):
     a = api.GeelyApi.__new__(api.GeelyApi)
     a._jwt, a._jwt_exp, a._jwt_lock = jwt, exp, threading.Lock()

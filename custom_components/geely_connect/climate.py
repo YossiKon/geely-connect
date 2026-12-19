@@ -46,14 +46,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.climate import (
-    ATTR_TEMPERATURE,
     ClimateEntity,
     ClimateEntityFeature,
     HVACAction,
     HVACMode,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTemperature
+# The climate package's ATTR_TEMPERATURE is a deprecated re-export on Home
+# Assistant's development branch for 2027.1 (removed in 2028.2): importing it
+# there logs a warning that names this integration. homeassistant.const's has
+# the same value and is not deprecated.
+from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
