@@ -3,12 +3,12 @@
 #
 #  WHY THIS FILE EXISTS
 #    The companion app's Template widget only displays text - it cannot
-#    act. Actions come from the app's *Button* widget, which calls one
-#    action on one entity.
-#    You could point a Button widget straight at lock.lock, but a script
-#    gives it a name and an icon on your home screen, and lets one
-#    button do something a raw action cannot - like the lock TOGGLE
-#    below, or setting a preset and confirming it in one press.
+#    act. Actions come from the app's *Action button* widget, which
+#    calls one action on one entity.
+#    You could point an Action button widget straight at lock.lock, but
+#    a script lets one button do something a raw action cannot - like
+#    the lock TOGGLE below, or setting a preset and confirming it in one
+#    press.
 #
 #  WHERE TO PASTE IT
 #    Append the whole file to  <config>/scripts.yaml , then
@@ -21,12 +21,19 @@
 #    Search-replace  my_geely_ex5  with your own entity suffix (Settings
 #    -> Devices & Services -> Geely Connect -> your car).
 #
-#  THEN, ON YOUR PHONE
-#    Long-press the home screen -> Widgets -> Home Assistant -> Button.
+#  THEN, ON YOUR ANDROID PHONE
+#    Long-press the home screen -> Widgets -> Home Assistant ->
+#    Action button.
 #    Action:  script.turn_on
 #    Entity:  script.geely_lock  (or whichever below)
 #    Give it the icon and label you want. One widget per button; they
 #    sit happily in a row next to the Template widget.
+#    For geely_unlock and geely_lock_toggle, tick
+#    "Require authentication" on the widget: the app then asks for the
+#    phone's screen lock (PIN, pattern or password) or biometrics before
+#    it runs the action, and sends nothing when that is cancelled or
+#    fails. It guards that widget's tap only - the script itself, run
+#    from a dashboard or an automation, does not ask.
 # =====================================================================
 
 geely_lock:

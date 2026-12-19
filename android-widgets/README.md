@@ -43,16 +43,16 @@ The most capable option, and a single icon on your home screen.
 Put the `all-in-one.jinja` Template widget next to it and you have a glanceable
 status plus one tap to every control.
 
-### Option B - a row of Button widgets
+### Option B - a row of Action button widgets
 
-Long-press the home screen → **Widgets** → **Home Assistant** → **Button**. One
-widget per action, each with its own icon and label. Sat in a row under the
-Template widget they read as one block.
+Long-press your Android home screen → **Widgets** → **Home Assistant** →
+**Action button**. One widget per action, each with its own icon and label.
+Sat in a row under the Template widget they read as one block.
 
-[`scripts.yaml`](scripts.yaml) here gives each button a proper name, icon and
-follow-up refresh. Paste it into your `<config>/scripts.yaml`, reload scripts,
-then point each Button widget at **action** `script.turn_on`, **entity**
-`script.geely_…`:
+[`scripts.yaml`](scripts.yaml) here has one script per button. Paste it into
+your `<config>/scripts.yaml`, reload scripts, then point each Action button
+widget at **action** `script.turn_on`, **entity** `script.geely_…` (the label
+and icon on the home screen are the ones you give the widget):
 
 | Script | Does |
 |---|---|
@@ -64,10 +64,17 @@ then point each Button widget at **action** `script.turn_on`, **entity**
 | `script.geely_find_car` | Horn and lights |
 | `script.geely_refresh` | Pull fresh data now |
 
-Each one waits 8 seconds after the command and then refreshes, so the Template
-widget above catches up instead of showing the old state. The toggle refuses to
-act when the lock state is unknown rather than guessing - an unlock you did not
-mean is the worse mistake.
+Every script but the find-car and refresh ones waits 8 seconds after the
+command and then refreshes, so the Template widget above catches up instead of
+showing the old state. The toggle refuses to act when the lock state is unknown
+rather than guessing - an unlock you did not mean is the worse mistake.
+
+On Android, the Action button widget has a **Require authentication**
+checkbox. Tick it on the widgets for `script.geely_unlock` and
+`script.geely_lock_toggle`: the app then asks for the phone's screen lock (PIN,
+pattern or password) or biometrics before it runs the action, and sends nothing
+when that is cancelled or fails. It guards that widget's tap only - the script
+itself, run from a dashboard or an automation, does not ask.
 
 ## What's here
 
