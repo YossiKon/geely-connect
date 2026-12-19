@@ -213,6 +213,86 @@ def test_held_enter_on_windows_chip_opens_menu_without_triggering_open_cover():
             ["cover", "open_cover", "cover.car_all_windows"]]
 
 
+_MENU = """() => [...document.querySelectorAll('dialog[open] .win-menu button')]
+  .map((b) => [b.textContent, !b.disabled])"""
+_MENU_CLOSE = """() => [...document.querySelectorAll('dialog[open] .win-menu button')]
+  .find((b) => b.textContent === 'Close').click()"""
+_MENU_GREY = """() => [...document.querySelectorAll('dialog[open] .win-menu button')]
+  .map((b) => b.classList.contains('blocked'))"""
+
+
+def test_the_windows_menu_is_held_with_the_cards_controls():
+    """The compact card's windows menu is a dialog under <body>, outside the
+    shadow root the hold greys. Opened in the gap a slow Refresh Data leaves
+    between its press hold and its answer, its Close stayed live once the
+    answer held the controls again: a tap closed the menu and sent nothing,
+    and nothing said so. Open and Close are greyed for the hold now, and come
+    back with the card's own controls."""
+    with _keyboard_page() as page:
+        page.clock.install(time=1_000_000)
+        page.clock.pause_at(1_001_000)
+        page.evaluate(r"""() => {
+          window.el = document.createElement('geely-card-compact');
+          document.body.append(el);
+          el.setConfig({});
+          window.hass = mkHass({covers: {windows: 'open', windowsPos: 50}});
+          window.calls = [];
+          hass.callService = (d, s) => {
+            calls.push(`${d}.${s}`);
+            if (s === 'press') return new Promise((resolve) => setTimeout(resolve, 5000));
+            return Promise.resolve();
+          };
+          el.hass = hass;
+          el._onAction('refresh');
+        }""")
+        page.clock.run_for(3500)  # the press hold is over, the answer is not in
+        page.locator("geely-card-compact [data-act='windows_menu']").click()
+        assert page.evaluate(_MENU) == [["Open", True], ["Close", True]]
+        page.clock.run_for(2000)  # t = 5.5 s: the answer holds them until 8 s
+        assert page.evaluate(_MENU) == [["Open", False], ["Close", False]]
+        assert page.evaluate(_MENU_GREY) == [True, True]
+        assert page.locator("geely-card-compact [data-act='windows_menu']").is_disabled()
+        page.evaluate(_MENU_CLOSE)
+        assert page.evaluate("calls") == ["button.press"]
+        assert page.evaluate(_MENU) == [["Open", False], ["Close", False]]
+        page.clock.run_for(2600)  # t = 8.1 s
+        assert page.evaluate(_MENU) == [["Open", True], ["Close", True]]
+        assert page.evaluate(_MENU_GREY) == [False, False]
+        assert page.locator("geely-card-compact [data-act='windows_menu']").is_enabled()
+        page.evaluate(_MENU_CLOSE)
+        assert page.evaluate("calls") == ["button.press", "cover.close_cover"]
+        assert page.evaluate(_MENU) == []
+
+
+def test_the_windows_menu_is_held_while_the_car_is_moving():
+    """Opened while parked, the menu stays up when the car starts moving. Its
+    Close tapped then closed the menu and sent nothing, without a word; now
+    it is greyed like the card's own controls, and live again once the car
+    is parked."""
+    with _keyboard_page() as page:
+        page.evaluate(r"""() => {
+          window.el = document.createElement('geely-card-compact');
+          document.body.append(el);
+          el.setConfig({});
+          window.hass = mkHass({covers: {windows: 'open', windowsPos: 50}});
+          el.hass = hass;
+        }""")
+        page.locator("geely-card-compact [data-act='windows_menu']").click()
+        assert page.evaluate(_MENU) == [["Open", True], ["Close", True]]
+        page.evaluate("() => { hass.states['sensor.car_speed'].state = '40'; el.hass = {...hass}; }")
+        assert page.evaluate(_MENU) == [["Open", False], ["Close", False]]
+        assert page.evaluate(_MENU_GREY) == [True, True]
+        page.evaluate(_MENU_CLOSE)
+        assert page.evaluate("hass.serviceCalls") == []
+        page.evaluate("() => { hass.states['sensor.car_speed'].state = '0'; el.hass = {...hass}; }")
+        assert page.evaluate(_MENU) == [["Open", True], ["Close", True]]
+        assert page.evaluate(_MENU_GREY) == [False, False]
+        page.evaluate(_MENU_CLOSE)
+        assert page.evaluate("hass.serviceCalls.map(c => [c[0], c[1]])") == [
+            ["cover", "close_cover"]]
+        assert page.evaluate(_MENU) == []
+
+
 def test_a_request_that_never_settles_holds_only_for_the_cooldown():
     """A call still waiting for its answer holds the controls for `cooldown`
     from the press and no longer: Lock must not wait behind a slow call."""

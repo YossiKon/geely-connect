@@ -2848,6 +2848,22 @@
         el.toggleAttribute("disabled", off);
         el.classList.toggle("blocked", off);
       });
+      // The compact card's windows menu is a dialog under <body>, outside
+      // this shadow root, and it stays up while a slow answer starts a hold
+      // or the car starts moving. Its Open and Close are greyed whenever the
+      // card's own controls are, the wait after a busy refusal included.
+      // Left live through a hold, Close, or Open's confirming tap, closed the
+      // menu and sent nothing - _send drops a held command, and _onAction one
+      // while driving - without a word.
+      if (this._windowsMenu) {
+        this._windowsMenu.querySelectorAll(".win-menu button").forEach((el) => {
+          const off = driving || waiting;
+          el.toggleAttribute("disabled", off);
+          el.classList.toggle("blocked", off);
+          if (off) el.setAttribute("aria-disabled", "true");
+          else el.removeAttribute("aria-disabled");
+        });
+      }
     }
 
     _preset() {
@@ -3290,8 +3306,11 @@
 
     /* A small Open / Close menu for the compact card's windows chip. Appended
      * to document.body (not the shadow root) for the same top-layer/centring
-     * reason as _openFullCard. Its buttons route through _onAction, which is
-     * already blocked while driving, so this only ever opens when parked. */
+     * reason as _openFullCard. Its buttons route through _onAction. Its chip
+     * is greyed, and _onAction refuses it, while driving, so it opens only
+     * when parked; it can stay up while the car starts moving or the
+     * controls are held again, and its buttons are greyed then like the
+     * card's own (_applyGate). */
     _openWindowsMenu() {
       const dlg = document.createElement("dialog");
       dlg.style.cssText = [
@@ -3350,6 +3369,7 @@
       });
       document.body.appendChild(dlg);
       this._windowsMenu = dlg;
+      this._applyGate();
       _showModalUnfocused(dlg);
     }
 
