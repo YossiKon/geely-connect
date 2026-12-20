@@ -79,10 +79,11 @@ rather than guessing - an unlock you did not mean is the worse mistake.
 
 On Android, the Action button widget has a **Require authentication**
 checkbox. Tick it on the widgets for `script.geely_unlock` and
-`script.geely_lock_toggle`: the app then asks for the phone's screen lock (PIN,
-pattern or password) or biometrics before it runs the action, and sends nothing
-when that is cancelled or fails. It guards that widget's tap only - the script
-itself, run from a dashboard or an automation, does not ask.
+`script.geely_lock_toggle`, and on any other that unlocks or opens the car:
+the app then asks for the phone's screen lock (PIN, pattern or password) or
+biometrics before it runs the action, and sends nothing when that is cancelled
+or fails. It guards that widget's tap only - the action itself, run from a
+dashboard or an automation, does not ask.
 
 On iOS, these run with one tap, and the
 [iOS widgets page](https://companion.home-assistant.io/docs/integrations/ios-widgets)
@@ -91,14 +92,23 @@ lists no authentication or confirmation option for any of them:
 - the **Scripts** widget, and the **Run Script** option of the **Details**
   and **Gauge** widgets;
 - a tile's icon in the **Entities** and **Common Controls** widgets, which
-  runs a script or locks and unlocks a lock - the car's own lock too.
-  Common Controls picks its entities from your usage; its **Exclude
-  domains** keeps `script` and `lock` off it.
+  runs a script, locks or unlocks a lock, presses a button, opens or
+  closes a cover, or turns a switch on or off. Common Controls picks its
+  entities from your usage; its **Exclude domains** keeps a whole domain,
+  such as `script` or `lock`, off it.
 
-Keep `script.geely_unlock`, `script.geely_lock_toggle` and the car's lock
-off them. In a **Custom** widget, an item with **Require confirmation** on
-asks "Are you sure?" before its action runs - that stops a stray tap, but
-does not check who is holding the phone.
+The app's iOS 18 controls - in Control Center, on the Lock Screen and on
+the Action button - also run a script, press a button, open or close a
+cover or flip a switch with one tap, and the app (2026.12.0) asks for no
+authentication before any of them.
+
+Keep everything that unlocks or opens the car - `script.geely_unlock`,
+`script.geely_lock_toggle`, and the car's **Doors** lock, **Unlock Trunk**
+and **Unlock Frunk** buttons, **All Windows** and **Sunroof** covers, and
+**Window Ventilation** switch - off all of these. In a **Custom** widget,
+an item with **Require confirmation** on asks "Are you sure?" before its
+action runs - that stops a stray tap, but does not check who is holding the
+phone.
 
 ## What's here
 
