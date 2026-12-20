@@ -1,4 +1,4 @@
-# Home-screen widgets (Android / iOS companion app)
+# Home-screen widgets (Android companion app)
 
 These are **not** dashboard cards. They go in the Home Assistant **companion
 app's Template widget**, which puts a live line of text on your phone's home
@@ -8,6 +8,11 @@ The cards this integration installs (`custom:geely-card` and its siblings) and
 the YAML under [`dashboards/`](../dashboards/) belong on a dashboard. Pasting
 dashboard YAML into a Template widget shows you the YAML itself as text - the
 widget field takes a **Jinja template**, nothing else.
+
+On iOS there is no Template widget, so the `.jinja` templates here are for
+Android. The nearest iOS widget is the Lock Screen **Details** widget, with up
+to three template lines that Home Assistant renders only for an administrator
+account.
 
 ## Adding one
 
@@ -78,6 +83,22 @@ checkbox. Tick it on the widgets for `script.geely_unlock` and
 pattern or password) or biometrics before it runs the action, and sends nothing
 when that is cancelled or fails. It guards that widget's tap only - the script
 itself, run from a dashboard or an automation, does not ask.
+
+On iOS, these run with one tap, and the
+[iOS widgets page](https://companion.home-assistant.io/docs/integrations/ios-widgets)
+lists no authentication or confirmation option for any of them:
+
+- the **Scripts** widget, and the **Run Script** option of the **Details**
+  and **Gauge** widgets;
+- a tile's icon in the **Entities** and **Common Controls** widgets, which
+  runs a script or locks and unlocks a lock - the car's own lock too.
+  Common Controls picks its entities from your usage; its **Exclude
+  domains** keeps `script` and `lock` off it.
+
+Keep `script.geely_unlock`, `script.geely_lock_toggle` and the car's lock
+off them. In a **Custom** widget, an item with **Require confirmation** on
+asks "Are you sure?" before its action runs - that stops a stray tap, but
+does not check who is holding the phone.
 
 ## What's here
 
