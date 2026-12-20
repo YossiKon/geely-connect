@@ -64,6 +64,11 @@ def _flow(entries=None):
 
     class _Hass:
         config_entries = _Entries()
+        # Home Assistant 2024.12.0, the oldest release hacs.json admits,
+        # dismisses the reauth notice in ConfigFlow.async_abort through
+        # hass.data (persistent_notification); the releases the gate runs
+        # leave hass.data alone there.
+        data: dict = {}
 
         class config:
             @staticmethod

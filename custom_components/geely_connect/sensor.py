@@ -214,8 +214,8 @@ _SENSOR_ICONS: dict[str, str] = {
 
 # Home Assistant grew the energy_distance device class in 2025.3, and with it
 # the converter that puts mi/kWh in the unit picker (#37). hacs.json still
-# admits 2024.1, where the attribute is absent and reading it would fail the
-# import and take every entity down, so ask rather than assume.
+# admits 2024.12.0, where the attribute is absent and reading it would fail
+# the import and take every entity down, so ask rather than assume.
 _ENERGY_DISTANCE = getattr(SensorDeviceClass, "ENERGY_DISTANCE", None)
 
 

@@ -77,10 +77,24 @@ def test_energy_per_distance_sensors_can_be_switched_to_miles():
     if not have_homeassistant():
         skip("homeassistant not installed")
     from homeassistant.components.sensor import SensorDeviceClass
+
+    sensor = load("sensor")
+    if not hasattr(SensorDeviceClass, "ENERGY_DISTANCE"):
+        # Before 2025.3 (hacs.json admits 2024.12.0) neither the class nor its
+        # converter exists: the three entities go without a device class
+        # instead of failing the import, so there is no picker to check.
+        from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
+        # Only there: a later release without the class would lose the picker.
+        assert (MAJOR_VERSION, MINOR_VERSION) < (2025, 3)
+        assert sensor._ENERGY_DISTANCE is None
+        assert _make("GeelyEfficiencySensor", _status()).device_class is None
+        for key in ("avg_consumption", "power_consumption_trip"):
+            spec = next(x for x in sensor.SENSOR_SPECS if x[0] == key)
+            assert spec[4] is None, key
+        return
     from homeassistant.components.sensor.const import DEVICE_CLASS_UNITS
     from homeassistant.util.unit_conversion import EnergyDistanceConverter
 
-    sensor = load("sensor")
     assert sensor._ENERGY_DISTANCE == SensorDeviceClass.ENERGY_DISTANCE
     allowed = DEVICE_CLASS_UNITS[SensorDeviceClass.ENERGY_DISTANCE]
 
