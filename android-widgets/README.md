@@ -105,6 +105,17 @@ later) there is no list either: once the phone's lock-screen settings allow
 device controls, the app opens the whole dashboard over the lock screen, so
 pick **Built-in**, or leave those settings off.
 
+The Android app's **Entity state** widget, on the companion docs'
+[Android widgets page](https://companion.home-assistant.io/docs/integrations/android-widgets),
+can act on what it shows with one tap too, and has no authentication
+option. With its **Tap action** on **Toggle**, a tap unlocks a locked lock,
+presses a button, opens or closes a cover, flips a switch or runs a script,
+and the app (2026.11.1) picks **Toggle** whenever one of those is chosen in
+the widget's entity field. On a lock screen that holds widgets (Android 16),
+that tap acts without an unlock. Set **Tap action** to **Refresh** on any
+Entity state widget that shows something that unlocks or opens the car (the
+list in the iOS part below).
+
 On iOS, these run with one tap, and the
 [iOS widgets page](https://companion.home-assistant.io/docs/integrations/ios-widgets)
 lists no authentication or confirmation option for any of them:
