@@ -85,6 +85,26 @@ biometrics before it runs the action, and sends nothing when that is cancelled
 or fails. It guards that widget's tap only - the action itself, run from a
 dashboard or an automation, does not ask.
 
+The Android app's Quick Settings tiles and device controls can also run a
+script, lock or unlock a lock, press a button, open or close a cover and
+flip a switch with one tap (the companion docs on
+[Quick Settings](https://companion.home-assistant.io/docs/integrations/android-quick-settings)
+and
+[device controls](https://companion.home-assistant.io/docs/integrations/android-device-controls)).
+Turn on **Requires unlocked device** on any tile that unlocks or opens the
+car: a locked phone then asks to be unlocked before the tile acts.
+
+On Android 13 and later, built-in device controls can be used while the
+phone is locked once the phone's lock-screen settings allow device controls
+there, and the app (2026.11.1) lets every entity be used that way until it
+is unticked in **Settings** > **Companion app** > **Manage device controls**.
+Untick there everything that unlocks or opens the car (the list in the iOS
+part below), or keep it off device controls - the only choice below Android
+13, where the app has no such list. In **Dashboard** mode (Android 14 and
+later) there is no list either: once the phone's lock-screen settings allow
+device controls, the app opens the whole dashboard over the lock screen, so
+pick **Built-in**, or leave those settings off.
+
 On iOS, these run with one tap, and the
 [iOS widgets page](https://companion.home-assistant.io/docs/integrations/ios-widgets)
 lists no authentication or confirmation option for any of them:
