@@ -4202,6 +4202,76 @@ def test_compact_windows_chip_opens_an_open_close_menu_that_acts():
     assert got["closed"] == [2, False], got
 
 
+# The compact card's windows menu, open, on a card that leaves the page or is
+# only moved (taken out and put back in the same turn).
+_MENU_LEAVES = """(moved) => new Promise((done) => {
+    const el = document.createElement("geely-card-compact");
+    document.body.appendChild(el);
+    el.setConfig({ cooldown: 0.05 });
+    el.hass = window.mkHass({ covers: { windows: "open", windowsPos: 8 } });
+    const calls = () => el._hass.serviceCalls.map((c) => [c[1], c[2].entity_id]);
+    const open = () => document.querySelectorAll("dialog[open] .win-menu").length;
+    const nodes = () => document.querySelectorAll(".win-menu").length;
+    const close = () => [...document.querySelector("dialog[open] .win-menu")
+        .querySelectorAll("button")].find((b) => b.textContent.trim() === "Close");
+    const out = {};
+    // A throw inside a timer would leave this promise pending for good.
+    const step = (fn) => () => {
+        try { fn(); } catch (e) { out.error = String(e); done(out); }
+    };
+    const finish = () => {
+        out.after = [open(), nodes(), el._windowsMenu !== null, calls().length];
+        if (!moved) {
+            // Back on the page later, as a cached view is: a fresh menu.
+            document.body.appendChild(el);
+            el.shadowRoot.querySelector('[data-act="windows_menu"]').click();
+        }
+        out.menus = open();
+        close().click();
+        out.closed = [calls(), open()];
+        done(out);
+    };
+    el.shadowRoot.querySelector('[data-act="windows_menu"]').click();
+    out.up = open();
+    el.remove();
+    if (moved) document.body.appendChild(el);
+    // A closed menu leaves the page with its close event a moment later (see
+    // the test above): wait for the card to let go of it, for up to 2 s. A
+    // moved card's check comes a task after the move, so 200 ms is plenty.
+    const t0 = performance.now();
+    const wait = step(() => {
+        const waited = performance.now() - t0;
+        if (moved ? waited >= 200 : (el._windowsMenu === null || waited >= 2000)) finish();
+        else setTimeout(wait, 50);
+    });
+    setTimeout(wait, 50);
+})"""
+
+
+def test_a_compact_card_that_leaves_the_page_takes_its_windows_menu():
+    """The windows menu is a dialog under <body>, outside the card, and the
+    card's leaving took only the pop-up with it. The menu stayed over the
+    next page, still sending for the card. It now closes a task after the
+    card leaves, sending nothing, and the card, put back, opens one fresh
+    menu whose Close sends once."""
+    got = _evaluate(_MENU_LEAVES, arg=False, timeout=8000)
+    assert got["up"] == 1, got
+    assert got["after"] == [0, 0, False, 0], got
+    assert got["menus"] == 1, got
+    assert got["closed"] == [[["close_cover", "cover.car_all_windows"]], 0], got
+
+
+def test_a_compact_card_only_moved_keeps_its_windows_menu():
+    """A card taken out and put back in the same turn, as a layout that
+    moves its cards does, keeps its windows menu up, and its Close still
+    sends once."""
+    got = _evaluate(_MENU_LEAVES, arg=True, timeout=8000)
+    assert got["up"] == 1, got
+    assert got["after"] == [1, 1, True, 0], got
+    assert got["menus"] == 1, got
+    assert got["closed"] == [[["close_cover", "cover.car_all_windows"]], 0], got
+
+
 # ------------------------------------------- #130: an E2's placeholder day
 
 _SERVICE_ROW = """[...el.shadowRoot.querySelectorAll('.row')]

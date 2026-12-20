@@ -1801,6 +1801,16 @@
       // The expand dialog lives in document.body, so it will not be removed
       // with the card's own DOM - take it with us.
       this._dropExpandDialog();
+      // So does the compact card's windows menu. Left up when the card left
+      // the page, it stayed over whatever came next, still sending for this
+      // card. A card that is only moved - taken out and put back before the
+      // next task - keeps it.
+      const menu = this._windowsMenu;
+      if (menu) {
+        setTimeout(() => {
+          if (!this.isConnected && this._windowsMenu === menu) menu.close();
+        }, 0);
+      }
     }
 
     _dropExpandDialog() {
