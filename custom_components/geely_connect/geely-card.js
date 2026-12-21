@@ -1414,6 +1414,19 @@
     }
     .act.armed span { color: ${WARN_TEXT}; }
     .act[disabled] { opacity: .35; pointer-events: none; }
+    /* A row too wide for the card (_fitActions). First its labels give up
+     * their letter spacing (snug), which is often enough. A row still too
+     * wide goes tight: its buttons share the width equally and a label too
+     * long for its button ends in an ellipsis, rather than the last buttons
+     * running past the card's edge. A button's least width is otherwise its
+     * label's longest word, in the full and top cards' grid as in the compact
+     * card's row; at 0 the grid's 1fr columns and the row's flex: 1 share the
+     * width equally. Cut across only, so an accent above a capital is never
+     * cut. */
+    .actions.snug .act span, .actions.tight .act span { letter-spacing: 0; }
+    .actions.tight .act { min-width: 0; }
+    .actions.tight .act span { max-width: 100%; overflow-x: clip;
+      text-overflow: ellipsis; }
 
     /* Navigation links. Deliberately quieter than the command buttons beside
      * them: they open a map app rather than doing anything to the car. */
@@ -1792,6 +1805,8 @@
       this._sig = "";
       this._wasRemoved = false;    // taken off the page since (connectedCallback)
       this._tickWanted = false;    // the last drawing showed a countdown (_ensureMinuteTick)
+      this._sizeWatch = null;      // measures the action rows again on a resize (_watchSize)
+      this._fitFrame = 0;
     }
 
     /* On the page. Home Assistant's hui-card hands a new card its state
@@ -1811,16 +1826,24 @@
      * Assistant's next update, and a countdown stood still until a watched
      * state changed (an update with nothing new draws nothing). */
     connectedCallback() {
+      this._watchSize(true);
+      // A drawing made off the page could not measure its rows (_fitActions).
+      // A card drawn again here measures them as it draws; any other card
+      // measures them now. Either way the first frame painted has them
+      // fitted, not the frame after the observer reports the card's size.
       if (!this._wasRemoved) {
         if (this._tickWanted && this._hass) this._safeRender();
+        else this._fitActions();
         return;
       }
       this._wasRemoved = false;
       if (this._hass) this._safeRender();
+      else this._fitActions();
     }
 
     disconnectedCallback() {
       this._wasRemoved = true;
+      this._watchSize(false);
       // A pending arm-timeout must not fire a render on a removed card.
       clearTimeout(this._armedTimer);
       this._armed = null;
@@ -1867,6 +1890,58 @@
         clearInterval(this._minuteTick);
         this._minuteTick = null;
       }
+    }
+
+    /* A row of buttons wider than the card. The full and top cards set their
+     * buttons four to a row and the compact card in one row, in columns that
+     * let a long word take room from the others while the row still fits.
+     * Past that the row ran into the card's padding and then beyond its edge,
+     * where the card's overflow cut its last buttons off - measured in
+     * Chromium with the default buttons and Arial as their font, the compact
+     * card's below 540px in Italian, 487px in Bulgarian and 328px in English,
+     * and the full card's below 332px in Italian, 333px in Bulgarian and
+     * 243px in English; the widths move with the platform's font. Such a row
+     * goes snug, and if that is not enough tight (BASE_CSS); a row that fits
+     * is left as it was. A row not laid out - the card hidden, as a closed
+     * pop-up's is, or off the page - is not measured and keeps the fit it
+     * had; one drawn while the card is hidden starts with none, and is
+     * measured when the card's size comes back. Measured after each drawing,
+     * when the card is put on the page, as the pop-up opens, and a frame
+     * after the card's size changes (_watchSize). */
+    _fitActions() {
+      const over = (row) => row.scrollWidth > row.clientWidth + 1;
+      this.shadowRoot.querySelectorAll(".actions").forEach((row) => {
+        if (!row.clientWidth) return;
+        row.classList.remove("snug", "tight");
+        if (!over(row)) return;
+        row.classList.add("snug");
+        if (over(row)) row.classList.replace("snug", "tight");
+      });
+    }
+
+    /* The card's size changes without a drawing - a window resized, a
+     * sections view's column grown or shrunk - so the rows are measured
+     * again then, a frame later: changing the layout inside the observer's
+     * own callback would change the size it watches, which the browser
+     * reports as a loop. Only on the page. */
+    _watchSize(on) {
+      if (typeof ResizeObserver !== "function") return;
+      if (!on) {
+        if (this._sizeWatch) this._sizeWatch.disconnect();
+        cancelAnimationFrame(this._fitFrame);
+        this._fitFrame = 0;
+        return;
+      }
+      if (!this._sizeWatch) {
+        this._sizeWatch = new ResizeObserver(() => {
+          if (this._fitFrame) return;
+          this._fitFrame = requestAnimationFrame(() => {
+            this._fitFrame = 0;
+            this._fitActions();
+          });
+        });
+      }
+      this._sizeWatch.observe(this);
     }
 
     setConfig(config) {
@@ -1951,6 +2026,7 @@
         this._render();
         this._wirePhoto();
         this._wireExpand();
+        this._fitActions();
       } catch (err) {
         this.shadowRoot.innerHTML = `<style>${BASE_CSS}</style>
           <div class="shell"><p class="micro">Geely Card</p>
@@ -3348,6 +3424,9 @@
       }
       this._expandCard.hass = this._hass;
       _showModalUnfocused(this._expandDialog);
+      // Drawn, or last measured, while the dialog was closed: measured as it
+      // shows, not a frame or two later (_fitActions).
+      this._expandCard._fitActions();
     }
 
     /* A small Open / Close menu for the compact card's windows chip. Appended

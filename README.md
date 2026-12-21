@@ -285,6 +285,12 @@ resources only when it loads
   translation has a gap. A Lovelace card cannot read the integration's
   `translations/` files, so the cards carry their own table: adding a language
   is one `STR` block in `geely-card.js`, and a PR for yours is welcome.
+- **A narrow card.** When a row of buttons in the full, top or compact card
+  no longer fits the card's width - long words in some languages, or a
+  narrow phone - its labels first set their letters closer. If the row
+  still does not fit, its buttons share the width equally and a label too
+  long for its button ends in "…", instead of the last buttons running past
+  the card's edge. A row that fits is left as it was.
 
 **The full card while the car is being driven**, and **the same card on a
 battery-only car and on a plug-in hybrid**:

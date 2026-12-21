@@ -3721,6 +3721,331 @@ def test_every_shipped_language_covers_the_english_key_set():
                 f"{text!r}")
 
 
+# --------------------------- a narrow card keeps its buttons inside the card
+
+# Each action row against the card's content edge: whether the row went snug
+# or tight, the buttons whose right edge ends past that edge, and the labels
+# whose text is cut, each with how it is cut (overflow-x, text-overflow) and
+# its letter spacing.
+_ROW_FIT = """((el) => {
+    const shell = el.shadowRoot.querySelector(".shell");
+    const edge = shell.getBoundingClientRect().right
+        - parseFloat(getComputedStyle(shell).paddingRight);
+    return [...el.shadowRoot.querySelectorAll(".actions")].map((row) => ({
+        snug: row.classList.contains("snug"),
+        tight: row.classList.contains("tight"),
+        past: [...row.querySelectorAll("[data-act]")]
+            .map((b) => [b.dataset.act, Math.round(b.getBoundingClientRect().right - edge)])
+            .filter(([, out]) => out > 1),
+        cut: [...row.querySelectorAll("[data-act] span")]
+            .filter((s) => getComputedStyle(s).display !== "none"
+                && s.scrollWidth > s.clientWidth + 1)
+            .map((s) => {
+                const cs = getComputedStyle(s);
+                return [s.textContent.trim(), cs.overflowX, cs.textOverflow, cs.letterSpacing];
+            }),
+    }));
+})"""
+
+
+def _mount_wide(tag, width, lang, probe):
+    """Mount a card `width` pixels wide, in `lang`, sized before its first
+    drawing. `probe` is JavaScript with `el` and `frames(n)` - a promise that
+    resolves n animation frames later - in scope."""
+    script = f"""async () => {{
+        const frames = (n) => new Promise((done) => {{
+            const step = (k) => k ? requestAnimationFrame(() => step(k - 1)) : done();
+            step(n);
+        }});
+        const el = document.createElement({json.dumps(tag)});
+        el.style.display = "block";
+        el.style.width = "{int(width)}px";
+        document.body.style.margin = "0";
+        document.body.appendChild(el);
+        el.setConfig({{}});
+        const h = window.mkHass({{}});
+        h.locale = {{ language: {json.dumps(lang)} }};
+        el.hass = h;
+        return ({probe});
+    }}"""
+    return _evaluate(script)
+
+
+def test_a_row_too_wide_for_the_card_keeps_every_button_inside_it():
+    """The full and top cards set their buttons four to a row and the compact
+    card in one row, and a column grows to hold its label's longest word. In
+    Italian on a card 260px wide the words no longer fit side by side, even
+    with their letters set closer, and the row ran past the card's edge,
+    where the card's overflow cut its last buttons off - the compact card's
+    Defrost and Trunk entirely. Such a row goes tight: equal columns, and a
+    label too long for its button gives up its letter spacing and ends in an
+    ellipsis, cut at the button's edge. 260px leaves room for a font
+    narrower than Arial: with Calibri the full card's Italian row goes tight
+    only below 284px."""
+    for tag in ("geely-card", "geely-card-top", "geely-card-compact"):
+        rows = _mount_wide(tag, 260, "it", _ROW_FIT + "(el)")
+        assert rows, (tag, "no action row")
+        for row in rows:
+            assert row["past"] == [], (tag, "buttons past the card's edge", row)
+            assert row["tight"], (tag, row)
+            # Italian at 260px always has a label to shorten; without one the
+            # case would no longer show how a cut label ends.
+            assert row["cut"], (tag, row)
+            # A letter spacing of 0 reads back as "normal" in Chromium.
+            for text, overflow, end, spacing in row["cut"]:
+                assert (overflow, end) == ("clip", "ellipsis"), (tag, text, row)
+                assert spacing in ("normal", "0px"), (tag, text, row)
+
+
+def test_a_row_that_fits_is_left_as_it_was():
+    """Snug or tight only when a row does not fit: at 900px every shipped
+    language fits, so no row changes and no label is cut - a long word keeps
+    the room its column takes from the others."""
+    probe = """(() => {
+        const got = {};
+        for (const tag of ["geely-card", "geely-card-top", "geely-card-compact"]) {
+            for (const lang of ["en", "th", "it", "bg"]) {
+                const card = document.createElement(tag);
+                card.style.display = "block";
+                card.style.width = "900px";
+                document.body.appendChild(card);
+                card.setConfig({});
+                const h = window.mkHass({});
+                h.locale = { language: lang };
+                card.hass = h;
+                got[tag + " " + lang] = (%s)(card);
+                card.remove();
+            }
+        }
+        return got;
+    })()""" % _ROW_FIT
+    got = _mount_wide("geely-card", 900, "en", probe)
+    assert len(got) == 12, got
+    for name, rows in got.items():
+        assert rows, (name, "no action row")
+        for row in rows:
+            assert not (row["snug"] or row["tight"] or row["past"] or row["cut"]), (name, row)
+
+
+def test_the_row_is_measured_again_when_the_card_s_size_changes():
+    """A card's size changes without a drawing - a window resized, a sections
+    view's column grown or shrunk - and its row follows within a few frames:
+    tight when the card narrows, as it was when it widens, and the same after
+    the card is moved, which takes it off the page and back."""
+    probe = """(async () => {
+        const fit = () => (%s)(el);
+        const until = async (ok) => {
+            for (let i = 0; i < 30; i++) {
+                if (ok(fit())) return true;
+                await frames(1);
+            }
+            return fit();
+        };
+        const tight = (rows) => rows.length > 0 && rows.every((r) => r.tight && !r.past.length);
+        const loose = (rows) => rows.length > 0
+            && rows.every((r) => !r.snug && !r.tight && !r.cut.length);
+        const out = { wide: loose(fit()) };
+        el.style.width = "280px";
+        out.narrowed = await until(tight);
+        el.style.width = "900px";
+        out.widened = await until(loose);
+        el.remove();
+        document.body.appendChild(el);
+        el.style.width = "280px";
+        out.movedAndNarrowed = await until(tight);
+        return out;
+    })()""" % _ROW_FIT
+    got = _mount_wide("geely-card-compact", 900, "it", probe)
+    assert got == {"wide": True, "narrowed": True, "widened": True,
+                   "movedAndNarrowed": True}, got
+
+
+def test_resizing_a_card_reports_no_resize_observer_loop():
+    """The row is measured again a frame after a resize, not inside the
+    observer's callback: a change of fit there that changes the card's
+    height - the size the observer watches - makes Chromium report
+    "ResizeObserver loop completed with undelivered notifications" as a
+    window error, an event rather than an exception, so a page-error
+    listener does not see it. Whether a change of fit changes the height
+    depends on how the labels wrap, and so on the font: the case gives a
+    fitted row extra height, so that every change of fit changes it."""
+    probe = """(async () => {
+        const errors = [];
+        window.addEventListener("error", (e) => errors.push(String(e.message)));
+        el.remove();
+        for (const tag of ["geely-card", "geely-card-top", "geely-card-compact"]) {
+            for (const lang of ["en", "it"]) {
+                const card = document.createElement(tag);
+                card.style.display = "block";
+                card.style.width = "900px";
+                document.body.appendChild(card);
+                card.setConfig({});
+                const h = window.mkHass({});
+                h.locale = { language: lang };
+                card.hass = h;
+                const taller = document.createElement("style");
+                taller.textContent = ".actions.snug, .actions.tight { padding-bottom: 24px; }";
+                card.shadowRoot.appendChild(taller);
+                await frames(2);
+                for (const w of [280, 900, 300, 520, 260, 900]) {
+                    card.style.width = w + "px";
+                    await frames(4);
+                }
+                card.remove();
+            }
+        }
+        return errors;
+    })()"""
+    assert _mount_wide("geely-card-compact", 900, "it", probe) == []
+
+
+def test_a_card_off_the_page_stops_measuring_its_row():
+    """Taken off the page for good, a card no longer measures its row: the
+    browser reports the removed card's size going to nothing, and a card still
+    watching would measure it a frame later."""
+    probe = """(async () => {
+        await frames(3);
+        let calls = 0;
+        el._fitActions = () => { calls += 1; };
+        el.remove();
+        await frames(5);
+        return calls;
+    })()"""
+    assert _mount_wide("geely-card-compact", 900, "it", probe) == 0
+
+
+def test_a_row_sets_its_letters_closer_before_it_cuts_a_label():
+    """Narrowed a few pixels at a time, a row first stays as it was, then sets
+    its labels' letters closer (snug), and only when that is not enough goes
+    tight - never back the other way. Snug cuts no label. It covers the
+    widths where the row ran into the card's padding with every label whole,
+    which going tight at once cut - in English as in Italian and Bulgarian.
+    At no width does a button end more than 2px past the card's content edge
+    (the measure's leeway of a pixel, and rounding), inside its padding."""
+    probe = """(() => {
+        const got = {};
+        el.remove();
+        for (const tag of ["geely-card", "geely-card-top", "geely-card-compact"]) {
+            for (const lang of ["en", "it", "bg", "th"]) {
+                const card = document.createElement(tag);
+                card.style.display = "block";
+                card.style.width = "800px";
+                document.body.appendChild(card);
+                card.setConfig({});
+                const h = window.mkHass({});
+                h.locale = { language: lang };
+                card.hass = h;
+                const shell = card.shadowRoot.querySelector(".shell");
+                const rows = [...card.shadowRoot.querySelectorAll(".actions")];
+                const seen = rows.map(() => []);
+                const faults = [];
+                for (let w = 800; w >= 180; w -= 3) {
+                    card.style.width = w + "px";
+                    card._fitActions();
+                    const edge = shell.getBoundingClientRect().right
+                        - parseFloat(getComputedStyle(shell).paddingRight);
+                    rows.forEach((row, i) => {
+                        const state = row.classList.contains("tight") ? "tight"
+                            : row.classList.contains("snug") ? "snug" : "loose";
+                        if (seen[i][seen[i].length - 1] !== state) seen[i].push(state);
+                        const out = Math.max(...[...row.querySelectorAll("[data-act]")]
+                            .map((b) => b.getBoundingClientRect().right - edge));
+                        if (out > 2) faults.push([w, i, state, "past", Math.round(out)]);
+                        const cut = [...row.querySelectorAll("[data-act] span")]
+                            .filter((s) => s.scrollWidth > s.clientWidth + 1).length;
+                        if (cut && state !== "tight") faults.push([w, i, state, "cut", cut]);
+                    });
+                }
+                got[tag + " " + lang] = { seen, faults };
+                card.remove();
+            }
+        }
+        return got;
+    })()"""
+    got = _mount_wide("geely-card-compact", 800, "en", probe)
+    assert len(got) == 12, got
+    order = ["loose", "snug", "tight"]
+    for name, found in got.items():
+        assert found["seen"], (name, "no action row")
+        assert found["faults"] == [], (name, found)
+        for seen in found["seen"]:
+            assert seen == sorted(set(seen), key=order.index), (name, seen)
+            # Thai sets no letter spacing to give up; the others must pass
+            # through all three.
+            if not name.endswith(" th"):
+                assert seen == order, (name, seen)
+
+
+def test_a_card_drawn_before_it_is_put_on_the_page_fits_its_row_at_once():
+    """Home Assistant draws a card before it puts it on the page, where the
+    row cannot be measured. It is measured as the card goes on, so the first
+    frame painted already has it fitted - not the frame after the browser
+    reports the card's size."""
+    got = _evaluate("""() => {
+        document.body.style.margin = "0";
+        const box = document.createElement("div");
+        box.style.width = "280px";
+        document.body.appendChild(box);
+        const el = document.createElement("geely-card-compact");
+        el.style.display = "block";
+        el.setConfig({});
+        const h = window.mkHass({});
+        h.locale = { language: "it" };
+        el.hass = h;
+        const drawn = el.shadowRoot.querySelectorAll(".actions").length;
+        box.appendChild(el);
+        return { drawn, rows: (%s)(el) };
+    }""" % _ROW_FIT)
+    assert got["drawn"] and got["rows"], got
+    for row in got["rows"]:
+        assert row["tight"] and row["past"] == [], got
+
+
+def test_a_hidden_card_keeps_its_row_s_fit():
+    """Hidden by display: none - as the pop-up's card is while its dialog is
+    closed - a card's row is not laid out and is not measured, so it keeps
+    its fit: shown again at the same width it is right from the first frame,
+    rather than running past the edge until the resize is measured."""
+    probe = """(async () => {
+        await frames(3);
+        const before = (%s)(el);
+        el.style.display = "none";
+        await frames(5);
+        el.style.display = "block";
+        return { before, shown: (%s)(el) };
+    })()""" % (_ROW_FIT, _ROW_FIT)
+    got = _mount_wide("geely-card-compact", 280, "it", probe)
+    for key in ("before", "shown"):
+        assert got[key], got
+        for row in got[key]:
+            assert row["tight"] and row["past"] == [], (key, got)
+
+
+def test_the_pop_up_fits_its_row_as_it_opens():
+    """The pop-up's card is drawn, or last measured, while its dialog is
+    closed. Its row is measured as the dialog shows, so on a narrow phone the
+    pop-up's first frame has it fitted. Here the dialog opens once at its
+    usual width, where the Italian row fits, and again 260px wide."""
+    probe = """(async () => {
+        el._openFullCard();
+        const dlg = el._expandDialog;
+        const first = (%s)(el._expandCard);
+        dlg.close();
+        dlg.style.width = "260px";
+        await frames(3);
+        el._openFullCard();
+        const narrow = (%s)(el._expandCard);
+        dlg.close();
+        return { first, narrow };
+    })()""" % (_ROW_FIT, _ROW_FIT)
+    got = _mount_wide("geely-card", 900, "it", probe)
+    assert got["first"] and got["narrow"], got
+    for row in got["first"]:
+        assert not (row["snug"] or row["tight"] or row["past"]), got
+    for row in got["narrow"]:
+        assert row["tight"] and row["past"] == [], got
+
+
 # ------------------------------------------ #83: the strip's buttons are yours
 
 _ACTS = "[...el.shadowRoot.querySelectorAll('.actions [data-act]')].map((b) => b.dataset.act)"
