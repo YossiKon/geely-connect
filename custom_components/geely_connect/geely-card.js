@@ -1791,18 +1791,30 @@
       this._retryTimers = new Set();
       this._sig = "";
       this._wasRemoved = false;    // taken off the page since (connectedCallback)
+      this._tickWanted = false;    // the last drawing showed a countdown (_ensureMinuteTick)
     }
 
-    /* Back on the page after leaving it. Home Assistant's masonry view takes
-     * every card out and puts it back when its column count changes (a phone
-     * turned on its side, the sidebar docked on a wide screen), and a view
-     * left and opened again comes back the same way. The way out drops an
-     * armed button's arm and stops the countdown's minute tick, so the card
-     * read "sure?" with no arm behind it until Home Assistant's next update,
-     * and a countdown stood still until a watched state changed (an update
-     * with nothing new draws nothing). */
+    /* On the page. Home Assistant's hui-card hands a new card its state
+     * before it puts the card on the page, so the first drawing is made off
+     * it - and a card a condition has hidden since the dashboard loaded may
+     * come on much later, still showing that drawing. A countdown is drawn
+     * again here, so its time left is current, and that drawing starts its
+     * minute tick, which runs only on the page. Any other card keeps its
+     * first drawing.
+     *
+     * Back on the page after leaving it, the card is drawn again. Home
+     * Assistant's masonry view takes every card out and puts it back when its
+     * column count changes (a phone turned on its side, the sidebar docked on
+     * a wide screen), and a view left and opened again comes back the same
+     * way. The way out drops an armed button's arm and stops the countdown's
+     * minute tick, so the card read "sure?" with no arm behind it until Home
+     * Assistant's next update, and a countdown stood still until a watched
+     * state changed (an update with nothing new draws nothing). */
     connectedCallback() {
-      if (!this._wasRemoved) return;
+      if (!this._wasRemoved) {
+        if (this._tickWanted && this._hass) this._safeRender();
+        return;
+      }
       this._wasRemoved = false;
       if (this._hass) this._safeRender();
     }
@@ -1840,7 +1852,15 @@
     // A once-a-minute self-render so a charging countdown ticks down between
     // polls (the car reports new data only every few minutes). Idempotent: a
     // render calls this each time and it keeps the single running timer.
+    // Only on the page: hui-card takes a card a visibility condition hides
+    // off the page and still passes it every update. One that changed what
+    // the card shows drew it and started the tick, which re-rendered the
+    // hidden card each minute - and, if the card was then dropped for good,
+    // ran on with nothing left to stop it. connectedCallback draws the card
+    // when it arrives with a countdown or comes back, which starts the tick.
     _ensureMinuteTick(on) {
+      this._tickWanted = !!on;
+      on = this._tickWanted && this.isConnected;
       if (on && !this._minuteTick) {
         this._minuteTick = setInterval(() => this._safeRender(), 60000);
       } else if (!on && this._minuteTick) {

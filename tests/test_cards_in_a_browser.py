@@ -1477,6 +1477,53 @@ def test_compact_charging_countdown_stops_ticking_when_charging_ends():
     assert got["after"] is False, got
 
 
+def test_compact_charging_countdown_ticks_only_on_the_page():
+    """Home Assistant's hui-card hands a card its state before it puts the
+    card on the page, and takes the card off the page while a visibility
+    condition hides it, still passing it every update. The minute tick runs
+    only on the page: a countdown drawn off the page is drawn again when it
+    arrives, which starts the tick and brings its time left up to date (a
+    card hidden since the dashboard loaded may come on much later), and an
+    update that changes what a hidden card shows is drawn but starts no
+    tick. Before, a hidden card re-rendered every minute, and if it was then
+    dropped for good, nothing stopped its timer."""
+    got = _evaluate(r"""() => {
+        const charging = (kw) => {
+            const h = window.mkHass({});
+            h.states["sensor.car_charging_power"] = { entity_id: "sensor.car_charging_power",
+                state: kw, attributes: { unit_of_measurement: "kW", device_class: "power" } };
+            h.states["sensor.car_charge_complete"] = { entity_id: "sensor.car_charge_complete",
+                state: new Date(Date.now() + 3600000).toISOString(),
+                attributes: { device_class: "timestamp" } };
+            return h;
+        };
+        const el = document.createElement("geely-card-compact");
+        const tick = () => !!el._minuteTick;
+        const drawn = (re) => re.test(el.shadowRoot.textContent);
+        el.setConfig({ charging_countdown: true });
+        el.hass = charging("1.7");
+        const out = { drawnOff: [tick(), drawn(/1h 0m left/)] };
+        // On the page twenty minutes later, with nothing new from the car.
+        const realNow = Date.now;
+        const later = realNow() + 20 * 60000;
+        Date.now = () => later;
+        try { document.body.appendChild(el); } finally { Date.now = realNow; }
+        out.arrived = [tick(), drawn(/40m left/)];
+        el.remove();
+        out.hidden = tick();
+        el.hass = charging("1.8");
+        out.updatedHidden = [tick(), drawn(/1\.8 kW/)];
+        document.body.appendChild(el);
+        out.back = tick();
+        el.remove();
+        out.gone = tick();
+        return out;
+    }""")
+    assert got == {"drawnOff": [False, True], "arrived": [True, True],
+                   "hidden": False, "updatedHidden": [False, True],
+                   "back": True, "gone": False}, got
+
+
 # ------------------------------------------- #29: the climate row on a phone
 
 _ROWS_PROBE = """(() => {
