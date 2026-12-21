@@ -1790,9 +1790,25 @@
       this._visualHoldUntil = 0;   // greyed, not held (see _send)
       this._retryTimers = new Set();
       this._sig = "";
+      this._wasRemoved = false;    // taken off the page since (connectedCallback)
+    }
+
+    /* Back on the page after leaving it. Home Assistant's masonry view takes
+     * every card out and puts it back when its column count changes (a phone
+     * turned on its side, the sidebar docked on a wide screen), and a view
+     * left and opened again comes back the same way. The way out drops an
+     * armed button's arm and stops the countdown's minute tick, so the card
+     * read "sure?" with no arm behind it until Home Assistant's next update,
+     * and a countdown stood still until a watched state changed (an update
+     * with nothing new draws nothing). */
+    connectedCallback() {
+      if (!this._wasRemoved) return;
+      this._wasRemoved = false;
+      if (this._hass) this._safeRender();
     }
 
     disconnectedCallback() {
+      this._wasRemoved = true;
       // A pending arm-timeout must not fire a render on a removed card.
       clearTimeout(this._armedTimer);
       this._armed = null;

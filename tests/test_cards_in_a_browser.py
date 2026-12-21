@@ -4272,6 +4272,77 @@ def test_a_compact_card_only_moved_keeps_its_windows_menu():
     assert got["closed"] == [[["close_cover", "cover.car_all_windows"]], 0], got
 
 
+# A full card with Unlock armed, a compact card counting a charge down and a
+# card with no hass yet, all taken out and put back: in the same task, or a
+# frame later (the frontend's nextRender, which its masonry view waits on once
+# a frame's placement passes 16 ms).
+_PUT_BACK = """(late) => new Promise((done) => {
+    const move = (el) => new Promise((back) => {
+        el.remove();
+        if (!late) { document.body.appendChild(el); back(); return; }
+        requestAnimationFrame(() => setTimeout(() => {
+            document.body.appendChild(el); back();
+        }, 0));
+    });
+    // Set up as Home Assistant's hui-card loads a card: its config and hass
+    // first, then onto the page, where the first attach draws nothing more.
+    const full = document.createElement("geely-card");
+    full.setConfig({});
+    full.hass = window.mkHass({});
+    const shell = full.shadowRoot.querySelector(".shell");
+    document.body.appendChild(full);
+    const firstAttach = full.shadowRoot.querySelector(".shell") === shell;
+    const unlock = () => full.shadowRoot.querySelector('[data-act="unlock"]')
+        .textContent.replace(/\\s+/g, " ").trim();
+    full._onAction("unlock");
+    // No hass yet: nothing to draw, on the way back either.
+    const bare = document.createElement("geely-card");
+    bare.setConfig({ prefix: "car" });
+    document.body.appendChild(bare);
+    const bareBefore = bare.shadowRoot.innerHTML;
+    const compact = document.createElement("geely-card-compact");
+    document.body.appendChild(compact);
+    compact.setConfig({ charging_countdown: true });
+    const hass = window.mkHass({});
+    hass.states["sensor.car_charging_power"] = { entity_id: "sensor.car_charging_power",
+        state: "1.7", attributes: { unit_of_measurement: "kW", device_class: "power" } };
+    hass.states["sensor.car_charge_complete"] = { entity_id: "sensor.car_charge_complete",
+        state: new Date(Date.now() + 3600000).toISOString(),
+        attributes: { device_class: "timestamp" } };
+    compact.hass = hass;
+    const out = { firstAttach,
+                  before: [unlock(), full._armed, !!compact._minuteTick] };
+    Promise.all([move(full), move(compact), move(bare)]).then(() => {
+        out.back = [unlock(), full._armed, !!compact._minuteTick];
+        out.bare = [bareBefore, bare.shadowRoot.innerHTML];
+        full.remove();
+        compact.remove();
+        bare.remove();
+        out.gone = !!compact._minuteTick;
+        done(out);
+    });
+})"""
+
+
+def test_a_card_put_back_on_the_page_is_drawn_again():
+    """Home Assistant's masonry view takes every card out and puts it back
+    when its column count changes, on a phone turned on its side say. The way
+    out drops an armed button's arm and stops the countdown's minute tick, so
+    the full card read "sure?" with no arm behind it until Home Assistant's
+    next update, and the compact card's countdown stood still until a watched
+    state changed (an update with nothing new draws nothing). A card put back
+    is drawn again, whether it comes back in the same task or a frame later;
+    a first attach draws nothing more, and a card with no hass yet draws
+    nothing on its way back either."""
+    for late in (False, True):
+        got = _evaluate(_PUT_BACK, arg=late, timeout=8000)
+        assert got["firstAttach"] is True, (late, got)
+        assert got["before"] == ["sure?", "unlock", True], (late, got)
+        assert got["back"] == ["Unlock", None, True], (late, got)
+        assert got["bare"] == ["", ""], (late, got)
+        assert got["gone"] is False, (late, got)
+
+
 # ------------------------------------------- #130: an E2's placeholder day
 
 _SERVICE_ROW = """[...el.shadowRoot.querySelectorAll('.row')]
