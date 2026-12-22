@@ -1817,6 +1817,7 @@
       this._visualHoldUntil = 0;   // greyed, not held (see _send)
       this._retryTimers = new Set();
       this._sig = "";
+      this._fmtFn = null;          // the formatter the next update is compared with (set hass)
       this._wasRemoved = false;    // taken off the page since (connectedCallback)
       this._tickWanted = false;    // the last drawing showed a countdown (_ensureMinuteTick)
       this._sizeWatch = null;      // measures the action rows again on a resize (_watchSize)
@@ -2035,8 +2036,21 @@
       try {
         if (!this._prefix) this._prefix = this._detectPrefix(hass);
         const sig = this._signature(hass);
-        if (sig === this._sig) return;
+        // A value printed through the frontend's formatter (_fmt, _tire)
+        // follows the entity's display precision and the profile's number
+        // format and language. A change to one of them moves no state: it
+        // reaches the card as a new formatter. A new one that prints an
+        // entity the card watches (_watchList) otherwise than the last one
+        // draws the card again; one that prints them all alike draws nothing.
+        const fmt = hass.formatEntityState;
+        if (sig === this._sig) {
+          if (fmt === this._fmtFn) return;
+          const last = this._fmtFn;
+          this._fmtFn = fmt;
+          if (this._printsAlike(last, fmt)) return;
+        }
         this._sig = sig;
+        this._fmtFn = fmt;
       } catch (err) {
         this._sig = "error";
       }
@@ -2204,6 +2218,18 @@
       return hass.states[this._eid(domain, suffix, hass)];
     }
 
+    /* The entities a card draws, by domain and suffix, for _signature() and
+     * _printsAlike(). ALWAYS_WATCHED is added to whatever the card listed.
+     * The driving banner and the action lock are rendered by this base class
+     * for all five cards, so a card that forgot to watch these would freeze
+     * its banner on screen - exactly how the door count and the charging
+     * label froze before. One rule here cannot be forgotten by the sixth
+     * card. */
+    _watchList() {
+      return [...new Set(this._watched().concat(ALWAYS_WATCHED,
+        this._config.car_image ? PHOTO_WATCHED : [], this._navWatched()))];
+    }
+
     _signature(hass) {
       // Before Home Assistant's entity list arrives no car can be found
       // (_detectPrefix), and the card says nothing yet (_missing); after it,
@@ -2212,13 +2238,7 @@
       if (!this._prefix) {
         return Object.keys(hass.entities || {}).length ? "no-prefix" : "no-registry";
       }
-      // ALWAYS_WATCHED is added to whatever the card listed. The driving banner
-      // and the action lock are rendered by this base class for all five cards,
-      // so a card that forgot to watch these would freeze its banner on screen
-      // - exactly how the door count and the charging label froze before. One
-      // rule here cannot be forgotten by the sixth card.
-      return [...new Set(this._watched().concat(ALWAYS_WATCHED,
-        this._config.car_image ? PHOTO_WATCHED : [], this._navWatched()))]
+      return this._watchList()
         .map((e) => {
           const st = this._st(e);
           if (!st) return "-";
@@ -2242,11 +2262,31 @@
             const wins = Array.isArray(a.open_windows) ? a.open_windows.join(",") : "";
             return `${st.state}~${a.current_position}~${wins}`;
           }
-          return st.state;
+          // And the unit, which the cards print with the number: changed
+          // while the state's text stayed the same, it stayed the old one on
+          // screen.
+          return `${st.state}~${(st.attributes || {}).unit_of_measurement}`;
         })
         .join("|") + `|${this._armed || ""}|${this._pendingTemp}`
         + `|${this._waiting() ? "wait" : ""}|${this._lang(hass)}`
         + `|${JSON.stringify(this._clockOptions(hass))}`;
+    }
+
+    /* Whether two of the frontend's formatters print each entity the card
+     * watches (_watchList) alike, each handed the entity's state as _fmt and
+     * _tire hand it. Either one missing, or a throw from either, counts as a
+     * difference: the card then draws, and _fmt and _tire fall back as they
+     * do. */
+    _printsAlike(a, b) {
+      if (typeof a !== "function" || typeof b !== "function") return false;
+      try {
+        return this._watchList().every((e) => {
+          const st = this._st(e);
+          return !st || a(st) === b(st);
+        });
+      } catch (err) {
+        return false;
+      }
     }
 
     /* The frontend's own language, resolved the same way for `_signature()`

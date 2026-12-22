@@ -1534,6 +1534,400 @@ def test_a_power_unit_from_customize_is_shown_as_text():
             card, seen)
 
 
+# ----------------------- a new formatter, or a unit changed alone, draws again
+
+# What the frontend hands a card, and in its order (state-display-mixin.ts in
+# frontend 20261125.7 and 20241127.4): a changed setting - the profile's
+# locale, an entity's display precision in the registry - comes first, with
+# the formatter still the one built over the old setting, and a formatter
+# built over the new one follows in an update of its own. The stand-in below
+# closes over its locale and registry as computeFormatFunctions' does. Each
+# story mounts one card per face and hands it its steps in turn, each a new
+# hass object; a step names only what changes. The text is where each face
+# shows the charging power, as in _POWER_UNIT_SCRIPT.
+_REDRAW_SCRIPT = r"""(stories) => {
+    const tidy = (t) => t == null ? null : t.replace(/\s+/g, " ").trim();
+    const POWER = "sensor.car_charging_power";
+    const fmtOver = (locale, entities) => (st) => {
+      const u = st.attributes.unit_of_measurement;
+      const n = Number(st.state);
+      if (st.state === "" || isNaN(n)) return st.state;
+      const dp = (entities[st.entity_id] || {}).display_precision;
+      const digits = dp == null ? {}
+          : {minimumFractionDigits: dp, maximumFractionDigits: dp};
+      const tag = locale.number_format === "decimal_comma" ? "de" : "en";
+      const text = n.toLocaleString(tag, digits);
+      return u ? text + " " + u : text;
+    };
+    // The formatter connection-mixin.ts puts in place until one is built.
+    const placeholder = (stateObj, state) =>
+        (state != null ? state : stateObj.state) ?? "";
+    const faces = [["full", "geely-card"], ["top", "geely-card-top"],
+                   ["compact", "geely-card-compact"], ["strip", "geely-card-strip"],
+                   ["mini", "geely-card-mini"]];
+    const out = {};
+    for (const story of stories) {
+      out[story.name] = {};
+      for (const [face, tag] of faces) {
+        const el = document.createElement(tag);
+        document.body.appendChild(el);
+        el.setConfig({});
+        const base = window.mkHass({});
+        base.states["sensor.car_charger_connection"] = {
+            entity_id: "sensor.car_charger_connection", state: "Charging",
+            attributes: {}};
+        let locale = {language: "en", number_format: "language"};
+        let entities = base.entities;
+        let power = {state: "6830", unit: "W"};
+        let fmt = null;
+        const seen = [];
+        for (const step of story.steps) {
+          if (step.locale) locale = {...locale, ...step.locale};
+          if (step.precision !== undefined) {
+            entities = {...entities, [POWER]: {platform: "geely_connect",
+                device_id: "d", display_precision: step.precision}};
+          }
+          if (step.power) power = step.power;
+          if (step.fmt === "placeholder") fmt = placeholder;
+          if (step.fmt === "build") fmt = fmtOver(locale, entities);
+          const states = {...base.states, [POWER]: {entity_id: POWER,
+              state: power.state, attributes: {unit_of_measurement: power.unit,
+              device_class: "power"}}};
+          const before = el.shadowRoot.querySelector(".shell");
+          el.hass = {...base, states, entities, locale, formatEntityState: fmt};
+          const root = el.shadowRoot;
+          const at = root.querySelector(face === "compact" ? ".chip.on" : ".status");
+          seen.push({text: at ? tidy(at.textContent) : null,
+                     redrawn: root.querySelector(".shell") !== before});
+        }
+        out[story.name][face] = seen;
+        el.remove();
+      }
+    }
+    return out;
+}"""
+
+
+def test_a_setting_that_moves_no_state_reaches_every_card():
+    """A value printed through the frontend's formatter follows the entity's
+    display precision and the profile's number format, and a change to one
+    of them moves no state. The cards drew again only when their signature
+    moved, so they skipped the update that brought the formatter built over
+    the change, and showed the old text until a state they watch moved.
+    They draw again now when a new formatter prints what they show
+    otherwise. The last story
+    switches Charging Power from kW to W, with the precision Home Assistant
+    scales to the new unit - 2 decimals in kW, 0 in W - arriving after the
+    state in W, the order that left the old cards at 6,830.00 W."""
+    got = _evaluate(_REDRAW_SCRIPT, arg=[
+        {"name": "precision",
+         "steps": [{"fmt": "build"}, {"precision": 1}, {"fmt": "build"}]},
+        {"name": "number format",
+         "steps": [{"fmt": "build"}, {"locale": {"number_format": "decimal_comma"}},
+                   {"fmt": "build"}]},
+        {"name": "placeholder",
+         "steps": [{"fmt": "placeholder"}, {"fmt": "build"}]},
+        {"name": "none first", "steps": [{}, {"fmt": "build"}]},
+        {"name": "kW to W",
+         "steps": [{"power": {"state": "6.83", "unit": "kW"}, "precision": 2,
+                    "fmt": "build"},
+                   {"power": {"state": "6830", "unit": "W"}},
+                   {"precision": 0}, {"fmt": "build"}]},
+    ])
+    for face, seen in got["precision"].items():
+        assert _ends_with(seen[0]["text"], "6,830 W"), (face, seen)
+        assert _ends_with(seen[-1]["text"], "6,830.0 W"), (face, seen)
+    for face, seen in got["number format"].items():
+        assert _ends_with(seen[0]["text"], "6,830 W"), (face, seen)
+        assert _ends_with(seen[-1]["text"], "6.830 W"), (face, seen)
+    # Before the first formatter is built the frontend's stand-in hands back
+    # the bare state, so a card drawn then printed no unit at all.
+    for face, seen in got["placeholder"].items():
+        assert _ends_with(seen[0]["text"], "6830"), (face, seen)
+        assert _ends_with(seen[-1]["text"], "6,830 W"), (face, seen)
+    # With no formatter at all the cards print the state and its unit.
+    for face, seen in got["none first"].items():
+        assert _ends_with(seen[0]["text"], "6830 W"), (face, seen)
+        assert _ends_with(seen[-1]["text"], "6,830 W"), (face, seen)
+    for face, seen in got["kW to W"].items():
+        start = "6.83 kW" if face in ("full", "top") else "6.8 kW"
+        assert _ends_with(seen[0]["text"], start), (face, seen)
+        assert _ends_with(seen[-1]["text"], "6,830 W"), (face, seen)
+
+
+def test_a_unit_changed_alone_reaches_every_card():
+    """A unit picked in the entity's settings is printed with the number.
+    Changed while the state's text stayed the same - 0.0 here - it moved
+    nothing the cards watched, and they kept the old unit on screen."""
+    got = _evaluate(_REDRAW_SCRIPT, arg=[
+        {"name": "unit",
+         "steps": [{"power": {"state": "0.0", "unit": "kW"}, "fmt": "build"},
+                   {"power": {"state": "0.0", "unit": "W"}}]},
+    ])
+    for face, seen in got["unit"].items():
+        start = "0 kW" if face in ("full", "top") else "0.0 kW"
+        assert _ends_with(seen[0]["text"], start), (face, seen)
+        assert _ends_with(seen[-1]["text"], "0 W"), (face, seen)
+
+
+def test_an_update_that_changes_nothing_shown_still_draws_nothing():
+    """Every update of any entity in Home Assistant reaches every card, so a
+    card skips one that changes nothing it shows. A new hass object with the
+    same formatter is such an update, and so is one with a new formatter
+    that prints every entity the card draws as the last one did."""
+    got = _evaluate(_REDRAW_SCRIPT, arg=[
+        {"name": "same", "steps": [{"fmt": "build"}, {}, {"fmt": "build"}, {}]},
+    ])
+    for face, seen in got["same"].items():
+        assert [step["redrawn"] for step in seen] == [True, False, False, False], (
+            face, seen)
+        assert all(_ends_with(step["text"], "6,830 W") for step in seen), (face, seen)
+
+
+# Five cards on one hass, as on a dashboard: each step is one hass object
+# handed to all five in turn. A step names only what changes - `fmt` builds a
+# new formatter over the given display precisions (one that throws, or the
+# frontend's stand-in), handed over with a new entities object of the same
+# content, as each fetch of the registry brings; `attach` puts the cards on
+# the page and hands them nothing. `calls` counts every formatter call
+# during the step.
+_SHARED_SCRIPT = r"""(arg) => {
+    const tidy = (t) => t == null ? null : t.replace(/\s+/g, " ").trim();
+    const POWER = "sensor.car_charging_power";
+    const ODO = "sensor.car_total_mileage";
+    let calls = 0;
+    const fmtOver = (precisions, throws) => (st) => {
+      calls += 1;
+      if (throws) throw new Error("not ready");
+      const u = st.attributes.unit_of_measurement;
+      const n = Number(st.state);
+      if (st.state === "" || isNaN(n)) return st.state;
+      const dp = precisions[st.entity_id];
+      const text = n.toLocaleString("en", dp == null ? {}
+          : {minimumFractionDigits: dp, maximumFractionDigits: dp});
+      return u ? text + " " + u : text;
+    };
+    const placeholder = (stateObj, state) => {
+      calls += 1;
+      return (state != null ? state : stateObj.state) ?? "";
+    };
+    const faces = [["full", "geely-card"], ["top", "geely-card-top"],
+                   ["compact", "geely-card-compact"], ["strip", "geely-card-strip"],
+                   ["mini", "geely-card-mini"]];
+    const cards = faces.map(([face, tag]) => {
+      const el = document.createElement(tag);
+      if (!arg.late) document.body.appendChild(el);
+      el.setConfig({});
+      return [face, el];
+    });
+    const base = window.mkHass({});
+    const put = (id, state, attributes) => {
+      base.states[id] = {entity_id: id, state, attributes};
+    };
+    put("sensor.car_charger_connection", "Charging", {});
+    put(POWER, "6830", {unit_of_measurement: "W", device_class: "power"});
+    put(ODO, "12345.678", {unit_of_measurement: "km", device_class: "distance"});
+    let fmt = null;
+    let entities = base.entities;
+    const out = [];
+    for (const step of arg.steps) {
+      if (step.fmt === "placeholder") fmt = placeholder;
+      else if (step.fmt) fmt = fmtOver(step.fmt.precisions || {}, !!step.fmt.throws);
+      if (step.fmt) entities = {...entities};
+      const shells = cards.map(([, el]) => el.shadowRoot.querySelector(".shell"));
+      const before = calls;
+      if (step.attach) {
+        cards.forEach(([, el]) => document.body.appendChild(el));
+      } else {
+        const hass = {...base, states: {...base.states}, entities, formatEntityState: fmt};
+        cards.forEach(([, el]) => { el.hass = hass; });
+      }
+      const seen = {calls: calls - before};
+      cards.forEach(([face, el], i) => {
+        const root = el.shadowRoot;
+        const at = root.querySelector(face === "compact" ? ".chip.on" : ".status");
+        const odo = [...root.querySelectorAll(".row")].find(
+            (r) => r.textContent.indexOf("Odometer") >= 0);
+        seen[face] = {power: at ? tidy(at.textContent) : null,
+                      odometer: odo ? tidy(odo.querySelector("b").textContent) : null,
+                      redrawn: root.querySelector(".shell") !== shells[i]};
+      });
+      out.push(seen);
+    }
+    cards.forEach(([, el]) => el.remove());
+    return out;
+}"""
+
+_FACES = ("full", "top", "compact", "strip", "mini")
+
+
+def test_a_new_formatter_draws_only_the_cards_it_prints_otherwise():
+    """Five cards on one hass. A new formatter that prints the odometer with
+    another precision draws the full and top cards, which show it, with the
+    new text. The compact, strip and mini cards do not show it and print the
+    rest as before, so they stay as they were drawn. Each card keeps its own
+    last formatter: the first card to take the new one does not take it for
+    the others."""
+    got = _evaluate(_SHARED_SCRIPT, arg={"steps": [
+        {"fmt": {}}, {"fmt": {"precisions": {"sensor.car_total_mileage": 0}}}]})
+    for face in ("full", "top"):
+        assert got[0][face]["odometer"] == "12,345.678 km", (face, got)
+        assert got[1][face]["redrawn"], (face, got)
+        assert got[1][face]["odometer"] == "12,346 km", (face, got)
+    for face in ("compact", "strip", "mini"):
+        assert not got[1][face]["redrawn"], (face, got)
+    for face in _FACES:
+        assert _ends_with(got[1][face]["power"], "6,830 W"), (face, got)
+
+
+def test_a_new_formatter_that_throws_draws_the_bare_value():
+    """A formatter that throws counts as one that prints otherwise: the cards
+    draw again and fall back to the state and its unit, as they do when it
+    throws on a first drawing, and nothing is thrown on to the page. A good
+    one after it draws them again, with its own text."""
+    got = _evaluate(_SHARED_SCRIPT, arg={"steps": [
+        {"fmt": {}}, {"fmt": {"throws": True}}, {"fmt": {}}]})
+    for face in _FACES:
+        assert got[1][face]["redrawn"], (face, got)
+        assert _ends_with(got[1][face]["power"], "6830 W"), (face, got)
+        assert got[2][face]["redrawn"], (face, got)
+        assert _ends_with(got[2][face]["power"], "6,830 W"), (face, got)
+
+
+def test_after_a_formatter_that_prints_alike_an_update_calls_none():
+    """A new formatter that prints what the cards show as the last one did
+    draws nothing, though it comes with a new entities object, and each card
+    keeps it as its last: the next update with nothing new is skipped at
+    once, with no formatter called."""
+    got = _evaluate(_SHARED_SCRIPT, arg={"steps": [{"fmt": {}}, {"fmt": {}}, {}]})
+    for face in _FACES:
+        assert not got[1][face]["redrawn"], (face, got)
+        assert not got[2][face]["redrawn"], (face, got)
+    assert got[1]["calls"] > 0, got
+    assert got[2]["calls"] == 0, got
+
+
+def test_a_card_off_the_page_takes_a_new_formatter_there():
+    """A card off the page still gets every update: one a visibility
+    condition hides, say. A new formatter draws it there, so it comes on to
+    the page with the new text rather than the frontend's stand-in's."""
+    got = _evaluate(_SHARED_SCRIPT, arg={"late": True, "steps": [
+        {"fmt": "placeholder"}, {"fmt": {}}, {"attach": True}]})
+    for face in _FACES:
+        assert _ends_with(got[0][face]["power"], "6830"), (face, got)
+        assert _ends_with(got[2][face]["power"], "6,830 W"), (face, got)
+
+
+# One card handed a first formatter and then a second, the hass otherwise the
+# same, and the text it shows after each. A formatter here also words a state
+# as the frontend's does once its translations have loaded: `words` maps a
+# state to its text, and a state it does not map is printed as it stands.
+_WORDING_SCRIPT = r"""(cases) => {
+    const tidy = (t) => t == null ? null : t.replace(/\s+/g, " ").trim();
+    const fmtOver = (words) => (st) => {
+      const u = (st.attributes || {}).unit_of_measurement;
+      const n = Number(st.state);
+      if (u && st.state !== "" && !isNaN(n)) return n.toLocaleString("en") + " " + u;
+      return Object.prototype.hasOwnProperty.call(words, st.state) ? words[st.state] : st.state;
+    };
+    const reads = {
+      status: (root) => tidy((root.querySelector(".status") || {}).textContent),
+      chips: (root) => [...root.querySelectorAll(".chip")].map((c) => tidy(c.textContent)).join("|"),
+      engine: (root) => {
+        const row = [...root.querySelectorAll(".row")].find(
+            (r) => (r.querySelector("span") || {}).textContent === "Engine");
+        return row ? tidy(row.querySelector("b").textContent) : null;
+      },
+    };
+    const out = {};
+    for (const c of cases) {
+      const el = document.createElement(c.tag);
+      document.body.appendChild(el);
+      el.setConfig({});
+      const base = window.mkHass(c.opts);
+      base.states["sensor.car_charger_connection"] = {
+          entity_id: "sensor.car_charger_connection", state: "Disconnected", attributes: {}};
+      if (c.lock) base.states["lock.car_doors"].state = c.lock;
+      base.locale = {language: "en", number_format: "language"};
+      const seen = [];
+      for (const words of c.words) {
+        const shell = el.shadowRoot.querySelector(".shell");
+        el.hass = {...base, states: {...base.states}, formatEntityState: fmtOver(words)};
+        seen.push({text: reads[c.read](el.shadowRoot),
+                   redrawn: el.shadowRoot.querySelector(".shell") !== shell});
+      }
+      out[c.name] = seen;
+      el.remove();
+    }
+    return out;
+}"""
+
+
+def test_a_new_formatter_that_words_a_state_otherwise_reaches_the_card():
+    """A formatter words a state as well as a number: a lock that is locking
+    reads Locking once the frontend's translations load, and an unavailable
+    one Unavailable (the card shows the state as it stands until then). A
+    new formatter that words a state the card shows otherwise draws the
+    card: the strip's status line, the compact card's chip, and the full
+    card's Engine row on a car with a tank, which the full card watches only
+    as one of the entities every card watches."""
+    got = _evaluate(_WORDING_SCRIPT, arg=[
+        {"name": "strip lock", "tag": "geely-card-strip", "opts": {}, "lock": "locking",
+         "read": "status", "words": [{}, {"locking": "Locking"}]},
+        {"name": "compact lock", "tag": "geely-card-compact", "opts": {}, "lock": "locking",
+         "read": "chips", "words": [{}, {"locking": "Locking"}]},
+        {"name": "strip unavailable", "tag": "geely-card-strip", "opts": {},
+         "lock": "unavailable", "read": "status",
+         "words": [{"unavailable": ""}, {"unavailable": "Unavailable"}]},
+        {"name": "full engine", "tag": "geely-card", "opts": {"fuel": {}, "engine": "running"},
+         "read": "engine", "words": [{}, {"running": "Running"}]},
+    ])
+    want = {"strip lock": ["locking", "Locking"], "compact lock": ["locking", "Locking"],
+            "strip unavailable": ["unavailable", "Unavailable"],
+            "full engine": ["running", "Running"]}
+    for name, texts in want.items():
+        assert [step["text"] for step in got[name]] == texts, (name, got[name])
+        assert got[name][1]["redrawn"], (name, got[name])
+
+
+# The unit each card prints beside its range, with the range's state text the
+# same in km and in mi.
+_RANGE_UNIT_SCRIPT = r"""(cases) => cases.map((c) => {
+    const faces = [["full", "geely-card"], ["top", "geely-card-top"],
+                   ["compact", "geely-card-compact"], ["strip", "geely-card-strip"],
+                   ["mini", "geely-card-mini"]];
+    const out = {};
+    for (const [face, tag] of faces) {
+      const el = document.createElement(tag);
+      document.body.appendChild(el);
+      el.setConfig({});
+      const base = window.mkHass({});
+      const seen = [];
+      for (const unit of ["km", "mi"]) {
+        const states = {...base.states, "sensor.car_electric_range": {
+            entity_id: "sensor.car_electric_range", state: c.state,
+            attributes: {unit_of_measurement: unit}}};
+        el.hass = {...base, states};
+        const u = el.shadowRoot.querySelector(".num.n .u, .num.rng .u, .num.n + .u");
+        seen.push(u ? u.textContent : null);
+      }
+      out[face] = seen;
+      el.remove();
+    }
+    return out;
+})"""
+
+
+def test_the_range_unit_changed_alone_reaches_every_card():
+    """The unit beside the range follows the entity's when the state's text
+    stays the same, also while the range is unavailable: the card then shows
+    a dash, with the unit beside it."""
+    got = _evaluate(_RANGE_UNIT_SCRIPT, arg=[{"state": "256"}, {"state": "unavailable"}])
+    for case in got:
+        for face, seen in case.items():
+            assert seen == ["km", "mi"], (face, case)
+
+
 # ------------------------ opt-in compact charging countdown (charging_countdown)
 
 _COMPACT_COUNTDOWN_SCRIPT = r"""(arg) => {
