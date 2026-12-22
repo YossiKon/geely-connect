@@ -2836,6 +2836,18 @@ _TIMES_SCRIPT = """(a) => {
     window.field("start").focus();
 }"""
 
+
+def _press_start(page):
+    """The mouse pressed on the start field near its left edge, clear of a
+    picker's icon, and held there."""
+    x, y = page.evaluate("""() => {
+        const r = window.field("start").getBoundingClientRect();
+        return [r.x + 6, r.y + r.height / 2];
+    }""")
+    page.mouse.move(x, y)
+    page.mouse.down()
+
+
 # What a step other than a key does.
 _TIME_STEPS = {
     # The owner clicks off the card.
@@ -2862,6 +2874,9 @@ _TIME_STEPS = {
         f.dispatchEvent(new Event("change", { bubbles: true }));
     }"""),
     "pause": lambda page: page.wait_for_timeout(600),
+    # The mouse pressed on the field, and let go.
+    "down": _press_start,
+    "up": lambda page: page.mouse.up(),
     # Two other browsers' ways of typing, as events (the gate runs
     # Chromium). Playwright's WebKit's: a key in the field, then the value
     # moved with an `input` and no `change`.
@@ -2873,8 +2888,9 @@ _TIME_STEPS = {
         f.value = "11:30";
         f.dispatchEvent(new Event("input", { bubbles: true }));
     }"""),
-    # Firefox's: the digit it held committed as the card greys the field.
-    "greychange": lambda page: page.evaluate("""() => {
+    # Firefox's: the digit it held committed with no key just before, as the
+    # card greys the field or as the mouse goes down on another part of it.
+    "commit": lambda page: page.evaluate("""() => {
         const f = window.field("start");
         f.value = "11:30";
         f.dispatchEvent(new Event("input", { bubbles: true }));
@@ -2988,10 +3004,17 @@ def test_a_time_set_with_no_key_goes_at_once_and_only_once():
     that goes to the car at once, as before. Picked after a key typed into
     the field, the picked time goes once: leaving the field after it, before
     the new time is written, sends nothing more - with no hold after the
-    send (`cooldown: 0`) to grey the field first."""
-    picked, after_a_key = _type_times([
+    send (`cooldown: 0`) to grey the field first. A press on the field, as
+    the tap that opens a phone's picker, holds back no choice made half a
+    second or more after it, and a press after a picked time has gone
+    does not send it again when the field is left before the new time is
+    written."""
+    picked, after_a_key, after_a_tap, pressed_after = _type_times([
         {"steps": ["pick", "away"]},
         {"steps": ["1", "pause", "pick", "away"], "delay": 400,
+         "cfg": {"cooldown": 0}},
+        {"steps": ["down", "up", "pause", "pick", "away"]},
+        {"steps": ["pick", "down", "up", "away"], "delay": 1500,
          "cfg": {"cooldown": 0}},
     ])
     assert picked["trail"] == [1, 1], picked
@@ -2999,6 +3022,10 @@ def test_a_time_set_with_no_key_goes_at_once_and_only_once():
     assert picked["start"] == "06:45", picked
     assert after_a_key["trail"] == [0, 0, 1, 1], after_a_key
     assert after_a_key["calls"] == [f"{_START} 06:45:00"], after_a_key
+    assert after_a_tap["trail"] == [0, 0, 0, 1, 1], after_a_tap
+    assert after_a_tap["calls"] == [f"{_START} 06:45:00"], after_a_tap
+    assert pressed_after["trail"] == [1, 1, 1, 1], pressed_after
+    assert pressed_after["calls"] == [f"{_START} 06:45:00"], pressed_after
 
 
 def test_a_typed_time_the_car_does_not_take_goes_back_to_the_car_s():
@@ -3027,20 +3054,24 @@ def test_a_typed_time_goes_as_shown_where_the_browser_holds_a_digit_or_fires_inp
     and commits it only when the owner moves on, to another part of the
     field or out of it: Enter leaves the field, so the blur sends what the
     field shows, and a stray Enter sends nothing but leaves the field too.
-    Firefox also commits a held digit as the card greys the field, with no
-    key just before it, and that is held like typing, not a picker's choice
-    to send at once. Playwright's WebKit fires `input` for each key and
-    `change` only when the time is committed: the `input` marks the field,
-    and leaving it sends the time."""
-    stray, greyed, input_only = _type_times([
+    Firefox also commits a held digit with no key just before it, as the
+    card greys the field and as the mouse goes down on another part of it,
+    and that is held like typing, not a picker's choice to send at once.
+    Playwright's WebKit fires `input` for each key and `change` only when
+    the time is committed: the `input` marks the field, and leaving it
+    sends the time."""
+    stray, greyed, clicked, input_only = _type_times([
         {"steps": ["Enter"]},
-        {"steps": ["1", "grey", "pause", "greychange", "away"]},
+        {"steps": ["1", "grey", "pause", "commit", "away"]},
+        {"steps": ["fakekey", "pause", "down", "commit", "up", "away"]},
         {"steps": ["fakekey", "inputonly", "away"]},
     ])
     assert stray["calls"] == [], stray
     assert not stray["focused"], stray
     assert stray["start"] == "09:00", stray
     assert greyed["calls"] == [], greyed
+    assert clicked["trail"] == [0, 0, 0, 0, 0, 1], clicked
+    assert clicked["calls"] == [f"{_START} 11:30:00"], clicked
     assert input_only["trail"] == [0, 0, 1], input_only
     assert input_only["calls"] == [f"{_START} 11:30:00"], input_only
 

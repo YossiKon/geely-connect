@@ -668,9 +668,11 @@
   /* How long the temperature stepper waits for the tapping to stop. */
   const TEMP_SETTLE_MS = 1100;
   /* A time field's `input` or `change` this soon after a key pressed in the
-   * field came from that key (_wireTime): the browser fires it while it
-   * handles the key, so a few milliseconds would do. A picker's choice comes
-   * with no key pressed in the field. */
+   * field, or a press of the pointer on it, came from that key or press
+   * (_wireTime): the browser fires it while it handles them, so a few
+   * milliseconds would do. A picker's choice comes with no key pressed in
+   * the field; one made this soon after the tap that opened the picker
+   * waits for the field to be left, as a typed time does. */
   const TYPED_MS = 500;
   /* The least time between the tap that arms a two-tap action and the tap
    * that confirms it, measured between the taps themselves. A double tap, or
@@ -3060,7 +3062,8 @@
      * 15:30 typed over 23:00 went to the car as 01:00 in Chromium on a
      * 24-hour field and as 15:00 in Firefox. A typed time now goes when the
      * owner leaves the field, and Enter leaves it. A time chosen with no key
-     * pressed in the field - a phone's picker - goes at once, as before.
+     * pressed in the field - a phone's picker - goes at once, as before,
+     * unless it comes within TYPED_MS of the tap that opened the picker.
      *
      * Firefox holds a digit that a second one could follow, shows it while
      * the field's value lacks it, and commits it only when the owner moves
@@ -3068,9 +3071,12 @@
      * so that what goes is what the field shows. It also commits a held
      * digit as the card greys the field, with no key just before, so a
      * change on a greyed field is held like typing (a picker's choice that
-     * lands on a greyed field waits too). A click on another part of the
-     * field half a second or more after the last key is no key, and
-     * Firefox's commit there still goes at once, as on the old card.
+     * lands on a greyed field waits too). Firefox also commits a held digit
+     * as the pointer goes down on another part of the field, however long
+     * after the last key: 1, a pause and a click on the minutes sent 13:00,
+     * and the minutes typed after it were lost, so a press of the pointer
+     * on the field counts as a key. A window that loses the focus while
+     * Firefox holds a digit has not been measured.
      * Playwright's WebKit fires `input` for each key and `change` only when
      * the time is committed, so `input` marks a typed field as well.
      *
@@ -3095,6 +3101,7 @@
         keyAt = performance.now();
         if (ev.key === "Enter") el.blur();
       });
+      el.addEventListener("pointerdown", () => { keyAt = performance.now(); });
       el.addEventListener("input", () => {
         if (typed()) this._timeTyped = el;
       });
