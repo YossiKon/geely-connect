@@ -1909,14 +1909,24 @@
      * when the card is put on the page, as the pop-up opens, and a frame
      * after the card's size changes (_watchSize). */
     _fitActions() {
-      const over = (row) => row.scrollWidth > row.clientWidth + 1;
-      this.shadowRoot.querySelectorAll(".actions").forEach((row) => {
-        if (!row.clientWidth) return;
-        row.classList.remove("snug", "tight");
-        if (!over(row)) return;
-        row.classList.add("snug");
-        if (over(row)) row.classList.replace("snug", "tight");
-      });
+      this.shadowRoot.querySelectorAll(".actions").forEach((row) =>
+        this._fitRow(row, () => row.scrollWidth > row.clientWidth + 1));
+    }
+
+    /* One row's fit, for the rows above and the strip's line: a row that is
+     * too wide (`over`) takes the first of `steps`, and while it is still too
+     * wide each next one in its place. A row with no width is not laid out
+     * and keeps the fit it had. */
+    _fitRow(row, over, steps = ["snug", "tight"]) {
+      if (!row.clientWidth) return;
+      row.classList.remove(...steps);
+      let step = null;
+      for (const next of steps) {
+        if (!over()) return;
+        if (step) row.classList.replace(step, next);
+        else row.classList.add(next);
+        step = next;
+      }
     }
 
     /* The card's size changes without a drawing - a window resized, a
@@ -4212,10 +4222,10 @@
         .dot { width:5px; height:5px; border-radius:50%; background:${ACCENT};
                flex:none; align-self:center; }
         .dot.off { background:${AMBER}; }
-        .rng { font-size:24px; }
+        .rng { font-size:24px; white-space:nowrap; }
         .rng .u { font-size:11px; color: var(--secondary-text-color); margin-left:2px; }
         .pct { font-size:12px; color: var(--secondary-text-color);
-               font-variant-numeric: tabular-nums; }
+               font-variant-numeric: tabular-nums; white-space:nowrap; }
         .status { font-size:11px; color: var(--secondary-text-color); margin-top:1px;
                   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .status.charging { color:${ACCENT}; }
@@ -4225,6 +4235,27 @@
         .act span { display:none; }
         .act svg { width:19px; height:19px; }
         .bar { margin-top:9px; }
+        /* A line too narrow for the range and the buttons (_fitActions), in
+         * three steps, each taken only when the one before is not enough.
+         * Snug: the range line keeps its width - the status line under it
+         * is left out of that width, as it ends in an ellipsis anyway - and
+         * the buttons narrow to make room, down to 24px, the least size WCAG
+         * 2.2 asks of a target. Tight: the percentages leave the line, whole
+         * rather than cut to a digit, and the buttons take back the room; the
+         * bars under the line still show the levels. The percentages keep
+         * their place in the line's height and in the accessibility tree:
+         * no width, their text clipped, and their gap taken back.
+         * Tighter: the buttons stay at 24px and the range gives way. */
+        .rowline.snug, .rowline.tight, .rowline.tighter { gap:10px; }
+        .rowline.snug .actions, .rowline.tight .actions,
+        .rowline.tighter .actions { gap:4px; }
+        .rowline.snug .left, .rowline.tight .left { flex:1 0 auto; }
+        .rowline.snug .status, .rowline.tight .status { width:0; min-width:100%; }
+        .rowline.snug .actions, .rowline.tight .actions { flex:0 1 auto; min-width:0; }
+        .rowline.snug .act, .rowline.tight .act { min-width:24px; }
+        .rowline.tighter .act { width:24px; }
+        .rowline.tight .pct, .rowline.tighter .pct { width:0; min-width:0;
+          overflow:hidden; margin-inline-start:-8px; }
         </style>
         <div class="shell">
           <div class="rowline">
@@ -4243,6 +4274,25 @@
           ${this._bars(s)}
         </div>`;
       this._wire();
+    }
+
+    /* The strip's one line holds the range line and, beside it, the buttons
+     * at 44px each. On a card too narrow for both - measured in Chromium with
+     * Arial and the default five - the range line ran under the first
+     * buttons at 376px and below, so on a 360px phone, the status line went
+     * from view at 292px, and from 275px down the last button was cut off at
+     * the card's edge. A hybrid's longer percentages wrapped first, the card
+     * growing a line at a time - in Italian from 486px - and an unavailable
+     * range, a dash, wrapped too. Neither wraps now: a line that does not fit
+     * takes the steps in the CSS above, and stays one row, so the card keeps
+     * its height. The strip's buttons carry no labels, so this line is the
+     * only row it fits; it is measured when the other cards' rows are. */
+    _fitActions() {
+      const line = this.shadowRoot.querySelector(".rowline");
+      const top = line && line.querySelector(".topline");
+      if (!top) return;
+      const over = (el) => el.scrollWidth > el.clientWidth + 1;
+      this._fitRow(line, () => over(top) || over(line), ["snug", "tight", "tighter"]);
     }
   }
 

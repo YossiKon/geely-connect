@@ -3867,13 +3867,16 @@ def test_resizing_a_card_reports_no_resize_observer_loop():
     "ResizeObserver loop completed with undelivered notifications" as a
     window error, an event rather than an exception, so a page-error
     listener does not see it. Whether a change of fit changes the height
-    depends on how the labels wrap, and so on the font: the case gives a
-    fitted row extra height, so that every change of fit changes it."""
+    depends on how the labels wrap, and so on the font - the strip's line
+    is drawn not to change it at all: the case gives a fitted row - the
+    strip's line too - extra height, so that every change of fit changes
+    it."""
     probe = """(async () => {
         const errors = [];
         window.addEventListener("error", (e) => errors.push(String(e.message)));
         el.remove();
-        for (const tag of ["geely-card", "geely-card-top", "geely-card-compact"]) {
+        for (const tag of ["geely-card", "geely-card-top", "geely-card-compact",
+                           "geely-card-strip"]) {
             for (const lang of ["en", "it"]) {
                 const card = document.createElement(tag);
                 card.style.display = "block";
@@ -3884,7 +3887,8 @@ def test_resizing_a_card_reports_no_resize_observer_loop():
                 h.locale = { language: lang };
                 card.hass = h;
                 const taller = document.createElement("style");
-                taller.textContent = ".actions.snug, .actions.tight { padding-bottom: 24px; }";
+                taller.textContent = ".actions.snug, .actions.tight, .rowline.snug,"
+                    + " .rowline.tight, .rowline.tighter { padding-bottom: 24px; }";
                 card.shadowRoot.appendChild(taller);
                 await frames(2);
                 for (const w of [280, 900, 300, 520, 260, 900]) {
@@ -4044,6 +4048,229 @@ def test_the_pop_up_fits_its_row_as_it_opens():
         assert not (row["snug"] or row["tight"] or row["past"]), got
     for row in got["narrow"]:
         assert row["tight"] and row["past"] == [], got
+
+
+# ------------------------------- the strip keeps its range clear of its buttons
+
+# The strip's line at its present width: its fit (the step it took), and in px
+# how far the range line's text - what of it has a width - reaches past the
+# first button's left edge (`under` - above 0 it is drawn under a button, and
+# at -10 it stands the line's 10px gap clear of it) and how far the last
+# button reaches past the card's content edge (`past`); the status line's
+# width, whether the percentages show, the narrowest and the widest button,
+# how far each button's left edge is from the content edge, the gap between
+# the range line's box and the first button and the gaps between the buttons,
+# the card's height, whether the button row took a fit of its own, and the
+# width of the range line's text and of the status line's.
+_STRIP_LINE = """((el) => {
+    const q = (s) => el.shadowRoot.querySelector(s);
+    const line = q(".rowline"), top = q(".topline"), shell = q(".shell");
+    const btns = [...el.shadowRoot.querySelectorAll(".actions .act")]
+        .map((b) => b.getBoundingClientRect());
+    const shown = [...top.children].map((c) => c.getBoundingClientRect())
+        .filter((r) => r.width > 0);
+    const text = Math.max(...shown.map((r) => r.right));
+    const cs = getComputedStyle(shell);
+    const edge = shell.getBoundingClientRect().right
+        - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
+    const row = q(".actions");
+    const words = document.createRange();
+    words.selectNodeContents(q(".status"));
+    return {
+        state: ["tighter", "tight", "snug"].find((c) => line.classList.contains(c)) || "loose",
+        under: Math.round(text - Math.min(...btns.map((b) => b.left))),
+        past: Math.round(Math.max(...btns.map((b) => b.right)) - edge),
+        status: Math.round(q(".status").getBoundingClientRect().width),
+        pct: q(".pct").getBoundingClientRect().width > 0,
+        narrowest: Math.min(...btns.map((b) => b.width)),
+        widest: Math.max(...btns.map((b) => b.width)),
+        lefts: btns.map((b) => Math.round(edge - b.left)),
+        gap: Math.round(Math.min(...btns.map((b) => b.left))
+            - q(".left").getBoundingClientRect().right),
+        apart: btns.slice(1).map((b, i) => Math.round(b.left - btns[i].right)),
+        height: Math.round(el.getBoundingClientRect().height),
+        rowFit: row.classList.contains("snug") || row.classList.contains("tight"),
+        rangeText: Math.round(text - top.getBoundingClientRect().left),
+        statusText: Math.round(words.getBoundingClientRect().width),
+    };
+})"""
+
+
+def test_the_strip_s_range_never_runs_under_its_buttons():
+    """The strip draws its range line and, beside it, its buttons at 44px each.
+    On a card too narrow for both the range ran under the first buttons -
+    with the default five from about 370px down, so on a 360px phone - and a
+    hybrid's longer percentages wrapped, as did a range that is unavailable,
+    the card growing a line at a time. Narrowed two pixels at a time, a line
+    that no longer fits first lets its buttons narrow (snug); once they are
+    at 24px the percentages go and the buttons take back the room (tight);
+    only once they are at 24px again does the range run under them
+    (tighter). While the buttons are narrowed the range stands the line's
+    gap clear of the first one, the gaps narrow from 14px and 6px to 10px
+    and 4px in every step, the status line shows wherever the range is
+    clear, a button reaches past the card's content edge only once the range
+    is under one, and the card keeps its height. A long status line - a car
+    driving, in Bulgarian - takes each step at the same width as a short
+    one, and the order is never reversed. The button row takes no fit of its
+    own. For a battery-only car and a hybrid, in every shipped language,
+    with the default five buttons and with two and seven, for a range that
+    is unavailable, and for percentages drawn in a taller line than the
+    range's: they keep their place in the line's height when they go."""
+    probe = """(() => {
+        const got = {};
+        el.remove();
+        const cars = { ev: {}, hybrid: { fuel: {} }, driving: { speed: "40" },
+            unavailable: { noElectric: true } };
+        const lists = { five: null, two: ["lock", "find"],
+            seven: ["lock", "heat", "cool", "climate", "trunk", "find", "refresh"] };
+        const plan = [];
+        for (const car of ["ev", "hybrid"]) {
+            for (const lang of ["en", "it", "bg", "th"]) plan.push([car, lang, "five"]);
+            for (const list of ["two", "seven"]) plan.push([car, "en", list]);
+        }
+        plan.push(["driving", "bg", "five"], ["unavailable", "en", "five"],
+            ["hybrid", "th", "five", ".pct { line-height: 2.2; }"]);
+        for (const [car, lang, list, rule] of plan) {
+            const card = document.createElement("geely-card-strip");
+            card.style.display = "block";
+            card.style.width = "700px";
+            document.body.appendChild(card);
+            card.setConfig(lists[list] ? { buttons: lists[list] } : {});
+            const h = window.mkHass(cars[car]);
+            h.locale = { language: lang };
+            card.hass = h;
+            if (rule) {
+                const taller = document.createElement("style");
+                taller.textContent = rule;
+                card.shadowRoot.appendChild(taller);
+            }
+            const seen = [], steps = {}, faults = [], heights = new Set();
+            let first = null, prev = null;
+            for (let w = 700; w >= 120; w -= 2) {
+                card.style.width = w + "px";
+                card._fitActions();
+                const s = (%s)(card);
+                const fault = (why) => faults.push([w, why, s]);
+                first = first || s;
+                if (seen[seen.length - 1] !== s.state) {
+                    seen.push(s.state);
+                    steps[s.state] = w;
+                    if (prev && prev.state !== "loose" && prev.narrowest > 25.5) {
+                        fault("a step taken before the buttons were at 24px");
+                    }
+                }
+                heights.add(s.height);
+                const narrowed = s.state === "snug" || s.state === "tight";
+                if (s.narrowest < 23.5) fault("a button narrower than 24px");
+                if (s.pct !== (s.state === "loose" || s.state === "snug")) {
+                    fault("the percentages shown in the wrong step");
+                }
+                if (narrowed && (-s.under < 9 || (s.narrowest < 43.5 && -s.under > 11))) {
+                    fault("the range not the line's gap clear of narrowed buttons");
+                }
+                if (s.under > 0 && (s.state !== "tighter" || s.widest > 24.5)) {
+                    fault("the range under a button before the last step");
+                }
+                if (s.past > 1 && s.under <= 0) fault("a button past the edge, the range clear");
+                if (s.under <= 0 && s.status < 1) fault("no status line");
+                if (s.rowFit) fault("the button row took a fit");
+                const fitted = s.state !== "loose";
+                if (s.gap !== (fitted ? 10 : 14) || s.apart.some((a) => a !== (fitted ? 4 : 6))) {
+                    fault("the gaps");
+                }
+                prev = s;
+            }
+            got[[car, lang, list, rule ? "tall" : ""].join(" ").trim()] = {
+                seen, steps, faults, heights: [...heights], first };
+            card.remove();
+        }
+        return got;
+    })()""" % _STRIP_LINE
+    got = _mount_wide("geely-card-strip", 700, "en", probe)
+    assert len(got) == 15, got
+    for name, found in got.items():
+        assert found["faults"] == [], (name, found["faults"][:3])
+        assert len(found["heights"]) == 1, (name, found["heights"])
+        assert found["seen"] == ["loose", "snug", "tight", "tighter"], (name, found["seen"])
+    driving, parked = got["driving bg five"], got["ev bg five"]
+    assert driving["first"]["statusText"] > driving["first"]["rangeText"], driving["first"]
+    assert driving["steps"] == parked["steps"], (driving["steps"], parked["steps"])
+
+
+def test_a_strip_that_fits_is_left_as_it_was():
+    """At 900px the strip's line fits, so it is drawn as it always was: its
+    buttons 44px wide and 6px apart, the last one ending at the card's
+    content edge, and the percentages beside the range - a hybrid's too."""
+    probe = """(() => {
+        const got = {};
+        for (const car of [{}, { fuel: {} }]) {
+            const h = window.mkHass(car);
+            h.locale = { language: "en" };
+            el.hass = h;
+            got[car.fuel ? "hybrid" : "ev"] = (%s)(el);
+        }
+        return got;
+    })()""" % _STRIP_LINE
+    got = _mount_wide("geely-card-strip", 900, "en", probe)
+    for car, line in got.items():
+        assert line["state"] == "loose" and line["pct"], (car, line)
+        assert line["narrowest"] == 44 and line["past"] == 0, (car, line)
+        assert line["lefts"] == [44 + 50 * i for i in range(4, -1, -1)], (car, line)
+        assert line["under"] < 0 and not line["rowFit"], (car, line)
+
+
+def test_the_strip_s_line_is_fitted_as_it_goes_on_and_as_it_resizes():
+    """The strip's line is measured where the other cards' rows are: as the
+    card goes on the page - drawn before, where nothing can be measured, it
+    is fitted from the first frame - and a frame after its size changes."""
+    got = _evaluate("""async () => {
+        const frames = (n) => new Promise((done) => {
+            const step = (k) => k ? requestAnimationFrame(() => step(k - 1)) : done();
+            step(n);
+        });
+        document.body.style.margin = "0";
+        const box = document.createElement("div");
+        box.style.width = "200px";
+        document.body.appendChild(box);
+        const el = document.createElement("geely-card-strip");
+        el.style.display = "block";
+        el.setConfig({});
+        const h = window.mkHass({});
+        h.locale = { language: "en" };
+        el.hass = h;
+        box.appendChild(el);
+        const state = () => (%s)(el).state;
+        const until = async (want) => {
+            for (let i = 0; i < 30 && state() !== want; i++) await frames(1);
+            return state();
+        };
+        const out = { onArrival: state() };
+        box.style.width = "900px";
+        out.widened = await until("loose");
+        box.style.width = "330px";
+        out.narrowed = await until("snug");
+        return out;
+    }""" % _STRIP_LINE)
+    assert got == {"onArrival": "tighter", "widened": "loose", "narrowed": "snug"}, got
+
+
+def test_a_hidden_strip_keeps_its_fit():
+    """A strip that is hidden - on a view not shown, say - has no width to
+    measure, so a measure then keeps the fit it had, and the strip shows
+    fitted again from its first frame rather than drawn loose until the
+    next measure."""
+    probe = """(() => {
+        const state = () => (%s)(el).state;
+        el.style.width = "330px";
+        el._fitActions();
+        const before = state();
+        el.style.display = "none";
+        el._fitActions();
+        el.style.display = "block";
+        return { before, after: state() };
+    })()""" % _STRIP_LINE
+    got = _mount_wide("geely-card-strip", 900, "en", probe)
+    assert got == {"before": "snug", "after": "snug"}, got
 
 
 # ------------------------------------------ #83: the strip's buttons are yours

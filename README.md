@@ -290,7 +290,13 @@ resources only when it loads
   narrow phone - its labels first set their letters closer. If the row
   still does not fit, its buttons share the width equally and a label too
   long for its button ends in "…", instead of the last buttons running past
-  the card's edge. A row that fits is left as it was.
+  the card's edge. A row that fits is left as it was. The strip card keeps
+  its one row and its height: when the range and its buttons no longer fit
+  side by side, the buttons first narrow, down to 24px, and if that is not
+  enough the percentages beside the range make way - the bars under it
+  still show the levels. Only on a card narrower still, such as a strip at
+  half a section's width, does the range run under the buttons; fewer
+  buttons (`buttons:`) leave it room there.
 
 **The full card while the car is being driven**, and **the same card on a
 battery-only car and on a plug-in hybrid**:
