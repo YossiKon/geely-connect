@@ -269,7 +269,11 @@ resources only when it loads
 - **The keyboard.** Enter arms a button and, pressed again, confirms it; the
   focus stays on the button in between. A held key does not repeat a press.
   The pop-up and the compact card's windows menu open with the focus on
-  themselves rather than on a button, so a stray Enter sends nothing.
+  themselves rather than on a button, so a stray Enter sends nothing. A
+  time typed into the schedule's start or end goes to the car once, when
+  you leave the field; Enter leaves it, and so does closing the pop-up. A
+  new reading, or anything else that draws the card again before you
+  leave, puts the car's time back. A time set in a picker goes at once.
 - **Not another integration's entity.** An id that Home Assistant's registry
   gives to another integration is skipped, even where the card expects its
   own entity, so a template entity registered there is not used either. An

@@ -667,6 +667,11 @@
   const DEFAULT_COOLDOWN_S = 3;
   /* How long the temperature stepper waits for the tapping to stop. */
   const TEMP_SETTLE_MS = 1100;
+  /* A time field's `input` or `change` this soon after a key pressed in the
+   * field came from that key (_wireTime): the browser fires it while it
+   * handles the key, so a few milliseconds would do. A picker's choice comes
+   * with no key pressed in the field. */
+  const TYPED_MS = 500;
   /* The least time between the tap that arms a two-tap action and the tap
    * that confirms it, measured between the taps themselves. A double tap, or
    * a click that bounces, puts its second half on the "sure?" the first half
@@ -1818,6 +1823,7 @@
       this._retryTimers = new Set();
       this._sig = "";
       this._fmtFn = null;          // the formatter the next update is compared with (set hass)
+      this._timeTyped = null;      // the time field typed into, its time not sent yet (_wireTime)
       this._wasRemoved = false;    // taken off the page since (connectedCallback)
       this._tickWanted = false;    // the last drawing showed a countdown (_ensureMinuteTick)
       this._sizeWatch = null;      // measures the action rows again on a resize (_watchSize)
@@ -1864,6 +1870,9 @@
       this._armed = null;
       // A charging countdown must not keep re-rendering a removed card.
       this._ensureMinuteTick(false);
+      // A time typed into a field and not sent leaves with the field
+      // (_wireTime).
+      this._timeTyped = null;
       // The expand dialog lives in document.body, so it will not be removed
       // with the card's own DOM - take it with us.
       this._dropExpandDialog();
@@ -2060,6 +2069,9 @@
     /* A render that throws would leave the card picker's preview spinning
      * forever - fail visibly instead. */
     _safeRender() {
+      // A drawing puts each time field back to the car's time, so a time
+      // typed into one and not sent yet is given up with it (_wireTime).
+      this._timeTyped = null;
       try {
         this._render();
         this._wirePhoto();
@@ -3032,14 +3044,95 @@
         el.addEventListener("click", (ev) => this._onAction(
           el.dataset.act, false, ev.timeStamp || performance.now())));
       this.shadowRoot.querySelectorAll("input[data-time]").forEach((el) =>
-        el.addEventListener("change", () => {
-          if (/^\d\d:\d\d$/.test(el.value)) {
-            this._call("time", "set_value", el.dataset.time, { time: `${el.value}:00` });
-          }
-        }));
+        this._wireTime(el));
       // Two reasons the controls stand down, and they read the same: the car is
       // moving, or it is still working through the last command.
       this._applyGate();
+    }
+
+    /* The schedule's start or end (_chargingControls) goes to the car once,
+     * when the owner is done with the field.
+     *
+     * Chromium and Firefox fire `change` while a time is typed, each time
+     * the field holds a whole time: Chromium after every key, Firefox after
+     * the hour and after the minutes. The card sent each one, and the hold
+     * after a command (_send) greyed the field and lost the keys after it:
+     * 15:30 typed over 23:00 went to the car as 01:00 in Chromium on a
+     * 24-hour field and as 15:00 in Firefox. A typed time now goes when the
+     * owner leaves the field, and Enter leaves it. A time chosen with no key
+     * pressed in the field - a phone's picker - goes at once, as before.
+     *
+     * Firefox holds a digit that a second one could follow, shows it while
+     * the field's value lacks it, and commits it only when the owner moves
+     * on, to another part of the field or out of it: Enter blurs the field,
+     * so that what goes is what the field shows. It also commits a held
+     * digit as the card greys the field, with no key just before, so a
+     * change on a greyed field is held like typing (a picker's choice that
+     * lands on a greyed field waits too). A click on another part of the
+     * field half a second or more after the last key is no key, and
+     * Firefox's commit there still goes at once, as on the old card.
+     * Playwright's WebKit fires `input` for each key and `change` only when
+     * the time is committed, so `input` marks a typed field as well.
+     *
+     * Only a blur that leaves the field on the page, live and no longer
+     * focused, is the owner leaving it: the browser also blurs a field that
+     * the card greys (_applyGate), Chromium one that a drawing removes, and
+     * a window that loses the focus blurs its field. Closing the pop-up
+     * leaves the field. A drawing gives the typed time up (_safeRender), and
+     * so does the card leaving the page; a field greyed while a time is
+     * typed goes on showing it, unsent, and it goes if the owner comes back
+     * to the field and leaves it.
+     */
+    _wireTime(el) {
+      let keyAt = -Infinity;
+      const typed = () => performance.now() - keyAt < TYPED_MS;
+      const done = () => {
+        if (this._timeTyped !== el) return;
+        this._timeTyped = null;
+        this._sendTime(el);
+      };
+      el.addEventListener("keydown", (ev) => {
+        keyAt = performance.now();
+        if (ev.key === "Enter") el.blur();
+      });
+      el.addEventListener("input", () => {
+        if (typed()) this._timeTyped = el;
+      });
+      el.addEventListener("change", () => {
+        if (typed() || el.disabled) {
+          this._timeTyped = el;
+          return;
+        }
+        if (this._timeTyped === el) this._timeTyped = null;
+        this._sendTime(el);
+      });
+      el.addEventListener("blur", () => queueMicrotask(() => {
+        if (el.isConnected && !el.disabled
+            && this.shadowRoot.activeElement !== el) done();
+      }));
+    }
+
+    /* Send a time field's time to the car: a whole time, and not the one
+     * the car has. Not sent (_send: the controls held, the car moving) or
+     * refused, the field goes back to the car's time rather than go on
+     * showing one the car does not have - unless the owner has typed into
+     * it again meanwhile. */
+    _sendTime(el) {
+      const suffix = el.dataset.time;
+      const car = () => {
+        const st = this._st(`time.${suffix}`);
+        return st && /^\d\d:\d\d/.test(st.state) ? st.state.slice(0, 5) : null;
+      };
+      const back = () => {
+        const was = car();
+        if (this._timeTyped !== el && el.isConnected && was != null) el.value = was;
+      };
+      if (!/^\d\d:\d\d$/.test(el.value) || el.value === car()) {
+        back();
+        return;
+      }
+      this._call("time", "set_value", suffix, { time: `${el.value}:00` })
+        .then((out) => { if (out === NOT_SENT) back(); }, back);
     }
 
     /* Grey out or restore every control, on the DOM that is already there.

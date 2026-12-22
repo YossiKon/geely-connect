@@ -2787,6 +2787,264 @@ def test_a_held_enter_neither_confirms_nor_loses_the_button():
     assert got["menu_fresh"] == ["open_cover"], got
 
 
+# ---------------------------------- a time typed into the schedule's fields
+
+# A card with Scheduled Charging on, its start at 09:00 and its end at 07:00,
+# its start field focused, and a button off the card to click away to. The
+# fake answers time.set_value as Home Assistant does with this integration:
+# the call returns once the new time is written (time.py writes it at once,
+# ahead of the car), and the card is handed that state and drawn again.
+# `refuse` fails every call instead, as a refusal from the car does, and
+# `delay` is how long either takes. The browser draws the field with its own
+# clock, 12- or 24-hour, whatever the page's language, and a 12-hour field
+# keeps the half of the day it had: the times typed below are all before
+# noon, so they read the same on either.
+_TIMES_SCRIPT = """(a) => {
+    const el = document.createElement(a.tag);
+    document.body.appendChild(el);
+    if (!document.getElementById("away")) {
+        const away = document.createElement("button");
+        away.id = "away";
+        away.textContent = "away";
+        document.body.prepend(away);
+    }
+    el.setConfig(a.cfg || {});
+    let h = window.mkHass({});
+    const put = (id, state) => { h.states[id] = { entity_id: id, state, attributes: {} }; };
+    put("switch.car_scheduled_charging", "on");
+    put("time.car_scheduled_charging_start", "09:00:00");
+    put("time.car_scheduled_charging_end", "07:00:00");
+    const calls = [];
+    const give = (id, state) => {
+        h = { ...h, states: { ...h.states, [id]: { ...h.states[id], state } } };
+        el.hass = h;
+    };
+    h.callService = (domain, service, data) => {
+        calls.push(`${domain}.${service} ${data.entity_id} ${data.time}`);
+        return new Promise((done, fail) => setTimeout(() => {
+            if (a.refuse) return fail({ message: "refused" });
+            give(data.entity_id, data.time);
+            done();
+        }, a.delay || 20));
+    };
+    el.hass = h;
+    window.card = el;
+    window.calls = calls;
+    window.give = give;
+    window.field = (which) => el.shadowRoot.querySelector(
+        `input[data-time="scheduled_charging_${which}"]`);
+    window.field("start").focus();
+}"""
+
+# What a step other than a key does.
+_TIME_STEPS = {
+    # The owner clicks off the card.
+    "away": lambda page: page.click("#away"),
+    "focus": lambda page: page.evaluate("() => window.field('start').focus()"),
+    # A battery level the card has not drawn, as from a poll: it draws.
+    "redraw": lambda page: page.evaluate("() => window.give('sensor.car_battery', '62')"),
+    # The hold a command starts (_send), without greying the field.
+    "hold": lambda page: page.evaluate(
+        "() => { window.card._holdUntil = Date.now() + 60000; }"),
+    # The field greyed (_applyGate), as for a busy retry, with nothing held.
+    "grey": lambda page: page.evaluate("""() => {
+        window.card._visualHoldUntil = Date.now() + 60000;
+        window.card._applyGate();
+    }"""),
+    # A blur that leaves the focus on the field: the window losing it.
+    "winblur": lambda page: page.evaluate(
+        "() => window.field('start').dispatchEvent(new FocusEvent('blur'))"),
+    # A picker's choice: the time set, with no key pressed in the field.
+    "pick": lambda page: page.evaluate("""() => {
+        const f = window.field("start");
+        f.value = "06:45";
+        f.dispatchEvent(new Event("input", { bubbles: true }));
+        f.dispatchEvent(new Event("change", { bubbles: true }));
+    }"""),
+    "pause": lambda page: page.wait_for_timeout(600),
+    # Two other browsers' ways of typing, as events (the gate runs
+    # Chromium). Playwright's WebKit's: a key in the field, then the value
+    # moved with an `input` and no `change`.
+    "fakekey": lambda page: page.evaluate(
+        "() => window.field('start').dispatchEvent("
+        "new KeyboardEvent('keydown', { key: '1', bubbles: true }))"),
+    "inputonly": lambda page: page.evaluate("""() => {
+        const f = window.field("start");
+        f.value = "11:30";
+        f.dispatchEvent(new Event("input", { bubbles: true }));
+    }"""),
+    # Firefox's: the digit it held committed as the card greys the field.
+    "greychange": lambda page: page.evaluate("""() => {
+        const f = window.field("start");
+        f.value = "11:30";
+        f.dispatchEvent(new Event("input", { bubbles: true }));
+        f.dispatchEvent(new Event("change", { bubbles: true }));
+    }"""),
+    # The card taken off the page; and taken off and put back in one go, as
+    # Home Assistant's masonry view moves its cards.
+    "remove": lambda page: page.evaluate("() => window.card.remove()"),
+    "move": lambda page: page.evaluate("""() => {
+        const c = window.card, p = c.parentNode;
+        p.removeChild(c);
+        p.appendChild(c);
+    }"""),
+}
+
+
+def _type_times(runs, *, tag="geely-card"):
+    """Each run mounts a card (_TIMES_SCRIPT, with the run's `refuse`,
+    `delay` and `cfg`) and takes its `steps` in turn: _TIME_STEPS' names,
+    and any other name is a key pressed on the keyboard. Gives, for each
+    run, the number of calls after each step, the calls, and the start
+    field's time and whether it has the focus at the end."""
+    def act(page):
+        out = []
+        for run in runs:
+            page.evaluate(_TIMES_SCRIPT, {"tag": tag, **run, "steps": None})
+            trail = []
+            for step in run["steps"]:
+                if step in _TIME_STEPS:
+                    _TIME_STEPS[step](page)
+                else:
+                    page.keyboard.press(step)
+                trail.append(page.evaluate("() => window.calls.length"))
+            page.wait_for_timeout(run["delay"] + 600 if run.get("delay") else 150)
+            out.append({"trail": trail,
+                        "calls": page.evaluate("() => window.calls.slice()"),
+                        "start": page.evaluate("() => window.field('start').value"),
+                        "focused": page.evaluate(
+                            "() => window.card.shadowRoot.activeElement"
+                            " === window.field('start')")})
+        return out
+    return _with_page(act)
+
+
+_START = "time.set_value time.car_scheduled_charging_start"
+
+
+def test_a_typed_time_goes_to_the_car_once_when_its_field_is_left():
+    """Chromium fires `change` after each key in a time field that then holds
+    a whole time, and the card sent each: 15:30 typed over 23:00 went to the
+    car as 01:00, and the hold after it greyed the field and lost the other
+    keys (Firefox sent 15:00 the same way). Now nothing goes while a time is
+    typed, and leaving the field sends it once, on the full and the top
+    card."""
+    for tag in ("geely-card", "geely-card-top"):
+        got, = _type_times([{"steps": ["1", "1", "3", "0", "away"]}], tag=tag)
+        assert got["trail"] == [0, 0, 0, 0, 1], (tag, got)
+        assert got["calls"] == [f"{_START} 11:30:00"], (tag, got)
+        assert got["start"] == "11:30", (tag, got)
+
+
+def test_enter_or_the_arrows_send_once_and_a_field_left_as_it_was_sends_nothing():
+    """Enter sends a typed time too, once, and the arrow keys, which step the
+    hour and fired `change` at each step, send the time they end on once the
+    field is left. A field left untouched, or with the car's own time typed
+    again, or with a time no longer whole, sends nothing and shows the car's
+    time."""
+    enter, arrows, untouched, same, cleared = _type_times([
+        {"steps": ["0", "6", "4", "5", "Enter", "away"]},
+        {"steps": ["ArrowUp", "ArrowUp", "away"]},
+        {"steps": ["away"]},
+        {"steps": ["0", "9", "0", "0", "away"]},
+        {"steps": ["Backspace", "away"]},
+    ])
+    assert enter["trail"] == [0, 0, 0, 0, 1, 1], enter
+    assert enter["calls"] == [f"{_START} 06:45:00"], enter
+    assert arrows["trail"] == [0, 0, 1], arrows
+    assert arrows["calls"] == [f"{_START} 11:00:00"], arrows
+    for got in (untouched, same, cleared):
+        assert got["calls"] == [], got
+        assert got["start"] == "09:00", got
+
+
+def test_a_drawing_or_a_greyed_field_under_a_typed_time_sends_nothing():
+    """A drawing puts the field back to the car's time, and the focus goes
+    with the old field, so a half-typed time is given up, not sent. Chromium
+    also blurs a field the card greys, one a drawing removes and one on a
+    card taken off the page or moved, and a window losing the focus blurs
+    its field: none of them is the owner leaving it - the owner leaving the
+    field after a window's blur still sends the time. On the old card the
+    first key had gone to the car each time."""
+    redrawn, greyed, window, removed, moved = _type_times([
+        {"steps": ["1", "1", "redraw", "3", "0", "away"]},
+        {"steps": ["1", "1", "3", "0", "grey", "away"]},
+        {"steps": ["1", "1", "3", "0", "winblur", "away"]},
+        {"steps": ["1", "1", "3", "0", "remove", "away"]},
+        {"steps": ["1", "1", "3", "0", "move", "away"]},
+    ])
+    assert redrawn["calls"] == [], redrawn
+    assert redrawn["start"] == "09:00", redrawn
+    assert greyed["calls"] == [], greyed
+    assert window["trail"] == [0, 0, 0, 0, 0, 1], window
+    assert window["calls"] == [f"{_START} 11:30:00"], window
+    assert removed["calls"] == [], removed
+    assert moved["calls"] == [], moved
+    assert moved["start"] == "09:00", moved
+
+
+def test_a_time_set_with_no_key_goes_at_once_and_only_once():
+    """A phone's picker sets the time with no key pressed in the field, and
+    that goes to the car at once, as before. Picked after a key typed into
+    the field, the picked time goes once: leaving the field after it, before
+    the new time is written, sends nothing more - with no hold after the
+    send (`cooldown: 0`) to grey the field first."""
+    picked, after_a_key = _type_times([
+        {"steps": ["pick", "away"]},
+        {"steps": ["1", "pause", "pick", "away"], "delay": 400,
+         "cfg": {"cooldown": 0}},
+    ])
+    assert picked["trail"] == [1, 1], picked
+    assert picked["calls"] == [f"{_START} 06:45:00"], picked
+    assert picked["start"] == "06:45", picked
+    assert after_a_key["trail"] == [0, 0, 1, 1], after_a_key
+    assert after_a_key["calls"] == [f"{_START} 06:45:00"], after_a_key
+
+
+def test_a_typed_time_the_car_does_not_take_goes_back_to_the_car_s():
+    """Refused, or not sent because the controls are held, a typed time goes
+    back to the car's in the field: the old card left a refused one there,
+    as though the car had it. A refusal that comes after the owner has typed
+    into the field again leaves the new typing alone."""
+    refused, held, typed_again = _type_times([
+        {"steps": ["1", "1", "3", "0", "away"], "refuse": True},
+        {"steps": ["1", "1", "3", "0", "hold", "away"]},
+        {"steps": ["1", "1", "3", "0", "away", "focus", "0", "6"],
+         "refuse": True, "delay": 1500, "cfg": {"cooldown": 0}},
+    ])
+    assert refused["calls"] == [f"{_START} 11:30:00"], refused
+    assert refused["start"] == "09:00", refused
+    assert held["calls"] == [], held
+    assert held["start"] == "09:00", held
+    assert typed_again["calls"] == [f"{_START} 11:30:00"], typed_again
+    assert typed_again["start"] == "06:30", typed_again
+
+
+def test_a_typed_time_goes_as_shown_where_the_browser_holds_a_digit_or_fires_input_only():
+    """The gate runs Chromium; events stand in here for two browsers that
+    type a time otherwise, both measured by hand. Firefox holds a digit that
+    a second one could follow, shows it while the field's value lacks it,
+    and commits it only when the owner moves on, to another part of the
+    field or out of it: Enter leaves the field, so the blur sends what the
+    field shows, and a stray Enter sends nothing but leaves the field too.
+    Firefox also commits a held digit as the card greys the field, with no
+    key just before it, and that is held like typing, not a picker's choice
+    to send at once. Playwright's WebKit fires `input` for each key and
+    `change` only when the time is committed: the `input` marks the field,
+    and leaving it sends the time."""
+    stray, greyed, input_only = _type_times([
+        {"steps": ["Enter"]},
+        {"steps": ["1", "grey", "pause", "greychange", "away"]},
+        {"steps": ["fakekey", "inputonly", "away"]},
+    ])
+    assert stray["calls"] == [], stray
+    assert not stray["focused"], stray
+    assert stray["start"] == "09:00", stray
+    assert greyed["calls"] == [], greyed
+    assert input_only["trail"] == [0, 0, 1], input_only
+    assert input_only["calls"] == [f"{_START} 11:30:00"], input_only
+
+
 def test_an_entity_registered_to_another_integration_is_never_used():
     """The card joins the prefix and a suffix into an id and used whatever
     held it. A template lock, or another car's integration, registered at
