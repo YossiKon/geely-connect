@@ -2231,7 +2231,8 @@
           return st.state;
         })
         .join("|") + `|${this._armed || ""}|${this._pendingTemp}`
-        + `|${this._waiting() ? "wait" : ""}|${this._lang(hass)}`;
+        + `|${this._waiting() ? "wait" : ""}|${this._lang(hass)}`
+        + `|${JSON.stringify(this._clockOptions(hass))}`;
     }
 
     /* The frontend's own language, resolved the same way for `_signature()`
@@ -2244,6 +2245,44 @@
     _lang(hass) {
       return ((hass && ((hass.locale && hass.locale.language) || hass.language)) || "en")
         .split("-")[0].toLowerCase();
+    }
+
+    /* How a time of day reads on these cards - the charging countdown's
+     * ready time, Complete at and Synced - resolved the same way for
+     * `_clock()` and `_signature()`, which folds it in for the reason it
+     * folds in `_lang()`: a change in the profile moves no entity.
+     * Home Assistant shows a time with the clock and in the zone the
+     * user's profile picks (the frontend's format_time.ts). These cards
+     * took the browser's own: a profile set to 24 hours read 10:30 AM in
+     * a US-English browser, one set to 12 hours read 15:30 in a British
+     * one, and one set to the server's time zone read the browser's hour
+     * wherever the two zones differ. Those choices are followed now - the
+     * 12- or 24-hour clock as an hourCycle, as the frontend sets it
+     * (midnight reads 00:05) - while a profile left on its language's
+     * format or the system's keeps the browser's clock, as before. */
+    _clockOptions(hass) {
+      const locale = (hass && hass.locale) || {};
+      const opts = { hour: "2-digit", minute: "2-digit" };
+      if (locale.time_format === "12") opts.hourCycle = "h12";
+      else if (locale.time_format === "24") opts.hourCycle = "h23";
+      const server = hass && hass.config && hass.config.time_zone;
+      if (locale.time_zone === "server" && server && typeof server === "string") {
+        opts.timeZone = server;
+      }
+      return opts;
+    }
+
+    /* A time of day, as above. A zone the browser does not know throws,
+     * and a throw here would leave the card blank: the browser's own zone
+     * then, with the clock still the one the profile picks. */
+    _clock(d) {
+      const opts = this._clockOptions(this._hass);
+      try {
+        return d.toLocaleTimeString([], opts);
+      } catch (err) {
+        delete opts.timeZone;
+        return d.toLocaleTimeString([], opts);
+      }
     }
 
     /* How long to hold the controls after a command, in milliseconds.
@@ -3793,7 +3832,7 @@
         if (chargeComplete && OK(chargeComplete)) {
           const d = new Date(chargeComplete.state);
           if (!isNaN(d)) {
-            const at = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+            const at = this._clock(d);
             const mins = Math.max(0, Math.round((d.getTime() - Date.now()) / 60000));
             const left = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
             return this._t("chip.charge_ready", "Ready {at} · {left} left", { at, left });
@@ -4066,7 +4105,7 @@
               value: (() => { const st = this._st("sensor.charge_complete");
                 if (!OK(st)) return "—";
                 const d = new Date(st.state);
-                return isNaN(d) ? st.state : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                return isNaN(d) ? st.state : this._clock(d);
               })() })}
             ${this._row(this._t("row.range_at_full", "Range at 100%"), this._st("sensor.range_at_full_charge"))}
             ${sched ? this._row(this._t("row.schedule", "Schedule"), null, { value: sched }) : ""}
@@ -4118,7 +4157,7 @@
               if (!OK(st)) return "";
               const d = new Date(st.state);
               return isNaN(d) ? "" : this._t("label.synced", "Synced {time}",
-                { time: d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
+                { time: this._clock(d) });
             })()}</span>
           </div>
         </div>`;
@@ -4725,7 +4764,7 @@
               value: (() => { const st = this._st("sensor.charge_complete");
                 if (!OK(st)) return "—";
                 const dte = new Date(st.state);
-                return isNaN(dte) ? st.state : dte.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                return isNaN(dte) ? st.state : this._clock(dte);
               })() })}
             ${this._row(this._t("row.range_at_full", "Range at 100%"), this._st("sensor.range_at_full_charge"))}
             ${sched ? this._row(this._t("row.schedule", "Schedule"), null, { value: sched }) : ""}
@@ -4768,7 +4807,7 @@
               if (!OK(st)) return "";
               const dte = new Date(st.state);
               return isNaN(dte) ? "" : this._t("label.synced", "Synced {time}",
-                { time: dte.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
+                { time: this._clock(dte) });
             })()}</span>
           </div>
         </div>`;

@@ -285,6 +285,11 @@ resources only when it loads
   translation has a gap. A Lovelace card cannot read the integration's
   `translations/` files, so the cards carry their own table: adding a language
   is one `STR` block in `geely-card.js`, and a PR for yours is welcome.
+- **Your clock.** The compact card's ready time and the Complete at and
+  Synced times of the full and top cards follow the 12- or 24-hour clock
+  set in your Home Assistant profile, and its server time zone when the
+  profile picks that. With the profile's time format left on the
+  language's own, they keep your browser's clock.
 - **A narrow card.** When a row of buttons in the full, top or compact card
   no longer fits the card's width - long words in some languages, or a
   narrow phone - its labels first set their letters closer. If the row
