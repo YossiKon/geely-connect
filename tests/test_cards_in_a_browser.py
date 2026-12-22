@@ -1390,6 +1390,150 @@ def test_the_charging_banner_fallback_still_shows_power():
         assert "6.83 kW" in text, (tag, text)
 
 
+# ------------------------------ the charging power in the unit its owner picked
+
+# Where each card shows the charging power: the full and top cards' status
+# line, the compact card's chip, the line its countdown moves the power to,
+# and the strip and mini cards' status line. Each case is one state of
+# Charging Power; `fmt` is what the stand-in for the frontend's
+# formatEntityState answers, whatever it is asked.
+_POWER_UNIT_SCRIPT = r"""(cases) => {
+    const tidy = (t) => t == null ? null : t.replace(/\s+/g, " ").trim();
+    const cards = [["full", "geely-card", {}], ["top", "geely-card-top", {}],
+                   ["compact", "geely-card-compact", {}],
+                   ["countdown", "geely-card-compact", {charging_countdown: true}],
+                   ["strip", "geely-card-strip", {}], ["mini", "geely-card-mini", {}]];
+    const out = {};
+    for (const c of cases) {
+      out[c.name] = {};
+      for (const [name, tag, cfg] of cards) {
+        const el = document.createElement(tag);
+        document.body.appendChild(el);
+        el.setConfig(cfg);
+        const hass = window.mkHass({});
+        const attributes = {device_class: "power"};
+        if (c.unit !== null) attributes.unit_of_measurement = c.unit;
+        hass.states["sensor.car_charging_power"] = {
+            entity_id: "sensor.car_charging_power", state: c.state, attributes};
+        if (c.conn) {
+          hass.states["sensor.car_charger_connection"] = {
+              entity_id: "sensor.car_charger_connection", state: c.conn,
+              attributes: {}};
+        }
+        if (c.fmt) hass.formatEntityState = () => c.fmt;
+        el.hass = hass;
+        const root = el.shadowRoot;
+        const at = root.querySelector(name === "compact" ? ".chip.on" : ".status");
+        out[c.name][name] = {
+            text: at ? tidy(at.textContent) : null,
+            charging: !!el._carState().charging,
+            plugged: [...root.querySelectorAll(".chip")]
+                .some((x) => x.textContent.includes("Plugged in")),
+            markup: !!root.querySelector(".status u, .chip u"),
+        };
+        el.remove();
+      }
+    }
+    return out;
+}"""
+
+_SMALL_POWER_CARDS = ("compact", "countdown", "strip", "mini")
+
+
+def _ends_with(text, value):
+    """The text ends in `value`, as a word of its own: the compact card's
+    chip holds the power alone, the status lines hold it after a dot."""
+    return bool(text) and re.search(
+        r"(?:^|\s)" + re.escape(value) + r"$", text) is not None
+
+
+def test_the_charging_power_reads_in_its_own_unit_on_every_card():
+    """The compact, strip and mini cards wrote the number with " kW" after it
+    whatever unit the entity was shown in - the full and top cards stopped
+    doing so in #49 - so an owner who set Charging Power to W read 6830 W as
+    "6830.0 kW". In another unit they now print it as Home Assistant does;
+    in kW, or with no unit, they keep their one decimal, even where Home
+    Assistant would print two."""
+    got = _evaluate(_POWER_UNIT_SCRIPT, arg=[
+        {"name": "W", "state": "6830", "unit": "W", "conn": None, "fmt": "6,830 W"},
+        {"name": "W raw", "state": "6830", "unit": "W", "conn": None, "fmt": None},
+        {"name": "kW", "state": "7.68", "unit": "kW", "conn": None, "fmt": "7.68 kW"},
+        {"name": "no unit", "state": "7.68", "unit": None, "conn": None, "fmt": "7.68"},
+        {"name": "MW", "state": "0.00768", "unit": "MW", "conn": None,
+         "fmt": "0.00768 MW"},
+    ])
+    for card, seen in got["W"].items():
+        assert seen["charging"] and _ends_with(seen["text"], "6,830 W"), (card, seen)
+        assert "kW" not in seen["text"], (card, seen)
+    for card, seen in got["W raw"].items():
+        assert _ends_with(seen["text"], "6830 W"), (card, seen)
+    for card in ("full", "top"):
+        assert _ends_with(got["kW"][card]["text"], "7.68 kW"), got["kW"][card]
+    for card in _SMALL_POWER_CARDS:
+        assert _ends_with(got["kW"][card]["text"], "7.7 kW"), (card, got["kW"][card])
+        assert _ends_with(got["no unit"][card]["text"], "7.7 kW"), (
+            card, got["no unit"][card])
+    # 7.68 kW is 0.00768 MW, which the bare number put short of 0.3: with no
+    # connection field saying Charging, the car read as not charging at all.
+    for card, seen in got["MW"].items():
+        assert seen["charging"] and _ends_with(seen["text"], "0.00768 MW"), (card, seen)
+
+
+def test_charging_starts_above_0_3_kw_in_any_unit():
+    """Above 0.3 kW the car counts as charging whatever the connection field
+    says (#10's fast charges). The cards held the bare number against 0.3:
+    in W any reading above 0.3 W passed, and in MW a 7 kW charge fell short
+    whenever the connection field did not say Charging. The line now sits at
+    0.3 kW in each unit Home Assistant offers a power sensor; a unit it does
+    not know keeps the bare number, as before. There is no connection
+    reading here, so the power alone decides."""
+    cases = []
+    for unit, below, above in (("kW", "0.29", "0.31"), ("W", "299", "301"),
+                               ("mW", "299000", "301000"),
+                               ("MW", "0.000299", "0.000301"),
+                               ("GW", "2.99e-7", "3.01e-7"),
+                               ("TW", "2.99e-10", "3.01e-10"),
+                               ("BTU/h", "1020", "1028"), ("kw", "0.29", "0.31")):
+        for side, state in (("below", below), ("above", above)):
+            cases.append({"name": f"{unit} {side}", "state": state, "unit": unit,
+                          "conn": None, "fmt": None})
+    got = _evaluate(_POWER_UNIT_SCRIPT, arg=cases)
+    assert len(got) == 16, sorted(got)
+    for case, cards in got.items():
+        above = case.endswith("above")
+        for card, seen in cards.items():
+            assert seen["charging"] is above, (case, card, seen)
+            if card == "compact":
+                assert bool(seen["text"]) is above, (case, card, seen)
+            else:
+                said = bool(seen["text"]) and seen["text"].startswith("Charging")
+                assert said is above, (case, card, seen)
+
+
+def test_a_power_unit_from_customize_is_shown_as_text():
+    """The compact card's chip was the one place the power went into the
+    page unescaped - it only ever held digits and " kW". In another unit
+    the text is the state and its unit, and a unit set through customize can
+    hold anything; a number for a unit, as YAML hands one over, still draws
+    the card, and a unit named like a property every object has is only a
+    name, not a factor."""
+    got = _evaluate(_POWER_UNIT_SCRIPT, arg=[
+        {"name": "markup", "state": "6.83", "unit": "W<u>x</u>", "conn": None,
+         "fmt": None},
+        {"name": "number", "state": "6.83", "unit": 5, "conn": None, "fmt": None},
+        {"name": "toString", "state": "6.83", "unit": "toString", "conn": None,
+         "fmt": None},
+    ])
+    for card, seen in got["markup"].items():
+        assert not seen["markup"], (card, seen)
+        assert _ends_with(seen["text"], "6.83 W<u>x</u>"), (card, seen)
+    for card, seen in got["number"].items():
+        assert seen["charging"] and _ends_with(seen["text"], "6.83 5"), (card, seen)
+    for card, seen in got["toString"].items():
+        assert seen["charging"] and _ends_with(seen["text"], "6.83 toString"), (
+            card, seen)
+
+
 # ------------------------ opt-in compact charging countdown (charging_countdown)
 
 _COMPACT_COUNTDOWN_SCRIPT = r"""(arg) => {

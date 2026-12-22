@@ -742,6 +742,20 @@
   };
   const OK = (st) => st && st.state !== "unavailable" && st.state !== "unknown";
   const UNIT = (st) => (st && st.attributes.unit_of_measurement) || "";
+  /* A power reading in kW, whatever unit it is shown in. Home Assistant
+   * writes a power sensor's state in the unit picked in the entity's
+   * settings - mW, W, kW, MW, GW, TW or BTU/h, its PowerConverter's - so
+   * the number is kW only where nobody changed it. A unit not among those,
+   * one set through customize say, keeps the number as it is. */
+  const POWER_IN_KW = { mW: 1e-6, W: 1e-3, kW: 1, MW: 1e3, GW: 1e6, TW: 1e9,
+    "BTU/h": 0.29307107e-3 };
+  const KW = (st) => {
+    const n = NUM(st);
+    if (n == null) return null;
+    const unit = UNIT(st);
+    return Object.prototype.hasOwnProperty.call(POWER_IN_KW, unit)
+      ? n * POWER_IN_KW[unit] : n;
+  };
   const esc = (s) =>
     String(s).replace(/[&<>"']/g, (c) => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -3210,6 +3224,19 @@
       return `${st.state}${UNIT(st) ? " " + UNIT(st) : ""}`;
     }
 
+    /* The charging power on the compact, strip and mini cards. In kW - the
+     * integration's unit, and every setup's that kept it - they show one
+     * decimal, as they always have. In a unit picked in the entity's
+     * settings it reads as Home Assistant prints it (_fmt), as on the full
+     * and top cards since #49: these three wrote the number with " kW" after
+     * it whatever its unit, so 7680 W read 7680.0 kW. Null with no number. */
+    _powerShort(st) {
+      const n = NUM(st);
+      if (n == null) return null;
+      const unit = UNIT(st);
+      return !unit || unit === "kW" ? n.toFixed(1) + " kW" : this._fmt(st);
+    }
+
     _tire(suffix) {
       const st = this._st(`sensor.tire_${suffix}`);
       const n = NUM(st);
@@ -3575,8 +3602,11 @@
     _carState() {
       const conn = this._st("sensor.charger_connection");
       // Real power flowing counts too: DC fast charge can hold the connection
-      // field at "Plugged in" for a whole session (#10).
-      const chargePower = NUM(this._st("sensor.charging_power"));
+      // field at "Plugged in" for a whole session (#10). The 0.3 is kW, in
+      // whatever unit the entity is shown: the bare number let any reading in
+      // W above 0.3 W pass it, and in MW a 7 kW charge (0.007) fell short of
+      // it whenever the connection field did not say Charging.
+      const chargePower = KW(this._st("sensor.charging_power"));
       const charging = (conn && conn.state === "Charging") ||
         (chargePower != null && chargePower > 0.3);
       const battery = NUM(this._st("sensor.battery"));
@@ -3786,7 +3816,7 @@
     _render() {
       if (!this._prefix || this._lostCar()) return this._missing();
       const s = this._carState();
-      const power = NUM(this._st("sensor.charging_power"));
+      const power = this._powerShort(this._st("sensor.charging_power"));
       const range = OK(s.range) ? Math.round(NUM(s.range)) : "—";
       const batt = s.battery == null ? "—" : Math.round(s.battery);
       const split = this._rangeSplit(s);
@@ -3825,7 +3855,7 @@
       const chargeComplete = countdown ? this._st("sensor.charge_complete") : null;
       const chargingLine = countdown && s.charging
         ? this._t("status.charging_line", "Charging{power}",
-            { power: power != null ? " · " + power.toFixed(1) + " kW" : "" })
+            { power: power != null ? " · " + power : "" })
         : "";
       const readyChip = (() => {
         if (!countdown || !s.charging) return null;
@@ -3856,7 +3886,7 @@
             ${esc(s.locked.state === "locked" ? this._t("chip.locked", "Locked")
               : s.locked.state === "unlocked" ? this._t("chip.unlocked", "Unlocked")
               : this._fmt(s.locked))}</span>`,
-        s.charging && `<span class="chip on">${iconFilled("bolt")} ${countdown ? esc(readyChip) : (power != null ? power.toFixed(1) + " kW" : esc(chargingWord))}</span>`,
+        s.charging && `<span class="chip on">${iconFilled("bolt")} ${countdown ? esc(readyChip) : (power != null ? esc(power) : esc(chargingWord))}</span>`,
         !s.charging && s.conn && s.conn.state === "Plugged in" && `<span class="chip">${esc(this._t("chip.plugged_in", "Plugged in"))}</span>`,
         climateOn && `<span class="chip on">${esc(this._t("chip.climate_on", "Climate on"))}</span>`,
         s.doorsOpen.length > 0 && `<span class="chip warn">${esc(this._t("chip.n_open", "{count} open", { count: s.doorsOpen.length }))}</span>`,
@@ -4238,7 +4268,7 @@
       const range = OK(s.range) ? Math.round(NUM(s.range)) : "—";
       const batt = s.battery == null ? "—" : Math.round(s.battery);
       const split = this._rangeSplit(s);
-      const power = NUM(this._st("sensor.charging_power"));
+      const power = this._powerShort(this._st("sensor.charging_power"));
       const online = this._st("binary_sensor.connected");
       // Driving outranks everything else on this line. These two cards are one
       // row tall by design, so the banner the larger cards show would double
@@ -4249,7 +4279,7 @@
         ? this._t("status.driving_locked", "Driving · actions locked")
         : s.charging
         ? this._t("status.charging_line", "Charging{power}",
-            { power: power != null ? " · " + power.toFixed(1) + " kW" : "" })
+            { power: power != null ? " · " + power : "" })
         : s.doorsOpen.length ? this._t("chip.n_open", "{count} open", { count: s.doorsOpen.length })
         : this._lockLine(s);
 
@@ -4363,7 +4393,7 @@
       const s = this._carState();
       const range = OK(s.range) ? Math.round(NUM(s.range)) : "—";
       const temp = NUM(this._st("sensor.interior_temperature"));
-      const power = NUM(this._st("sensor.charging_power"));
+      const power = this._powerShort(this._st("sensor.charging_power"));
       const preset = this._preset();
       const online = this._st("binary_sensor.connected");
       // Driving outranks everything else on this line. These two cards are one
@@ -4375,7 +4405,7 @@
         ? this._t("status.driving_locked", "Driving · actions locked")
         : s.charging
         ? this._t("status.charging_line", "Charging{power}",
-            { power: power != null ? " · " + power.toFixed(1) + " kW" : "" })
+            { power: power != null ? " · " + power : "" })
         : s.doorsOpen.length ? this._t("chip.n_open", "{count} open", { count: s.doorsOpen.length })
         : this._lockLine(s);
 
