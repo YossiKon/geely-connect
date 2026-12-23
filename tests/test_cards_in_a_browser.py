@@ -5617,7 +5617,7 @@ def test_a_row_that_fits_is_left_as_it_was():
     probe = """(() => {
         const got = {};
         for (const tag of ["geely-card", "geely-card-top", "geely-card-compact"]) {
-            for (const lang of ["en", "th", "it", "bg"]) {
+            for (const lang of ["en", "th", "it", "bg", "pt"]) {
                 const card = document.createElement(tag);
                 card.style.display = "block";
                 card.style.width = "900px";
@@ -5633,7 +5633,7 @@ def test_a_row_that_fits_is_left_as_it_was():
         return got;
     })()""" % _ROW_FIT
     got = _mount_wide("geely-card", 900, "en", probe)
-    assert len(got) == 12, got
+    assert len(got) == 15, got
     for name, rows in got.items():
         assert rows, (name, "no action row")
         for row in rows:
@@ -5743,7 +5743,7 @@ def test_a_row_sets_its_letters_closer_before_it_cuts_a_label():
         const got = {};
         el.remove();
         for (const tag of ["geely-card", "geely-card-top", "geely-card-compact"]) {
-            for (const lang of ["en", "it", "bg", "th"]) {
+            for (const lang of ["en", "it", "bg", "th", "pt"]) {
                 const card = document.createElement(tag);
                 card.style.display = "block";
                 card.style.width = "800px";
@@ -5780,7 +5780,7 @@ def test_a_row_sets_its_letters_closer_before_it_cuts_a_label():
         return got;
     })()"""
     got = _mount_wide("geely-card-compact", 800, "en", probe)
-    assert len(got) == 12, got
+    assert len(got) == 15, got
     order = ["loose", "snug", "tight"]
     for name, found in got.items():
         assert found["seen"], (name, "no action row")
@@ -5938,7 +5938,7 @@ def test_the_strip_s_range_never_runs_under_its_buttons():
             seven: ["lock", "heat", "cool", "climate", "trunk", "find", "refresh"] };
         const plan = [];
         for (const car of ["ev", "hybrid"]) {
-            for (const lang of ["en", "it", "bg", "th"]) plan.push([car, lang, "five"]);
+            for (const lang of ["en", "it", "bg", "th", "pt"]) plan.push([car, lang, "five"]);
             for (const list of ["two", "seven"]) plan.push([car, "en", list]);
         }
         plan.push(["driving", "bg", "five"], ["unavailable", "en", "five"],
@@ -6000,7 +6000,7 @@ def test_the_strip_s_range_never_runs_under_its_buttons():
         return got;
     })()""" % _STRIP_LINE
     got = _mount_wide("geely-card-strip", 700, "en", probe)
-    assert len(got) == 15, got
+    assert len(got) == 17, got
     for name, found in got.items():
         assert found["faults"] == [], (name, found["faults"][:3])
         assert len(found["heights"]) == 1, (name, found["heights"])

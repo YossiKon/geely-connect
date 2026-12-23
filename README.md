@@ -303,10 +303,12 @@ resources only when it loads
   something needs a look; the `--geely-accent` and `--geely-warn` theme
   variables override both.
 - **Your language.** Every label follows Home Assistant's UI language (English,
-  Thai, Italian and Bulgarian today) and falls back to English wherever a
-  translation has a gap. A Lovelace card cannot read the integration's
-  `translations/` files, so the cards carry their own table: adding a language
-  is one `STR` block in `geely-card.js`, and a PR for yours is welcome.
+  Thai, Italian, Bulgarian and Brazilian Portuguese today; Home Assistant's
+  Portuguese from Portugal gets the Brazilian wording too) and falls back to
+  English wherever a translation has a gap. A Lovelace card cannot read the
+  integration's `translations/` files, so the cards carry their own table:
+  adding a language is one `STR` block in `geely-card.js`, and a PR for yours
+  is welcome.
 - **Your clock.** The compact card's ready time and the Complete at and
   Synced times of the full and top cards follow the 12- or 24-hour clock
   set in your Home Assistant profile, and its server time zone when the
