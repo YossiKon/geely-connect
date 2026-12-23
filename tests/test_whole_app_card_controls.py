@@ -1631,6 +1631,31 @@ def test_changing_cars_closes_the_windows_menu_and_the_popup():
         assert got == {"menus": 0, "popup": None, "prefix": "fleet_b", "calls": 0}, got
 
 
+def test_a_command_held_for_a_press_goes_nowhere_once_the_card_changes_cars():
+    """A command sent in the middle of a press on the card waits for the
+    press to end (_afterPress). The card changed to another car meanwhile,
+    it is not sent: not to the car it was sent for, which the card no
+    longer shows, and not to the new one."""
+    with _keyboard_page() as page:
+        page.evaluate(r"""() => {
+          window.el = document.createElement('geely-card');
+          document.body.append(el);
+          el.setConfig({ prefix: 'car' });
+          window.hass = mkHass({});
+        """ + _two_more_cars() + r"""
+          el.hass = hass;
+          el.shadowRoot.querySelector('[data-act="find"]').dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+          window.out = [];
+          el._call('lock', 'lock', 'doors').then((o) => out.push(String(o)));
+          el.setConfig({ prefix: 'fleet_b' });
+          window.dispatchEvent(new PointerEvent('pointercancel'));
+        }""")
+        page.wait_for_timeout(100)
+        got = page.evaluate("() => ({ calls: hass.serviceCalls.length, out })")
+        assert got == {"calls": 0, "out": ["Symbol(not sent)"]}, got
+
+
 def test_the_old_cars_answer_does_not_hold_the_new_cars_controls():
     """A slow Refresh on one car answers after the card was changed to
     another: the new car's controls are not held for the old one's cooldown."""

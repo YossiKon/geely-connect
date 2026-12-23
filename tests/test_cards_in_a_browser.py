@@ -2705,10 +2705,10 @@ def test_a_double_tap_does_not_confirm_what_it_armed():
     assert got["slowLater"] == ["lock.unlock lock.car_doors"], got
 
 
-def _with_page(act):
+def _with_page(act, *, touch=False):
     """Load the card like _evaluate, then hand the page to `act`, for the
     cases that need real input: a key held down repeats, and only real key
-    events press a focused button."""
+    events press a focused button. `touch` gives the page a touch screen."""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -2720,7 +2720,8 @@ def _with_page(act):
         pw.stop()
         skip(f"chromium unavailable: {str(e)[:60]}")
     try:
-        page = browser.new_page()
+        page = (browser.new_context(has_touch=True).new_page() if touch
+                else browser.new_page())
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         _load(page, False)
@@ -2795,7 +2796,8 @@ def test_a_held_enter_neither_confirms_nor_loses_the_button():
 # the call returns once the new time is written (time.py writes it at once,
 # ahead of the car), and the card is handed that state and drawn again.
 # `refuse` fails every call instead, as a refusal from the car does, and
-# `delay` is how long either takes. The browser draws the field with its own
+# `delay` is how long either takes. `draws` counts each card's drawings
+# after its first. The browser draws the field with its own
 # clock, 12- or 24-hour, whatever the page's language, and a 12-hour field
 # keeps the half of the day it had: the times typed below are all before
 # noon, so they read the same on either.
@@ -2814,26 +2816,65 @@ _TIMES_SCRIPT = """(a) => {
     put("switch.car_scheduled_charging", "on");
     put("time.car_scheduled_charging_start", "09:00:00");
     put("time.car_scheduled_charging_end", "07:00:00");
+    // A case's own entities, and states for the ones there: id -> [state,
+    // attributes added].
+    Object.entries(a.extra || {}).forEach(([id, [state, attrs]]) => {
+        h.states[id] = { entity_id: id, state,
+                         attributes: { ...((h.states[id] || {}).attributes || {}), ...attrs } };
+    });
     const calls = [];
     const give = (id, state) => {
         h = { ...h, states: { ...h.states, [id]: { ...h.states[id], state } } };
         el.hass = h;
     };
+    // Attributes changed elsewhere, as the climate's target and preset.
+    window.giveAttrs = (id, attrs) => {
+        const st = h.states[id];
+        h = { ...h, states: { ...h.states,
+                              [id]: { ...st, attributes: { ...st.attributes, ...attrs } } } };
+        el.hass = h;
+    };
+    // `busyOnce`: the first call refused as the car does while it is busy.
+    let busy = !!a.busyOnce;
     h.callService = (domain, service, data) => {
-        calls.push(`${domain}.${service} ${data.entity_id} ${data.time}`);
+        const what = `${domain}.${service} ${data.entity_id}`;
+        calls.push(data.time ? `${what} ${data.time}`
+                   : data.temperature != null ? `${what} ${data.temperature}` : what);
         return new Promise((done, fail) => setTimeout(() => {
+            if (busy) {
+                busy = false;
+                return fail({ message: "The last request has not yet been executed" });
+            }
             if (a.refuse) return fail({ message: "refused" });
-            give(data.entity_id, data.time);
+            if (data.time) give(data.entity_id, data.time);
             done();
         }, a.delay || 20));
     };
     el.hass = h;
+    el.draws = 0;
+    const draw = el._safeRender.bind(el);
+    el._safeRender = () => { el.draws += 1; return draw(); };
+    // A new formatter from the frontend, which prints every state otherwise.
+    window.reformat = () => {
+        h = { ...h, formatEntityState: (st) => `${st.state} !` };
+        el.hass = h;
+    };
+    // An update with nothing new for the card.
+    window.nudge = () => {
+        h = { ...h };
+        el.hass = h;
+    };
     window.card = el;
     window.calls = calls;
     window.give = give;
+    // What the card tells the owner (_toast): with no Home Assistant root,
+    // the card dispatches it itself.
+    window.toasts = [];
+    el.addEventListener("hass-notification", (ev) => window.toasts.push(ev.detail.message));
     window.field = (which) => el.shadowRoot.querySelector(
         `input[data-time="scheduled_charging_${which}"]`);
-    window.field("start").focus();
+    // The compact card has no time fields.
+    if (window.field("start")) window.field("start").focus();
 }"""
 
 
@@ -2848,13 +2889,152 @@ def _press_start(page):
     page.mouse.down()
 
 
+def _press_act(page, act, button="left"):
+    """The mouse pressed in the middle of the card's button `act`, the
+    button brought into view first, and held there."""
+    x, y = page.evaluate("""(act) => {
+        const b = window.card.shadowRoot.querySelector(`[data-act="${act}"]`);
+        b.scrollIntoView({ block: "center" });
+        const r = b.getBoundingClientRect();
+        return [r.x + r.width / 2, r.y + r.height / 2];
+    }""", act)
+    page.mouse.move(x, y)
+    page.mouse.down(button=button)
+
+
+def _press_lock(page):
+    """The mouse pressed in the middle of the card's Lock button, and held
+    there."""
+    _press_act(page, "lock")
+
+
+def _click_act(page, act):
+    """A real press in the middle of the card's button `act`, held 150 ms."""
+    _press_act(page, act)
+    page.wait_for_timeout(150)
+    page.mouse.up()
+
+
+# Steps with an argument, `verb:arg`: the mouse pressed on a button and
+# held, or pressed and let go; the right-hand button pressed on one; a
+# state for an entity, `id=state`; its attributes, `id=json`; a pause of
+# so many milliseconds.
+_ARG_STEPS = {
+    "down": _press_act,
+    "click": _click_act,
+    "rdown": lambda page, act: _press_act(page, act, "right"),
+    # A click with no pointer, as a script's: the focus stays where it was.
+    "tap": lambda page, act: page.evaluate(
+        "(act) => window.card.shadowRoot.querySelector(`[data-act=\"${act}\"]`).click()", act),
+    # The button focused from the page, for a key.
+    "focus": lambda page, act: page.evaluate(
+        "(act) => window.card.shadowRoot.querySelector(`[data-act=\"${act}\"]`).focus()", act),
+    # A pointer going down on the button that no end follows: no pointerup,
+    # click or pointercancel comes.
+    "synthdown": lambda page, act: page.evaluate(
+        "(act) => window.card.shadowRoot.querySelector(`[data-act=\"${act}\"]`).dispatchEvent("
+        "new PointerEvent('pointerdown', { bubbles: true, composed: true }))", act),
+    "give": lambda page, arg: page.evaluate(
+        "([id, state]) => window.give(id, state)", arg.split("=", 1)),
+    "attrs": lambda page, arg: page.evaluate(
+        "([id, attrs]) => window.giveAttrs(id, JSON.parse(attrs))", arg.split("=", 1)),
+    "ms": lambda page, arg: page.wait_for_timeout(int(arg)),
+}
+
+
+def _click_lock(page):
+    """A real press in the middle of the card's Lock button, held 150 ms
+    as a finger or a mouse button is."""
+    _press_lock(page)
+    page.wait_for_timeout(150)
+    page.mouse.up()
+
+
 # What a step other than a key does.
 _TIME_STEPS = {
     # The owner clicks off the card.
     "away": lambda page: page.click("#away"),
     "focus": lambda page: page.evaluate("() => window.field('start').focus()"),
-    # A battery level the card has not drawn, as from a poll: it draws.
+    # The owner moves on to the end field: focused from the page, since
+    # where a click lands inside a time field depends on the field's clock.
+    "focusend": lambda page: page.evaluate("() => window.field('end').focus()"),
+    # A battery level the card has not drawn, as from a poll: it draws,
+    # unless a time is being typed.
     "redraw": lambda page: page.evaluate("() => window.give('sensor.car_battery', '62')"),
+    "reformat": lambda page: page.evaluate("() => window.reformat()"),
+    "nudge": lambda page: page.evaluate("() => window.nudge()"),
+    # The card's settings given again, as the dashboard does: it draws.
+    "settings": lambda page: page.evaluate(
+        "() => window.card.setConfig({ ...window.card._config })"),
+    # A press on the card that leaves the time field.
+    "lock": _click_lock,
+    # The same press in two halves, so that something can come between.
+    "lockdown": _press_lock,
+    "lockup": lambda page: page.mouse.up(),
+    "rup": lambda page: page.mouse.up(button="right"),
+    # Lock focused from the page, and Space held down on it, and let go.
+    "lockfocus": lambda page: page.evaluate(
+        "() => window.card.shadowRoot.querySelector('[data-act=\"lock\"]').focus()"),
+    "spacedown": lambda page: page.keyboard.down(" "),
+    "spaceup": lambda page: page.keyboard.up(" "),
+    # The browser taking the press over, as for a scroll: no click comes.
+    "cancel": lambda page: page.evaluate(
+        "() => window.dispatchEvent(new PointerEvent('pointercancel'))"),
+    # One press ends and another begins on Lock in the same task, as a
+    # second finger can: the end's drawing, a task later, finds the new
+    # press under way.
+    "repress": lambda page: page.evaluate("""() => {
+        window.dispatchEvent(new PointerEvent("pointercancel"));
+        window.card.shadowRoot.querySelector('[data-act="lock"]').dispatchEvent(
+            new PointerEvent("pointerdown", { bubbles: true, composed: true }));
+    }"""),
+    # The window's capture listeners for the ends of a press, counted from
+    # here on: those added and not taken away again.
+    "track": lambda page: page.evaluate("""() => {
+        const ends = ["click", "pointercancel", "keyup", "pointerup"];
+        const live = new Set();
+        const add = window.addEventListener, drop = window.removeEventListener;
+        window.addEventListener = function (type, fn, opts) {
+            if (opts === true && ends.includes(type)) live.add(fn);
+            return add.call(this, type, fn, opts);
+        };
+        window.removeEventListener = function (type, fn, opts) {
+            if (opts === true && ends.includes(type)) live.delete(fn);
+            return drop.call(this, type, fn, opts);
+        };
+        window.listening = live;
+        window.counts = [];
+    }"""),
+    # Those listeners, counted at this step.
+    "count": lambda page: page.evaluate("() => window.counts.push(window.listening.size)"),
+    # The press began 2.8 s ago, as far as the card knows (PRESS_MS is
+    # 3 s), and a battery level it has not drawn, in one go.
+    "pressold": lambda page: page.evaluate("""() => {
+        window.card._pressAt = performance.now() - 2800;
+        window.give('sensor.car_battery', '62');
+    }"""),
+    # The minute tick of a card that shows a countdown.
+    "tick": lambda page: page.evaluate("() => window.card._tick()"),
+    # The start, or the end, set to another time elsewhere: an
+    # automation, another dashboard.
+    "elsewhere": lambda page: page.evaluate(
+        "() => window.give('time.car_scheduled_charging_start', '10:00:00')"),
+    "elsewhereend": lambda page: page.evaluate(
+        "() => window.give('time.car_scheduled_charging_end', '08:00:00')"),
+    # The car starts moving.
+    "drive": lambda page: page.evaluate("() => window.give('sensor.car_speed', '40')"),
+    # The last key 28 s ago, as far as the card knows (TYPING_MS is 30 s),
+    # and a battery level it has not drawn, in one go; "wait" then goes
+    # past the 30 s.
+    "late": lambda page: page.evaluate("""() => {
+        window.card._lastKeyAt = performance.now() - 28000;
+        window.give('sensor.car_battery', '62');
+    }"""),
+    "wait": lambda page: page.wait_for_timeout(2600),
+    # Unlock tapped once: armed, and the arm runs out 3 s later.
+    "arm": lambda page: page.evaluate(
+        "() => window.card.shadowRoot.querySelector('[data-act=\"unlock\"]').click()"),
+    "armout": lambda page: page.wait_for_timeout(3200),
     # The hold a command starts (_send), without greying the field.
     "hold": lambda page: page.evaluate(
         "() => { window.card._holdUntil = Date.now() + 60000; }"),
@@ -2899,6 +3079,7 @@ _TIME_STEPS = {
     # The card taken off the page; and taken off and put back in one go, as
     # Home Assistant's masonry view moves its cards.
     "remove": lambda page: page.evaluate("() => window.card.remove()"),
+    "back": lambda page: page.evaluate("() => document.body.appendChild(window.card)"),
     "move": lambda page: page.evaluate("""() => {
         const c = window.card, p = c.parentNode;
         p.removeChild(c);
@@ -2909,25 +3090,52 @@ _TIME_STEPS = {
 
 def _type_times(runs, *, tag="geely-card"):
     """Each run mounts a card (_TIMES_SCRIPT, with the run's `refuse`,
-    `delay` and `cfg`) and takes its `steps` in turn: _TIME_STEPS' names,
-    and any other name is a key pressed on the keyboard. Gives, for each
-    run, the number of calls after each step, the calls, and the start
-    field's time and whether it has the focus at the end."""
+    `delay`, `cfg` and `extra`) and takes its `steps` in turn: _TIME_STEPS'
+    names, _ARG_STEPS' `verb:arg`, and any other name is a key pressed on
+    the keyboard. Gives, for each run, the number of calls and of drawings
+    after each step, the calls, the drawings, both fields' times, whether
+    the start field has the focus at the end, the stepper's number, and
+    the class of each button the run's `look` names, at the end."""
     def act(page):
         out = []
         for run in runs:
             page.evaluate(_TIMES_SCRIPT, {"tag": tag, **run, "steps": None})
-            trail = []
+            trail, drawn = [], []
             for step in run["steps"]:
                 if step in _TIME_STEPS:
                     _TIME_STEPS[step](page)
+                elif ":" in step:
+                    verb, arg = step.split(":", 1)
+                    _ARG_STEPS[verb](page, arg)
                 else:
                     page.keyboard.press(step)
-                trail.append(page.evaluate("() => window.calls.length"))
+                calls, draws = page.evaluate("() => [window.calls.length, window.card.draws]")
+                trail.append(calls)
+                drawn.append(draws)
             page.wait_for_timeout(run["delay"] + 600 if run.get("delay") else 150)
             out.append({"trail": trail,
+                        "drawn": drawn,
+                        "draws": page.evaluate("() => window.card.draws"),
                         "calls": page.evaluate("() => window.calls.slice()"),
-                        "start": page.evaluate("() => window.field('start').value"),
+                        "start": page.evaluate("() => (window.field('start') || {}).value"),
+                        "end": page.evaluate("() => (window.field('end') || {}).value"),
+                        "unlock": page.evaluate(
+                            "() => (window.card.shadowRoot"
+                            ".querySelector('[data-act=\"unlock\"]') || {}).textContent"),
+                        "looks": page.evaluate("""(acts) => acts.map((act) => {
+                            const b = window.card.shadowRoot.querySelector(
+                                `[data-act="${act}"]`);
+                            return b ? [b.classList.contains("on"),
+                                        b.textContent.replace(/\\s+/g, " ").trim()] : null;
+                        })""", run.get("look", [])),
+                        "toasts": page.evaluate("() => window.toasts.slice()"),
+                        "tval": page.evaluate(
+                            "() => (window.card.shadowRoot.querySelector('.tval') || {})"
+                            ".textContent"),
+                        "listening": page.evaluate(
+                            "() => window.listening ? window.listening.size : null"),
+                        "counts": page.evaluate(
+                            "() => window.counts ? window.counts.slice() : null"),
                         "focused": page.evaluate(
                             "() => window.card.shadowRoot.activeElement"
                             " === window.field('start')")})
@@ -2936,6 +3144,7 @@ def _type_times(runs, *, tag="geely-card"):
 
 
 _START = "time.set_value time.car_scheduled_charging_start"
+_END = "time.set_value time.car_scheduled_charging_end"
 
 
 def test_a_typed_time_goes_to_the_car_once_when_its_field_is_left():
@@ -2976,27 +3185,409 @@ def test_enter_or_the_arrows_send_once_and_a_field_left_as_it_was_sends_nothing(
 
 def test_a_drawing_or_a_greyed_field_under_a_typed_time_sends_nothing():
     """A drawing puts the field back to the car's time, and the focus goes
-    with the old field, so a half-typed time is given up, not sent. Chromium
-    also blurs a field the card greys, one a drawing removes and one on a
-    card taken off the page or moved, and a window losing the focus blurs
-    its field: none of them is the owner leaving it - the owner leaving the
-    field after a window's blur still sends the time. On the old card the
-    first key had gone to the car each time."""
-    redrawn, greyed, window, removed, moved = _type_times([
-        {"steps": ["1", "1", "redraw", "3", "0", "away"]},
+    with the old field, so a half-typed time is given up, not sent: the
+    car starting to move is drawn at once, its controls greyed (any other
+    update waits, below). Chromium also blurs a field the card greys, one
+    a drawing removes and one on a card taken off the page or moved, and a
+    window losing the focus blurs its field: none of them is the owner
+    leaving it - the owner leaving the field after a window's blur still
+    sends the time. On the old card the first key had gone to the car each
+    time."""
+    moving, greyed, window, removed, moved = _type_times([
+        {"steps": ["1", "1", "drive", "3", "0", "away"]},
         {"steps": ["1", "1", "3", "0", "grey", "away"]},
         {"steps": ["1", "1", "3", "0", "winblur", "away"]},
         {"steps": ["1", "1", "3", "0", "remove", "away"]},
         {"steps": ["1", "1", "3", "0", "move", "away"]},
     ])
-    assert redrawn["calls"] == [], redrawn
-    assert redrawn["start"] == "09:00", redrawn
+    assert moving["drawn"] == [0, 0, 1, 1, 1, 1], moving
+    assert moving["calls"] == [], moving
+    assert moving["start"] == "09:00", moving
     assert greyed["calls"] == [], greyed
     assert window["trail"] == [0, 0, 0, 0, 0, 1], window
     assert window["calls"] == [f"{_START} 11:30:00"], window
     assert removed["calls"] == [], removed
     assert moved["calls"] == [], moved
     assert moved["start"] == "09:00", moved
+
+
+def test_an_update_while_a_time_is_typed_waits_until_the_field_is_left():
+    """A drawing puts the fields back to the car's times and takes the focus
+    with the old field, and a time typed into the start or the end was lost
+    to whatever drew the card: a poll, a new formatter, the update after a
+    command's hold, a two-tap action's arm running out, and with
+    `cooldown: 0` the start's new time landing while the end was typed -
+    so setting the start and then the end sent the start alone. An update
+    that comes while a time is typed now waits, keys that change nothing
+    included (Firefox's first digit is one), and the first update after
+    the field is left draws it: the leave itself draws nothing, or a press
+    on the card that left the field would land on a button the drawing had
+    replaced, and be lost. TYPING_MS (30 s) after the last key a timer
+    draws it anyway and the typed time is given up; a drawing that comes
+    first, as the card's settings given again, stops the timer, and so
+    does the card leaving the page, which draws it when it comes back."""
+    (held, same, no_value, reformat, tap, two_fields, late, settings, gone,
+     armed) = _type_times([
+        {"steps": ["1", "1", "redraw", "3", "0", "away"]},
+        {"steps": ["0", "9", "redraw", "0", "0", "away", "nudge"]},
+        {"steps": ["ArrowRight", "redraw", "away", "nudge"]},
+        {"steps": ["0", "9", "reformat", "0", "0", "away", "nudge"]},
+        {"steps": ["ArrowRight", "redraw", "lock"]},
+        {"steps": ["1", "1", "3", "0", "focusend", "pause", "0", "6", "3", "0", "away"],
+         "cfg": {"cooldown": 0}},
+        {"steps": ["1", "1", "late", "wait", "3", "0", "away"]},
+        {"steps": ["1", "1", "late", "settings", "wait", "3", "0", "away"]},
+        {"steps": ["1", "1", "late", "remove", "wait", "back"]},
+        {"steps": ["arm", "focus", "1", "1", "armout", "3", "0", "away"]},
+    ])
+    assert held["drawn"][:5] == [0, 0, 0, 0, 0], held
+    assert held["calls"] == [f"{_START} 11:30:00"], held
+    assert held["start"] == "11:30", held
+    assert held["draws"] >= 1, held
+    for got in (same, reformat):
+        assert got["drawn"] == [0, 0, 0, 0, 0, 0, 1], got
+        assert got["calls"] == [], got
+        assert got["start"] == "09:00", got
+    assert no_value["drawn"] == [0, 0, 0, 1], no_value
+    assert tap["drawn"][:2] == [0, 0], tap
+    assert tap["calls"] == ["lock.lock lock.car_doors"], tap
+    assert two_fields["trail"] == [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2], two_fields
+    assert two_fields["drawn"][:10] == [0] * 10, two_fields
+    assert two_fields["calls"] == [f"{_START} 11:30:00", f"{_END} 06:30:00"], two_fields
+    assert two_fields["start"] == "11:30", two_fields
+    assert two_fields["end"] == "06:30", two_fields
+    assert late["drawn"] == [0, 0, 0, 1, 1, 1, 1], late
+    assert late["calls"] == [], late
+    assert late["start"] == "09:00", late
+    assert settings["drawn"] == [0, 0, 0, 1, 1, 1, 1, 1], settings
+    assert settings["calls"] == [], settings
+    assert gone["drawn"] == [0, 0, 0, 0, 0, 1], gone
+    assert armed["drawn"][:7] == [1] * 7, armed
+    assert armed["calls"] == [f"{_START} 11:30:00"], armed
+
+
+def test_a_press_on_the_card_is_not_lost_to_a_drawing_during_it():
+    """A drawing replaces every button, and one that came while a mouse
+    button or Space was held down on a button lost the press: no click
+    came, in Chromium and Firefox. An update that changed what the card
+    shows, landing in the middle of a tap on Lock, and nothing was sent;
+    and while a typed time held the card's drawing back, any update did,
+    once the press had left the field. A press on the card now holds the
+    drawing back until its click has been handled, then draws it. A car
+    that starts moving is drawn at once, and the press goes with it (Lock
+    is greyed while it moves); a press the browser takes over, the card
+    taken off the page and a press held past PRESS_MS (3 s) let the
+    drawing come. The minute tick's drawing and a two-tap action's arm
+    running out wait the same way, and are drawn after the press, the
+    tick's with nothing else to draw (`cooldown: 0`). A key other than
+    Space let go in the middle of a mouse press does not end it; a press
+    with no click, as the right-hand button's, ends half a second after
+    the button comes up. A press that begins in the same task as another's
+    end keeps the drawing back until it ends too, and a press leaves none
+    of its listeners on the window, the card taken off the page in the
+    middle of one included. (A press ended by an event, as a
+    pointercancel, is drawn a task later: the steps wait before the mouse
+    goes up, or the real mouse's click, which no event here can stop, may
+    come first.) A time typed and left by the press goes after it, with
+    `cooldown: 0` (below, the time and the press with a cooldown)."""
+    lock = "lock.lock lock.car_doors"
+    (typed, lock_first, changed, space, tick, armout, moving, cancel, bound,
+     removed, again, tracked, left, other_key, right) = _type_times([
+        {"steps": ["ArrowRight", "redraw", "lockdown", "nudge", "lockup"]},
+        {"steps": ["1", "1", "redraw", "3", "0", "lockdown", "nudge", "lockup"],
+         "cfg": {"cooldown": 0}, "delay": 1500},
+        {"steps": ["lockdown", "redraw", "lockup"]},
+        {"steps": ["lockfocus", "spacedown", "redraw", "spaceup"]},
+        {"steps": ["lockdown", "tick", "lockup"], "cfg": {"cooldown": 0}},
+        {"steps": ["arm", "ms:2000", "lockdown", "ms:1600", "lockup"]},
+        {"steps": ["lockdown", "drive", "lockup"]},
+        {"steps": ["lockdown", "redraw", "cancel", "pause", "lockup"]},
+        {"steps": ["lockdown", "pressold", "pause", "lockup"]},
+        {"steps": ["lockdown", "remove", "redraw", "back", "lockup"]},
+        {"steps": ["lockdown", "redraw", "repress", "pause", "cancel", "pause", "lockup"]},
+        {"steps": ["track", "lockdown", "redraw", "lockup", "pause", "lockfocus", "spacedown",
+                   "spaceup", "lockdown", "cancel", "lockup"], "cfg": {"cooldown": 0}},
+        {"steps": ["track", "lockdown", "remove", "count", "lockup"]},
+        {"steps": ["lockdown", "redraw", "Shift", "lockup"]},
+        {"steps": ["rdown:lock", "redraw", "rup", "ms:700"]},
+    ])
+    assert typed["drawn"][:4] == [0, 0, 0, 0], typed
+    assert typed["calls"] == [lock], typed
+    assert typed["draws"] >= 1, typed
+    assert lock_first["drawn"][:7] == [0] * 7, lock_first
+    assert lock_first["calls"] == [lock, f"{_START} 11:30:00"], lock_first
+    assert changed["drawn"][:2] == [0, 0], changed
+    assert changed["calls"] == [lock], changed
+    assert changed["draws"] == 1, changed
+    assert space["drawn"][:3] == [0, 0, 0], space
+    assert space["calls"] == [lock], space
+    assert space["draws"] == 1, space
+    assert tick["drawn"][:2] == [0, 0], tick
+    assert tick["calls"] == [lock], tick
+    assert tick["draws"] == 1, tick
+    assert armout["drawn"][:4] == [1, 1, 1, 1], armout
+    assert armout["calls"] == [lock], armout
+    assert armout["draws"] == 2, armout
+    assert "sure?" not in armout["unlock"], armout
+    assert moving["drawn"][:2] == [0, 1], moving
+    assert moving["calls"] == [], moving
+    assert cancel["drawn"][1] == 0, cancel
+    assert cancel["drawn"][3] == 1, cancel
+    assert cancel["draws"] == 1, cancel
+    assert cancel["calls"] == [], cancel
+    assert bound["drawn"][:3] == [0, 0, 1], bound
+    assert bound["calls"] == [], bound
+    assert removed["drawn"][:4] == [0, 0, 1, 2], removed
+    assert removed["calls"] == [], removed
+    assert again["drawn"][:4] == [0, 0, 0, 0], again
+    assert again["drawn"][5] == 1, again
+    assert again["draws"] == 1, again
+    assert again["calls"] == [], again
+    assert tracked["calls"] == [lock, lock, lock], tracked
+    assert tracked["listening"] == 0, tracked
+    assert left["counts"] == [0], left
+    assert other_key["drawn"][:3] == [0, 0, 0], other_key
+    assert other_key["calls"] == [lock], other_key
+    assert right["drawn"] == [0, 0, 0, 1], right
+    assert right["calls"] == [], right
+
+
+# A press on Lock given as events: the pointer down, a battery level the
+# card has not drawn, the pointer up, and 30 ms later a click on whatever
+# is under the pointer then, as a touch's click is aimed.
+_LATE_CLICK = """async () => {
+    window.field("start").blur();
+    const lock = window.card.shadowRoot.querySelector('[data-act="lock"]');
+    lock.scrollIntoView({ block: "center" });
+    const r = lock.getBoundingClientRect();
+    const x = r.x + r.width / 2, y = r.y + r.height / 2;
+    const send = (type) => lock.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, composed: true, clientX: x, clientY: y }));
+    const before = window.card.draws;
+    send("pointerdown");
+    window.give("sensor.car_battery", "62");
+    send("pointerup");
+    await new Promise((done) => setTimeout(done, 30));
+    const under = window.card.shadowRoot.elementFromPoint(x, y).closest("[data-act]");
+    const drawnAtClick = window.card.draws - before;
+    under.click();
+    await new Promise((done) => setTimeout(done, 50));
+    return { same: under === lock, drawnAtClick, draws: window.card.draws - before,
+             calls: window.calls.slice() };
+}"""
+
+
+def test_a_touch_on_the_card_reaches_the_button_it_pressed():
+    """A touch's click comes a few milliseconds after the finger lifts,
+    aimed at whatever is under it then. A drawing in between put a new
+    button there, and the click went to that one. The card now waits for
+    the click before it draws what came during the touch, so the click
+    reaches the button that was pressed. (Chromium's touch, through its
+    DevTools protocol; the gate runs Chromium. Whether its click comes
+    before a drawing a task after the finger lifts varies from run to
+    run, so the same press is also given as events, its click 30 ms
+    after the pointer goes up.)"""
+    def act(page):
+        page.evaluate(_TIMES_SCRIPT, {"tag": "geely-card", "steps": None})
+        page.evaluate("""() => {
+            window.field("start").blur();
+            window.pressed = window.card.shadowRoot.querySelector('[data-act="lock"]');
+            window.reached = [];
+            window.card.shadowRoot.addEventListener("click", (ev) => {
+                const b = ev.composedPath().find((n) => n.dataset && n.dataset.act);
+                window.reached.push(b === window.pressed);
+            }, true);
+        }""")
+        x, y = page.evaluate("""() => {
+            const r = window.pressed.getBoundingClientRect();
+            return [r.x + r.width / 2, r.y + r.height / 2];
+        }""")
+        cdp = page.context.new_cdp_session(page)
+        cdp.send("Input.dispatchTouchEvent",
+                 {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        page.evaluate("() => window.give('sensor.car_battery', '62')")
+        drawn = page.evaluate("() => window.card.draws")
+        page.wait_for_timeout(100)
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_timeout(400)
+        out = {"drawn": drawn,
+               "draws": page.evaluate("() => window.card.draws"),
+               "reached": page.evaluate("() => window.reached"),
+               "calls": page.evaluate("() => window.calls.slice()")}
+        page.evaluate(_TIMES_SCRIPT, {"tag": "geely-card", "steps": None})
+        out["late"] = page.evaluate(_LATE_CLICK)
+        return out
+    got = _with_page(act, touch=True)
+    assert got["drawn"] == 0, got
+    assert got["reached"] == [True], got
+    assert got["calls"] == ["lock.lock lock.car_doors"], got
+    assert got["draws"] == 1, got
+    late = got["late"]
+    assert late["same"] is True, late
+    assert late["drawnAtClick"] == 0, late
+    assert late["draws"] == 1, late
+    assert late["calls"] == ["lock.lock lock.car_doors"], late
+
+
+_CLIMATE = "climate.car_climate"
+_VENT = "switch.car_window_ventilation"
+_CHARGING = "switch.car_charging"
+_SEAT = "select.car_seat_heat_driver"
+_LEVELS = ["Off", "Low", "Medium", "High"]
+
+
+def test_a_control_that_follows_the_car_acts_on_what_it_showed():
+    """While a drawing is held back - a time typed, a press under way - the
+    card goes on showing the state it was drawn with, and a control whose
+    command follows the car's state acted on the state as it was by then:
+    Climate shown off and pressed after the climate came on elsewhere sent
+    turn_off; Vent shown open and pressed after it was closed elsewhere
+    sent the toggle that opened it; Rapid cool shown running and pressed
+    after it ended started it again, which cracks the windows; a seat
+    stepped from a level it did not show; a Start charging pressed as
+    charging started stopped it; the stepper jumped from a target set
+    elsewhere. Such a press now sends nothing, and the card is drawn
+    showing the car as it is: at the end of the press, or at once for a
+    key on a button - unless a time is still being typed, which the
+    drawing would give up. With nothing held back the press goes as
+    before."""
+    (typed, pressed, vent, rapid, seat, temp, confirmed, drawn, keyed,
+     kept) = _type_times([
+        {"steps": ["ArrowRight", f"give:{_CLIMATE}=heat_cool", "click:climate"],
+         "look": ["climate"]},
+        {"steps": ["away", "down:climate", f"give:{_CLIMATE}=heat_cool", "up"],
+         "look": ["climate"]},
+        {"steps": ["ArrowRight", f"give:{_VENT}=off", "click:vent"],
+         "extra": {_VENT: ["on", {}]}, "look": ["vent"]},
+        {"steps": ["ArrowRight", f'attrs:{_CLIMATE}={{"preset_mode": "none"}}',
+                   "click:rapidcool"],
+         "extra": {_CLIMATE: ["cool", {"preset_mode": "Rapid Cooling"}]}, "look": ["rapidcool"]},
+        {"steps": ["ArrowRight", f"give:{_SEAT}=High", "click:seat_heat_driver"],
+         "extra": {_SEAT: ["Low", {"options": _LEVELS}]}, "look": ["seat_heat_driver"]},
+        {"steps": ["ArrowRight", f'attrs:{_CLIMATE}={{"temperature": 24}}', "click:tempup",
+                   "ms:1500"]},
+        # The number dialled in, sent and confirmed while a time is typed
+        # (a click with no pointer leaves the focus in the field): the next
+        # step goes from it.
+        {"steps": ["ArrowRight", "tap:tempup", "ms:1300",
+                   f'attrs:{_CLIMATE}={{"temperature": 22.5}}', "tap:tempup", "ms:1300"],
+         "cfg": {"cooldown": 0}},
+        {"steps": ["away", f"give:{_CLIMATE}=heat_cool", "click:climate"],
+         "look": ["climate"]},
+        {"steps": ["ArrowRight", f"give:{_CLIMATE}=heat_cool", "focus:climate", "Enter"],
+         "look": ["climate"]},
+        # A click with no pointer leaves the focus in the field, and the
+        # typing goes on: the drawing still waits, and the time typed
+        # around the click goes when the field is left.
+        {"steps": ["1", "1", f"give:{_CLIMATE}=heat_cool", "tap:climate", "3", "0", "away"],
+         "look": ["climate"]},
+    ])
+    for got in (typed, pressed, vent, rapid, seat, temp, keyed):
+        assert got["calls"] == [], got
+    assert kept["drawn"][:6] == [0] * 6, kept
+    assert kept["calls"] == [f"{_START} 11:30:00"], kept
+    assert keyed["drawn"] == [0, 0, 0, 1], keyed
+    assert keyed["looks"] == [[True, "Climate"]], keyed
+    assert typed["looks"] == [[True, "Climate"]], typed
+    assert pressed["looks"] == [[True, "Climate"]], pressed
+    assert vent["looks"] == [[False, "Vent"]], vent
+    assert rapid["looks"] == [[False, "Rapid cool"]], rapid
+    assert seat["looks"] == [[True, "Driver High"]], seat
+    assert temp["tval"] == "24\u00b0", temp
+    temperature = "climate.set_temperature climate.car_climate"
+    assert confirmed["calls"] == [f"{temperature} 22.5", f"{temperature} 23"], confirmed
+    assert drawn["calls"] == ["climate.turn_off climate.car_climate"], drawn
+    starting, = _type_times([
+        {"steps": ["down:charging_sw", f"give:{_CHARGING}=on", "up"],
+         "cfg": {"buttons": ["charging", "lock"]}, "extra": {_CHARGING: ["off", {}]},
+         "look": ["charging_sw"]},
+    ], tag="geely-card-compact")
+    assert starting["calls"] == [], starting
+    assert starting["looks"] == [[True, "Stop charging"]], starting
+
+
+def test_a_press_that_leaves_a_typed_time_goes_first():
+    """A press on a button of the card that left a typed time's field was
+    lost: leaving the field sent the time, the hold after it greyed every
+    control, the pressed button with them, and the press made no click -
+    a Lock, silently, after which the controls looked as after a Lock that
+    went. Whatever begins a hold in the middle of a press did the same: a
+    temperature settling, a busy command's second try coming due, the
+    answer to a slow command. Now the press goes first and what came in
+    its middle waits for it: the time then meets the press's hold and the
+    field shows the car's time again, a temperature goes back to the
+    car's number - or, the press a step of the stepper, the newer number
+    goes once it settles - a second try is given up and said, and an
+    answer starts no hold over the press's own. A press that never ends
+    holds nothing back past PRESS_MS (3 s) - counted again from a second
+    pointer going down in the middle of it."""
+    lock = "lock.lock lock.car_doors"
+    find = "button.press button.car_find_car"
+    temperature = "climate.set_temperature climate.car_climate"
+    (typed, read, charging, settled, answered, retried, stepped,
+     endless, renewed, regated) = _type_times([
+        {"steps": ["1", "1", "3", "0", "click:lock"]},
+        {"steps": ["1", "1", "redraw", "3", "0", "click:lock"]},
+        {"steps": ["1", "1", "3", "0", "click:charging_sw"], "extra": {_CHARGING: ["off", {}]}},
+        {"steps": ["away", "click:tempup", "ms:500", "down:lock", "ms:900", "up", "ms:300"]},
+        {"steps": ["away", "click:find", "ms:1100", "down:lock", "ms:600", "up"],
+         "cfg": {"cooldown": 1}, "delay": 1500},
+        {"steps": ["away", "click:find", "ms:1300", "down:lock", "ms:1100", "up"],
+         "cfg": {"cooldown": 1}, "busyOnce": True},
+        {"steps": ["away", "click:tempup", "ms:500", "down:tempup", "ms:900", "up", "ms:1500"]},
+        {"steps": ["away", "click:tempup", "ms:200", "synthdown:lock", "ms:3500"]},
+        {"steps": ["away", "click:tempup", "ms:200", "synthdown:lock", "ms:1800",
+                   "synthdown:lock", "ms:1800"]},
+        # The same with a slow answer's hold: it waits for the second
+        # pointer too, so Lock, pressed past the first PRESS_MS but inside
+        # the second, is not greyed under the mouse.
+        {"steps": ["away", "click:find", "ms:1100", "synthdown:lock", "ms:1500",
+                   "synthdown:lock", "ms:1800", "down:lock", "up"],
+         "cfg": {"cooldown": 1}, "delay": 1500},
+    ])
+    assert typed["calls"] == [lock], typed
+    assert typed["start"] == "09:00", typed
+    assert read["calls"] == [lock], read
+    assert read["start"] == "09:00", read
+    assert charging["calls"] == ["switch.toggle switch.car_charging"], charging
+    assert charging["start"] == "09:00", charging
+    assert settled["calls"] == [lock], settled
+    assert settled["tval"] == "22\u00b0", settled
+    assert answered["calls"] == [find, lock], answered
+    assert retried["calls"] == [find, lock], retried
+    assert retried["toasts"] == ["Geely: Find was not retried: another command was sent"], retried
+    assert stepped["calls"] == [f"{temperature} 23"], stepped
+    assert stepped["tval"] == "23\u00b0", stepped
+    assert endless["calls"] == [f"{temperature} 22.5"], endless
+    assert renewed["calls"] == [], renewed
+    assert regated["calls"] == [find, lock], regated
+
+
+def test_keys_that_end_where_they_began_send_nothing_over_a_time_set_elsewhere():
+    """While a typed time holds the card's drawing back, a field can show
+    an old time: the start or the end set elsewhere meanwhile had not
+    reached it. Keys that ended where they began then sent the old time
+    over the new one, a change the owner never saw. A time now goes only
+    if it is not the one the card put in the field, or last sent from
+    it: one set in a picker and typed back goes both
+    times (with `cooldown: 0`, or the picker's send greys the field), and
+    so does one the car refused, typed again. The field then shows the
+    car's time."""
+    start, end, typed_back, retried = _type_times([
+        {"steps": ["ArrowUp", "elsewhere", "ArrowDown", "away"]},
+        {"steps": ["0", "9", "elsewhereend", "focusend", "ArrowUp", "ArrowDown", "away"]},
+        {"steps": ["ArrowUp", "ArrowDown", "pause", "pick", "pause", "0", "9", "0", "0",
+                   "away"], "cfg": {"cooldown": 0}},
+        {"steps": ["1", "1", "3", "0", "away", "focus", "1", "1", "3", "0", "away"],
+         "refuse": True, "cfg": {"cooldown": 0}},
+    ])
+    assert start["calls"] == [], start
+    assert start["start"] == "10:00", start
+    assert end["calls"] == [], end
+    assert end["end"] == "08:00", end
+    assert typed_back["calls"] == [f"{_START} 06:45:00", f"{_START} 09:00:00"], typed_back
+    assert retried["calls"] == [f"{_START} 11:30:00"] * 2, retried
+    assert retried["start"] == "09:00", retried
 
 
 def test_a_time_set_with_no_key_goes_at_once_and_only_once():

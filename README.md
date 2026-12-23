@@ -266,14 +266,32 @@ resources only when it loads
   taps themselves, so a double tap does not confirm itself even on a slow
   tablet. The sunshade, the window vent, starting rapid cooling and every
   close still take one tap.
+- **A press is not lost to a new reading.** A reading that comes while a
+  button is held down, by a mouse, a finger or Space, is shown once the
+  press is done, so the press reaches the button you pressed. A button
+  that follows the car's state - Climate, Rapid heat and cool, Defrost,
+  Vent, Charging, Schedule, Fresh air, Wheel heat, Parking comfort, a
+  seat and the temperature - acts on what it shows: if the car changed
+  while the card waited to show it, the press sends nothing and the card
+  shows the car as it is, to be pressed again.
 - **The keyboard.** Enter arms a button and, pressed again, confirms it; the
   focus stays on the button in between. A held key does not repeat a press.
   The pop-up and the compact card's windows menu open with the focus on
   themselves rather than on a button, so a stray Enter sends nothing. A
   time typed into the schedule's start or end goes to the car once, when
   you leave the field; Enter leaves it, and so does closing the pop-up. A
-  new reading, or anything else that draws the card again before you
-  leave, puts the car's time back. A time set in a picker goes at once.
+  new reading that comes while you type waits: it is shown with the next
+  update after you leave the field, or when the press that left it is
+  done, and half a minute after your last key at the latest - which puts
+  the car's time back in a field still being typed in, as the car
+  starting to move does at once. A field left showing the time it had
+  sends nothing. Each time goes as a command, so both fields wait with
+  the other controls for the cooldown after it: set the start, then the
+  end once they come back. A field left by pressing another of the
+  card's buttons sends that button first; a command it sends holds the
+  controls, so the typed time is not sent and the field shows the car's
+  time again (with `cooldown: 0` both go). A time set in a picker goes at
+  once.
 - **Not another integration's entity.** An id that Home Assistant's registry
   gives to another integration is skipped, even where the card expects its
   own entity, so a template entity registered there is not used either. An

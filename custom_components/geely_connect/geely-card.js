@@ -674,6 +674,19 @@
    * the field; one made this soon after the tap that opened the picker
    * waits for the field to be left, as a typed time does. */
   const TYPED_MS = 500;
+  /* How long after a key pressed in one of the card's time fields an
+   * update waits to be drawn while one of them has the focus
+   * (_holdDrawing): long enough for a pause in the middle of a time, and
+   * the most a field left with the focus in it can keep the card from
+   * showing a new reading. */
+  const TYPING_MS = 30000;
+  /* The longest a press on the card holds a drawing back (_followPress):
+   * a click held down longer than a deliberate one, or a press whose end
+   * goes unseen, lets the card be drawn again. */
+  const PRESS_MS = 3000;
+  /* How long after the pointer goes up a press waits for its click
+   * (_followPress): a touch's comes a few milliseconds later. */
+  const CLICK_WAIT_MS = 500;
   /* The least time between the tap that arms a two-tap action and the tap
    * that confirms it, measured between the taps themselves. A double tap, or
    * a click that bounces, puts its second half on the "sure?" the first half
@@ -712,6 +725,16 @@
    * more command whose answer lands meanwhile. The limit keeps a pile-up
    * from holding a retry back without end. */
   const SECURING_WAITS = 3;
+
+  /* The buttons that send switch.toggle, each with its switch's suffix
+   * (_onAction): which way one goes is the switch's state when it lands,
+   * so a press is checked against the state its button showed
+   * (_shownStale). */
+  const TOGGLED = {
+    gclean: "g_clean", pcomfort: "parking_comfort", swheel: "steering_wheel_heat",
+    charging_sw: "charging", sched_sw: "scheduled_charging", defrost: "defrost",
+    vent: "window_ventilation",
+  };
 
   const ALWAYS_WATCHED = [
     "sensor.speed", "sensor.engine_state",
@@ -1807,6 +1830,12 @@
       // A held Enter repeats, and each repeat presses the focused button
       // again: an armed Unlock would confirm itself (_guarded).
       this.shadowRoot.addEventListener("keydown", _dropRepeatedPress, true);
+      // A drawing in the middle of a press on one of the card's buttons
+      // loses the press (_followPress).
+      this.shadowRoot.addEventListener("pointerdown", () => this._followPress(), true);
+      this.shadowRoot.addEventListener("keydown", (ev) => {
+        if (ev.key === " " && !ev.repeat) this._followPress();
+      }, true);
       // The picker (and some dashboards) set `hass` before `setConfig` -
       // every field the render path touches must already exist.
       this._config = {};
@@ -1826,6 +1855,14 @@
       this._sig = "";
       this._fmtFn = null;          // the formatter the next update is compared with (set hass)
       this._timeTyped = null;      // the time field typed into, its time not sent yet (_wireTime)
+      this._lastKeyAt = -Infinity; // the last key pressed in a time field (_holdDrawing)
+      this._heldDraw = null;       // draws a held-back update when the hold runs out (_holdDrawing)
+      this._pressAt = -Infinity;   // a press on the card began, until it is over (_followPress)
+      this._pressOver = null;      // ends the press being followed
+      this._afterPressQueue = [];  // what waits for the press to end (_afterPress)
+      this._afterPressTimer = null;
+      this._drawnHass = null;      // the state the last drawing showed (_shownStale)
+      this._shownTemp = NaN;       // the temperature on screen (_showPendingTemp)
       this._wasRemoved = false;    // taken off the page since (connectedCallback)
       this._tickWanted = false;    // the last drawing showed a countdown (_ensureMinuteTick)
       this._sizeWatch = null;      // measures the action rows again on a resize (_watchSize)
@@ -1873,8 +1910,13 @@
       // A charging countdown must not keep re-rendering a removed card.
       this._ensureMinuteTick(false);
       // A time typed into a field and not sent leaves with the field
-      // (_wireTime).
+      // (_wireTime), a press under way is no longer followed, and an
+      // update held back is drawn when the card comes back.
       this._timeTyped = null;
+      if (this._pressOver) this._pressOver();
+      this._pressAt = -Infinity;
+      clearTimeout(this._heldDraw);
+      this._heldDraw = null;
       // The expand dialog lives in document.body, so it will not be removed
       // with the card's own DOM - take it with us.
       this._dropExpandDialog();
@@ -1911,11 +1953,18 @@
       this._tickWanted = !!on;
       on = this._tickWanted && this.isConnected;
       if (on && !this._minuteTick) {
-        this._minuteTick = setInterval(() => this._safeRender(), 60000);
+        this._minuteTick = setInterval(() => this._tick(), 60000);
       } else if (!on && this._minuteTick) {
         clearInterval(this._minuteTick);
         this._minuteTick = null;
       }
+    }
+
+    // The minute tick's drawing is held back like an update's
+    // (_holdDrawing), and owed to whatever draws next.
+    _tick() {
+      if (this._holdDrawing()) this._sig = "";
+      else this._safeRender();
     }
 
     /* A row of buttons wider than the card. The full and top cards set their
@@ -2042,8 +2091,20 @@
         const a = ((this._st("climate.climate") || {}).attributes) || {};
         if (Number(a.temperature) === this._pendingTemp) this._pendingTemp = null;
       }
-      // Nothing in this setter may throw: an exception here happens outside
-      // the render safety net and leaves the card picker's preview spinning.
+      this._update();
+    }
+
+    /* Draw the card again if Home Assistant's last update changed what it
+     * shows - unless a time is being typed into one of its fields, or a
+     * press on the card is under way: then the drawing waits
+     * (_holdDrawing) for the first update after the field is left, or
+     * TYPING_MS after the last key (_wireTime), and for the end of the
+     * press (_followPress). */
+    _update() {
+      const hass = this._hass;
+      // Nothing in here may throw: an exception from the setter happens
+      // outside the render safety net and leaves the card picker's preview
+      // spinning.
       try {
         if (!this._prefix) this._prefix = this._detectPrefix(hass);
         const sig = this._signature(hass);
@@ -2056,10 +2117,14 @@
         const fmt = hass.formatEntityState;
         if (sig === this._sig) {
           if (fmt === this._fmtFn) return;
-          const last = this._fmtFn;
-          this._fmtFn = fmt;
-          if (this._printsAlike(last, fmt)) return;
+          if (this._printsAlike(this._fmtFn, fmt)) {
+            this._fmtFn = fmt;
+            return;
+          }
         }
+        // Held back, the signature and the formatter stay the ones last
+        // drawn, so whatever comes next still finds the drawing owed.
+        if (this._holdDrawing()) return;
         this._sig = sig;
         this._fmtFn = fmt;
       } catch (err) {
@@ -2068,12 +2133,142 @@
       this._safeRender();
     }
 
+    /* Is a time being typed, or a press on the card under way? A time is
+     * typed while one of the time fields has the focus and a key was
+     * pressed in one of them less than TYPING_MS ago; a press lasts from
+     * the pointer or Space going down on the card to the end of its click
+     * (_followPress), PRESS_MS at most. A drawing would put the fields
+     * back to the car's times and take the focus with the old field: a
+     * time typed into the start or the end was lost to a poll, to the
+     * update after a command's hold ends, and with `cooldown: 0` to the
+     * start's new time landing while the end was typed. And it replaces
+     * the button being pressed, and the press is lost. So the drawing is
+     * held back: the end of the press draws it, and a timer when the
+     * longer of the two runs out, if nothing has drawn it first. A car
+     * that starts moving is drawn at once, its controls greyed. */
+    _holdDrawing() {
+      const now = performance.now();
+      const at = this.shadowRoot.activeElement;
+      const typing = at && at.matches("input[data-time]")
+        ? TYPING_MS - (now - this._lastKeyAt) : 0;
+      const left = Math.max(typing, PRESS_MS - (now - this._pressAt));
+      if (!(left > 0) || this._isDriving()) return false;
+      clearTimeout(this._heldDraw);
+      this._heldDraw = setTimeout(() => {
+        this._heldDraw = null;
+        this._update();
+      }, left);
+      return true;
+    }
+
+    /* A drawing replaces every button, and one in the middle of a press
+     * on a button lost the press: no click came, in Chromium and Firefox,
+     * when the card was drawn while a mouse button or Space was held down
+     * on it, or inside their release. An update landing in the middle of
+     * a tap on Lock, and the card sent nothing, without a word. So the
+     * card follows each press, from the pointer or Space going down on
+     * it, and holds its drawings back (_holdDrawing) until the press's
+     * click has been handled - a touch's comes a few milliseconds after
+     * the finger lifts, aimed at what is under it then; a press let go
+     * off its button gets one too, on what holds both - or the press has
+     * ended without one (a scroll, a right-hand button), and then draws
+     * what it held back. What waited for the press (_afterPress) goes
+     * first. The drawings a press makes itself, inside its click (a
+     * two-tap action's arm), are not held. */
+    _followPress() {
+      this._pressAt = performance.now();
+      if (this._pressOver) return;
+      let wait = null;
+      const over = () => {
+        clearTimeout(wait);
+        ends.forEach(([type, fn]) => window.removeEventListener(type, fn, true));
+        this._pressOver = null;
+        // The click is handled in this task: in the next, unless another
+        // press has begun by then, what waited for the press goes, and
+        // then the drawing it held back.
+        setTimeout(() => {
+          if (this._pressOver) return;
+          this._pressAt = -Infinity;
+          this._runAfterPress();
+          if (!this._heldDraw) return;
+          clearTimeout(this._heldDraw);
+          this._heldDraw = null;
+          this._update();
+        }, 0);
+      };
+      const ends = [
+        ["click", over],
+        ["pointercancel", over],
+        ["keyup", (ev) => { if (ev.key === " ") over(); }],
+        ["pointerup", () => {
+          clearTimeout(wait);
+          wait = setTimeout(over, CLICK_WAIT_MS);
+        }],
+      ];
+      ends.forEach(([type, fn]) => window.addEventListener(type, fn, true));
+      this._pressOver = over;
+    }
+
+    /* Is a press on the card under way (_followPress)? From the pointer
+     * or Space going down on it to its click, PRESS_MS at most. */
+    _pressing() {
+      return !!this._pressOver && performance.now() - this._pressAt < PRESS_MS;
+    }
+
+    /* Runs `fn` now, or, while a press on the card is under way, once the
+     * press's click has been handled (_followPress), and PRESS_MS after
+     * the press began at the latest. Gives what `fn` gives, or a promise
+     * of it. A command sent in the middle of a press, or the hold an
+     * answer starts again (_send), greyed the pressed button before its
+     * click came (_applyGate), and the press was lost without a word: a
+     * typed time sent as the press on Lock left its field, a temperature
+     * that settled, a busy command's second try coming due, the answer
+     * to a slow one. Now the press goes first, and what waited for it
+     * meets the hold the press began, as anything sent after it does. */
+    _afterPress(fn) {
+      if (!this._pressing()) return fn();
+      return new Promise((resolve, reject) => {
+        this._afterPressQueue.push(() => {
+          try {
+            resolve(fn());
+          } catch (err) {
+            reject(err);
+          }
+        });
+        this._armAfterPress();
+      });
+    }
+
+    // What waits for a press goes PRESS_MS after the press began at the
+    // latest, as a drawing held back for it does (_holdDrawing).
+    _armAfterPress() {
+      clearTimeout(this._afterPressTimer);
+      this._afterPressTimer = setTimeout(() => {
+        if (this._pressing()) this._armAfterPress();
+        else this._runAfterPress();
+      }, Math.max(0, PRESS_MS - (performance.now() - this._pressAt)));
+    }
+
+    _runAfterPress() {
+      clearTimeout(this._afterPressTimer);
+      this._afterPressTimer = null;
+      const waited = this._afterPressQueue;
+      this._afterPressQueue = [];
+      waited.forEach((run) => run());
+    }
+
     /* A render that throws would leave the card picker's preview spinning
      * forever - fail visibly instead. */
     _safeRender() {
       // A drawing puts each time field back to the car's time, so a time
       // typed into one and not sent yet is given up with it (_wireTime).
+      // An update waits while a time is typed or a press is under way
+      // (_holdDrawing); any drawing shows what it held back.
       this._timeTyped = null;
+      clearTimeout(this._heldDraw);
+      this._heldDraw = null;
+      // What the drawing shows, for a press on it (_shownStale).
+      this._drawnHass = this._hass;
       try {
         this._render();
         this._wirePhoto();
@@ -2462,6 +2657,7 @@
       if (!el) return;
       const shown = this._pendingTemp != null ? this._pendingTemp
         : Number(((this._st("climate.climate") || {}).attributes || {}).temperature);
+      this._shownTemp = shown;
       el.textContent = isFinite(shown)
         ? `${String(shown).replace(/\.0$/, "")}°` : "—°";
     }
@@ -2596,6 +2792,13 @@
       cmd = { context: this._commandContext, isRefresh: false, label: null,
               request: null, ...cmd };
       if (!("vehicle" in cmd)) cmd.vehicle = this._vehicleKey();
+      // Sent in the middle of a press on the card, by anything but the
+      // press's own click, it waits for the press (_afterPress), still for
+      // the car it was sent to: one the card has left meanwhile
+      // (setConfig) gets nothing.
+      if (this._pressing()) {
+        return this._afterPress(() => this._send(fire, retried, still, opens, cmd));
+      }
       const affectsCar = !cmd.isRefresh;
       // No car to send to: a dialog left open from before the prefix went
       // stale must not fire at an id that names nothing, and neither may a
@@ -2644,7 +2847,10 @@
       const hold = this._cooldownMs();
       const command = { isRefresh: cmd.isRefresh };
       this._gateCommand = command;
-      const gate = (delay, visualOnly = false) => {
+      // A hold that an answer starts in the middle of a press waits for the
+      // press (_afterPress): a newer command sent by its click takes the
+      // gate over.
+      const gate = (delay, visualOnly = false) => void this._afterPress(() => {
         if (this._gateCommand !== command) return;
         clearTimeout(this._holdTimer);
         this._holdTimer = null;
@@ -2664,7 +2870,7 @@
           this._visualHoldUntil = 0;
         }
         this._applyGate();
-      };
+      });
       const release = () => gate(hold);
       release();
       // Fired now rather than on a microtask: a command should leave the moment
@@ -2720,14 +2926,16 @@
                   && !(this._gateCommand && this._gateCommand.isRefresh)) {
                 if (undoneBy && waits < SECURING_WAITS) {
                   return wait(Math.max(0, this._holdUntil - Date.now()))
-                    .then((again) => due(again, waits + 1));
+                    .then((again) => this._afterPress(() => due(again, waits + 1)));
                 }
                 this._toastNotRetried(cmd.label);
                 return NOT_SENT;
               }
               return this._send(fire, true, still, opens, cmd);
             };
-            return wait(hold * 2).then((ready) => due(ready, 0));
+            // Coming due in the middle of a press, the second try waits for
+            // it (_afterPress), and these checks see what its click sent.
+            return wait(hold * 2).then((ready) => this._afterPress(() => due(ready, 0)));
           }
           release();
           // Anything else is the car saying no, or saying no twice. Hiding that
@@ -2759,7 +2967,12 @@
       this._armedAt = at;
       clearTimeout(this._armedTimer);
       this._armedTimer = setTimeout(() => {
-        this._armed = null; this._renderKeepingFocus(key);
+        this._armed = null;
+        // While a time is typed or a press is under way the drawing waits
+        // like an update's (_holdDrawing). The arm is part of the card's
+        // signature, so the next update draws it, the one at the end of
+        // the hold included; a tap on the "sure?" meanwhile arms again.
+        if (!this._holdDrawing()) this._renderKeepingFocus(key);
       }, 3000);
       this._renderKeepingFocus(key);
     }
@@ -2844,6 +3057,62 @@
       </div>`;
     }
 
+    /* What a press on a control that follows the car's state decides by,
+     * in the state `hass` holds: whether the climate is on, whether that
+     * rapid preset runs, a seat's level, whether a switch is on (the card
+     * sends switch.toggle, which flips it whichever way it is). Undefined
+     * for a control that sends the same command whatever the state. The
+     * entity is the one the card sends to now. */
+    _decidedBy(key, hass) {
+      const st = (domain, suffix) => hass.states[this._eid(domain, suffix)];
+      switch (key) {
+        case "climate":
+          return this._climateOn(st("climate", "climate"));
+        case "rapidheat": case "rapidcool": {
+          const c = st("climate", "climate");
+          return (c && c.attributes && c.attributes.preset_mode)
+            === (key === "rapidheat" ? "Rapid Warming" : "Rapid Cooling");
+        }
+        case "seat_heat_driver": case "seat_heat_passenger":
+        case "seat_vent_driver": case "seat_vent_passenger": {
+          const s = st("select", key);
+          return s ? s.state : null;
+        }
+        default: {
+          if (!(key in TOGGLED)) return undefined;
+          const s = st("switch", TOGGLED[key]);
+          return s ? s.state === "on" : null;
+        }
+      }
+    }
+
+    /* While a drawing is held back - a time typed, a press under way
+     * (_holdDrawing) - the card goes on showing the state it was drawn
+     * with, and a press on a control that follows the car's state acted
+     * on the state as it was by then: Vent, shown open and pressed to
+     * close it after it was closed elsewhere, sent the toggle that opened
+     * the windows, and Climate shown off sent turn_off. Such a press now
+     * sends nothing and draws the card, now or at the end of the press,
+     * so that it shows the car as it is: the car is already where the
+     * press asked, or the owner sees the change and presses again. A seat
+     * does the same. With nothing held back, the card was drawn with the
+     * state it reads, and a press goes as before. */
+    _shownStale(key) {
+      const drawn = this._drawnHass;
+      if (!drawn || drawn === this._hass) return false;
+      const shown = this._decidedBy(key, drawn);
+      if (shown === undefined || shown === this._decidedBy(key, this._hass)) return false;
+      this._drawInstead(key);
+      return true;
+    }
+
+    // A press that sends nothing because the card showed an old state
+    // draws it, unless a drawing is held back, which then draws it.
+    _drawInstead(key) {
+      this._sig = "";
+      if (!this._holdDrawing()) this._renderKeepingFocus(key);
+    }
+
     /* `confirmed` is for a control that asked its own second tap - the
      * compact card's windows menu - so the card does not ask for another.
      * `at` is when the tap happened (see _guarded). */
@@ -2854,6 +3123,7 @@
       // going to refuse. Refresh locks, opens and starts nothing, and live data
       // is exactly what is wanted mid-drive, so it stays.
       if (key !== "refresh" && this._isDriving()) return;
+      if (this._shownStale(key)) return;
       const guarded = (k, fire) => (confirmed ? fire() : this._guarded(k, fire, at));
       switch (key) {
         case "lock": this._call("lock", "lock", "doors"); break;
@@ -2885,6 +3155,13 @@
           const base = this._pendingTemp != null ? this._pendingTemp
             : Number(a.temperature);
           if (!isFinite(base)) break;
+          // A step goes from the number on screen. One that is not the
+          // car's - a target set elsewhere while a drawing was held back
+          // (_shownStale) - is drawn again instead, and nothing steps.
+          if (this._pendingTemp == null && base !== this._shownTemp) {
+            this._drawInstead(key);
+            break;
+          }
           const next = Math.min(Number(a.max_temp) || 30,
             Math.max(Number(a.min_temp) || 16,
               base + (key === "tempup" ? step : -step)));
@@ -2898,7 +3175,10 @@
           const vstate = this._vehicleState(vehicleKey);
           const context = this._commandContext;
           const giveUps = vstate.tempGiveUps;
-          const timer = this._tempTimer = setTimeout(() => {
+          // Settling in the middle of a press, the number waits for it
+          // (_afterPress); a tap meanwhile sends its own once it settles.
+          const timer = this._tempTimer = setTimeout(() => this._afterPress(() => {
+            if (this._tempTimer !== timer) return;
             const target = this._pendingTemp;
             if (target == null) return;
             if (context !== this._commandContext
@@ -2938,7 +3218,7 @@
                 // perhaps for another car, has been tapped in since.
                 if (this._tempTimer === timer) this._dropPendingTemp();
               });
-          }, TEMP_SETTLE_MS);
+          }), TEMP_SETTLE_MS);
           break;
         }
         case "rapidheat": case "rapidcool": {
@@ -3084,14 +3364,28 @@
      * focused, is the owner leaving it: the browser also blurs a field that
      * the card greys (_applyGate), Chromium one that a drawing removes, and
      * a window that loses the focus blurs its field. Closing the pop-up
-     * leaves the field. A drawing gives the typed time up (_safeRender), and
-     * so does the card leaving the page; a field greyed while a time is
-     * typed goes on showing it, unsent, and it goes if the owner comes back
-     * to the field and leaves it.
+     * leaves the field. An update that comes while a time is typed waits
+     * (_holdDrawing), and the first update after the field is left draws
+     * it, or the end of the press on the card that left it - not the
+     * leave: a drawing there replaced the button whose press had left the
+     * field, and the press was lost. Left by a press on the card, the time
+     * goes after that press (_afterPress): one that sent a command first
+     * holds the controls, and the time is not sent and its field shows the
+     * car's time again (_sendTime). A time that went stays in its field
+     * until the next drawing, which shows the car's time: the old one,
+     * until the update that brings the new. A drawing that comes
+     * anyway - the car starting to move, TYPING_MS after the last key,
+     * the card's settings changed - gives the typed time up
+     * (_safeRender), and so does the card leaving the page; a field
+     * greyed while a time is typed goes on showing it, unsent, until the
+     * next drawing, and it goes if the owner comes back to the field and
+     * leaves it first.
      */
     _wireTime(el) {
       let keyAt = -Infinity;
       const typed = () => performance.now() - keyAt < TYPED_MS;
+      // The time the card put in the field, or last sent from it (_sendTime).
+      el.dataset.shown = el.value;
       const done = () => {
         if (this._timeTyped !== el) return;
         this._timeTyped = null;
@@ -3099,6 +3393,7 @@
       };
       el.addEventListener("keydown", (ev) => {
         keyAt = performance.now();
+        this._lastKeyAt = keyAt;
         if (ev.key === "Enter") el.blur();
       });
       el.addEventListener("pointerdown", () => { keyAt = performance.now(); });
@@ -3119,11 +3414,15 @@
       }));
     }
 
-    /* Send a time field's time to the car: a whole time, and not the one
-     * the car has. Not sent (_send: the controls held, the car moving) or
-     * refused, the field goes back to the car's time rather than go on
-     * showing one the car does not have - unless the owner has typed into
-     * it again meanwhile. */
+    /* Send a time field's time to the car: a whole time, not the one the
+     * car has, and not the one the card put in the field or last sent
+     * from it. While a drawing is held back (_holdDrawing) a field can
+     * show an old time: set elsewhere meanwhile, the car's time had not
+     * reached it, and keys that ended where they began sent the old time
+     * over the new one. Not sent (_send: the controls held, the car
+     * moving) or refused, the field goes back to the car's time rather
+     * than go on showing one the car does not have - unless the owner has
+     * typed into it again meanwhile. */
     _sendTime(el) {
       const suffix = el.dataset.time;
       const car = () => {
@@ -3132,12 +3431,16 @@
       };
       const back = () => {
         const was = car();
-        if (this._timeTyped !== el && el.isConnected && was != null) el.value = was;
+        if (was == null) return;
+        el.dataset.shown = was;
+        if (this._timeTyped !== el && el.isConnected) el.value = was;
       };
-      if (!/^\d\d:\d\d$/.test(el.value) || el.value === car()) {
+      if (!/^\d\d:\d\d$/.test(el.value) || el.value === car()
+          || el.value === el.dataset.shown) {
         back();
         return;
       }
+      el.dataset.shown = el.value;
       this._call("time", "set_value", suffix, { time: `${el.value}:00` })
         .then((out) => { if (out === NOT_SENT) back(); }, back);
     }
@@ -3233,6 +3536,7 @@
       const on = this._climateOn(c);
       const target = this._pendingTemp != null ? this._pendingTemp
         : Number(a.temperature);
+      this._shownTemp = target;
       const preset = a.preset_mode;
       const seat = (key, label, ic, mode) => {
         const st = this._st(`select.${key}`);
