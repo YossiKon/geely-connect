@@ -1323,6 +1323,313 @@ def test_the_slot_2_times_refuse_what_the_app_could_not_send():
         assert end._optimistic_value is None
 
 
+# ----------------------------------------- one schedule write at a time ---
+# Each write sends the whole schedule, built from the coordinator's copy
+# before its call, and patches the copy after the car answers. Two writes
+# out together each sent the copy from before the other's change. Here the
+# car's answer waits for the test, so a second write can start meanwhile.
+
+class _GatedHass(_Hass):
+    """Holds each executor job until release(), oldest first."""
+
+    def __init__(self, data):
+        super().__init__()
+        self.data = data
+        self.held = []
+
+    async def async_add_executor_job(self, fn, *args):
+        gate = asyncio.Event()
+        self.held.append(gate)
+        await gate.wait()
+        return fn(*args)
+
+    async def release(self):
+        self.held.pop(0).set()
+        await _settle()
+
+
+async def _settle():
+    """Turns of the loop, no time: every task that can move does."""
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
+def _together(hass, first, second):
+    """Run `first` until its call is out, start `second`, and let the car
+    answer each in turn. Returns how many calls were out before the first
+    answer and each write's error, if any."""
+    async def run():
+        one = asyncio.ensure_future(first())
+        await _settle()
+        two = asyncio.ensure_future(second())
+        await _settle()
+        out = len(hass.held)
+        while hass.held:
+            await hass.release()
+        # A write still waiting now waits for a lock nothing will free: it
+        # fails the test as cancelled rather than hanging it.
+        for task in (one, two):
+            if not task.done():
+                task.cancel()
+        got = await asyncio.gather(one, two, return_exceptions=True)
+        return out, got
+    return asyncio.run(run())
+
+
+def _gated(data, api, caps=None):
+    hass, b = _bundle(data, api=api, caps=caps)
+    return _GatedHass(hass.data), b
+
+
+def test_two_times_set_together_go_out_one_after_the_other():
+    """An end set while the start's call was out went to the car with the
+    old start, and the later answer kept it. Now the end waits for the
+    start's answer and goes with the new start, on slot 6 and slot 2."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    t = load("time")
+    sched = {"rbcStartTime": "23:00", "rbcEndTime": "07:00",
+             "bcCycleActive": "true", "rbcTarget": "1", "rbcModel": "4"}
+    cases = (({}, sched, [("21:45", "07:00"), ("21:45", "06:30")]),
+             (_SLOT_2_CAPS, _slot_2("1"), [("21:45", "17:00"), ("21:45", "06:30")]))
+    for caps, sched, want in cases:
+        api = _Api()
+        hass, b = _gated(_status(sched=sched), api, caps)
+        start = _quiet(t.GeelyScheduledChargingTime(hass, b, "start"))
+        end = _quiet(t.GeelyScheduledChargingTime(hass, b, "end"))
+        with _patched(t, schedule_refresh=_RefreshRec(), time_mod=_Clock()):
+            out, got = _together(hass, lambda: start.async_set_value(dtime(21, 45)),
+                                 lambda: end.async_set_value(dtime(6, 30)))
+        assert out == 1 and got == [None, None], (caps, out, got)
+        sent = [(c[2], c[3]) if c[0] == "slot_2" else
+                (c[1]["start_time"], c[1]["end_time"]) for c in api.calls]
+        assert sent == want, (caps, api.calls)
+        assert (start.native_value, end.native_value) == (dtime(21, 45), dtime(6, 30))
+
+
+def test_the_switch_and_a_time_together_go_out_one_after_the_other():
+    """A time set while the switch was switching on read the old off and
+    went out as stop - or was refused where a window needs start - and the
+    switch pressed during a time's call sent the old window back."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    sw, t = load("switch"), load("time")
+    off6 = {"rbcStartTime": "23:00", "rbcEndTime": "07:00"}
+    on6 = {"rbcStartTime": "23:00", "rbcEndTime": "07:00", "bcCycleActive": "true"}
+    cases = (
+        # the switch first, then a time
+        ({}, dict(off6), None, False, True,
+         [("start", "23:00", "07:00"), ("start", "23:00", "06:30")]),
+        ({}, dict(off6), None, True, True,
+         [("start", "23:00", "07:00"), ("start", "23:00", "06:30")]),
+        (_SLOT_2_CAPS, _slot_2("2"), {"chargeSts": "0"}, False, True,
+         [("start", "10:00", "17:00"), ("start", "10:00", "06:30")]),
+        # a time first, then the switch
+        ({}, dict(on6), None, False, False,
+         [("start", "23:00", "06:30"), ("stop", "23:00", "06:30")]),
+        (_SLOT_2_CAPS, _slot_2("1"), {"chargeSts": "1"}, False, False,
+         [("start", "10:00", "06:30"), ("stop", "10:00", "06:30")]),
+    )
+    for caps, sched, ev, window_needs_start, switch_first, want in cases:
+        api = _Api()
+        if window_needs_start:
+            api.stores_window_only_with_start = True
+        hass, b = _gated(_status(ev=ev, sched=sched), api, caps)
+        switch = _quiet(sw.GeelyScheduledChargingSwitch(hass, b))
+        end = _quiet(t.GeelyScheduledChargingTime(hass, b, "end"))
+        press = (lambda: switch.async_turn_on()) if switch_first else (lambda: switch.async_turn_off())
+        set_end = lambda: end.async_set_value(dtime(6, 30))  # noqa: E731
+        clock = _Clock()
+        with _patched(sw, schedule_refresh=_RefreshRec(), time=clock), \
+                _patched(t, schedule_refresh=_RefreshRec(), time_mod=clock):
+            pair = (press, set_end) if switch_first else (set_end, press)
+            out, got = _together(hass, *pair)
+        assert out == 1 and got == [None, None], (caps, sched, out, got)
+        sent = [(c[1], c[2], c[3]) if c[0] == "slot_2" else
+                (c[1]["command"], c[1]["start_time"], c[1]["end_time"]) for c in api.calls]
+        assert sent == want, (caps, sched, api.calls)
+
+
+def test_each_car_writes_its_schedule_without_waiting_for_another():
+    """The lock is the car's: two cars' writes go out together."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    t = load("time")
+    api_a, api_b = _Api(), _Api()
+    hass, a = _gated(_status(sched={"rbcStartTime": "23:00", "rbcEndTime": "07:00"}), api_a)
+    _, b = _bundle(_status(sched={"rbcStartTime": "22:00", "rbcEndTime": "06:00"}), api=api_b)
+    start_a = _quiet(t.GeelyScheduledChargingTime(hass, a, "start"))
+    start_b = _quiet(t.GeelyScheduledChargingTime(hass, b, "start"))
+    with _patched(t, schedule_refresh=_RefreshRec(), time_mod=_Clock()):
+        out, got = _together(hass, lambda: start_a.async_set_value(dtime(21, 0)),
+                             lambda: start_b.async_set_value(dtime(20, 0)))
+    assert out == 2 and got == [None, None], (out, got)
+    assert [c[1]["start_time"] for c in api_a.calls + api_b.calls] == ["21:00", "20:00"]
+
+
+def test_a_failed_or_refused_schedule_write_lets_the_next_one_go():
+    """A write that fails, is refused before it goes, or is cancelled
+    patches nothing and frees the lock: the next goes with the car's own
+    schedule. The switch's own failure frees it as well."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    sw, t = load("switch"), load("time")
+    from homeassistant.exceptions import HomeAssistantError
+    gce = load("api").GeelyControlError
+    # The first's call fails.
+    api = _Api()
+    sched = {"rbcStartTime": "23:00", "rbcEndTime": "07:00", "bcCycleActive": "true"}
+    hass, b = _gated(_status(sched=sched), api)
+    start = _quiet(t.GeelyScheduledChargingTime(hass, b, "start"))
+    end = _quiet(t.GeelyScheduledChargingTime(hass, b, "end"))
+
+    async def failing_start():
+        api.raise_ = gce("8070", "The last request has not yet been executed")
+        try:
+            await start.async_set_value(dtime(21, 45))
+        finally:
+            api.raise_ = None
+
+    with _patched(t, schedule_refresh=_RefreshRec(), time_mod=_Clock()):
+        out, got = _together(hass, failing_start, lambda: end.async_set_value(dtime(6, 30)))
+    assert out == 1 and isinstance(got[0], HomeAssistantError) and got[1] is None, got
+    # The failed call went out with 21:45; the end goes with the car's 23:00.
+    assert [(c[1]["start_time"], c[1]["end_time"]) for c in api.calls] == [
+        ("21:45", "07:00"), ("23:00", "06:30")], api.calls
+    # The switch's call fails: a time after it goes with the car's off.
+    api = _Api()
+    hass, b = _gated(_status(sched={"rbcStartTime": "23:00", "rbcEndTime": "07:00"}), api)
+    switch = _quiet(sw.GeelyScheduledChargingSwitch(hass, b))
+    end = _quiet(t.GeelyScheduledChargingTime(hass, b, "end"))
+
+    async def failing_switch():
+        api.raise_ = gce("8070", "The last request has not yet been executed")
+        try:
+            await switch.async_turn_on()
+        finally:
+            api.raise_ = None
+
+    with _patched(t, schedule_refresh=_RefreshRec(), time_mod=_Clock()), \
+            _patched(sw, schedule_refresh=_RefreshRec(), time=_Clock()):
+        out, got = _together(hass, failing_switch, lambda: end.async_set_value(dtime(6, 30)))
+    assert out == 1 and isinstance(got[0], HomeAssistantError) and got[1] is None, got
+    assert [(c[1]["command"], c[1]["end_time"]) for c in api.calls] == [
+        ("start", "07:00"), ("stop", "06:30")], api.calls
+    # The first is refused before its call (a window while off, where a
+    # window needs start).
+    api = _Api()
+    api.stores_window_only_with_start = True
+    hass, b = _gated(_status(sched={"rbcStartTime": "23:00", "rbcEndTime": "07:00"}), api)
+    start = _quiet(t.GeelyScheduledChargingTime(hass, b, "start"))
+    switch = _quiet(sw.GeelyScheduledChargingSwitch(hass, b))
+    with _patched(t, schedule_refresh=_RefreshRec(), time_mod=_Clock()), \
+            _patched(sw, schedule_refresh=_RefreshRec(), time=_Clock()):
+        out, got = _together(hass, lambda: start.async_set_value(dtime(21, 45)),
+                             lambda: switch.async_turn_on())
+    assert out == 1 and isinstance(got[0], HomeAssistantError) and got[1] is None, got
+    assert [c[1]["command"] for c in api.calls] == ["start"], api.calls
+    # The first is cancelled while its call is out.
+    api = _Api()
+    hass, b = _gated(_status(sched={"rbcStartTime": "23:00", "rbcEndTime": "07:00"}), api)
+    start = _quiet(t.GeelyScheduledChargingTime(hass, b, "start"))
+    end = _quiet(t.GeelyScheduledChargingTime(hass, b, "end"))
+
+    async def cancelled():
+        one = asyncio.ensure_future(start.async_set_value(dtime(21, 45)))
+        await _settle()
+        two = asyncio.ensure_future(end.async_set_value(dtime(6, 30)))
+        await _settle()
+        assert len(hass.held) == 1
+        one.cancel()
+        await _settle()
+        assert len(hass.held) == 2, "the cancelled write kept the lock"
+        hass.held.pop(0)                # the start's never answers
+        await hass.release()
+        assert two.done()
+        await two
+        return one.cancelled()
+
+    with _patched(t, schedule_refresh=_RefreshRec(), time_mod=_Clock()):
+        assert asyncio.run(cancelled()) is True
+    assert [(c[1]["start_time"], c[1]["end_time"]) for c in api.calls] == [
+        ("23:00", "06:30")], api.calls
+
+
+def test_a_schedule_write_cancelled_while_it_waits_does_not_go():
+    """A write waiting for another's answer can be cancelled - a script
+    or an automation stopped, Home Assistant stopping - and then it does
+    not go. Without the lock it had gone already, with the copy from before
+    the first write."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    t = load("time")
+    api = _Api()
+    sched = {"rbcStartTime": "23:00", "rbcEndTime": "07:00", "bcCycleActive": "true"}
+    hass, b = _gated(_status(sched=sched), api)
+    start = _quiet(t.GeelyScheduledChargingTime(hass, b, "start"))
+    end = _quiet(t.GeelyScheduledChargingTime(hass, b, "end"))
+
+    async def run():
+        one = asyncio.ensure_future(start.async_set_value(dtime(21, 45)))
+        await _settle()
+        two = asyncio.ensure_future(end.async_set_value(dtime(6, 30)))
+        await _settle()
+        out = len(hass.held)
+        two.cancel()
+        await _settle()
+        while hass.held:
+            await hass.release()
+        await one
+        return out, two.cancelled()
+
+    with _patched(t, schedule_refresh=_RefreshRec(), time_mod=_Clock()):
+        out, cancelled = asyncio.run(run())
+    assert out == 1 and cancelled, (out, cancelled)
+    assert [(c[1]["start_time"], c[1]["end_time"]) for c in api.calls] == [
+        ("21:45", "07:00")], api.calls
+    assert (start.native_value, end.native_value) == (dtime(21, 45), dtime(7, 0))
+
+
+def test_a_time_set_while_the_switch_switches_off_follows_the_off():
+    """The switch switching off, then a time: the time read the old on
+    and went as start, switching the schedule back on. Now it waits for
+    the off and follows it, as the two give one after the other: as stop
+    with the new window on slot 6 and slot 2, and refused where a window
+    needs start."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    sw, t = load("switch"), load("time")
+    from homeassistant.exceptions import HomeAssistantError
+    on6 = {"rbcStartTime": "23:00", "rbcEndTime": "07:00", "bcCycleActive": "true"}
+    cases = (
+        ({}, dict(on6), None, False,
+         [("stop", "23:00", "07:00"), ("stop", "23:00", "06:30")]),
+        (_SLOT_2_CAPS, _slot_2("1"), {"chargeSts": "1"}, False,
+         [("stop", "10:00", "17:00"), ("stop", "10:00", "06:30")]),
+        ({}, dict(on6), None, True, [("stop", "23:00", "07:00")]),
+    )
+    for caps, sched, ev, window_needs_start, want in cases:
+        api = _Api()
+        if window_needs_start:
+            api.stores_window_only_with_start = True
+        hass, b = _gated(_status(ev=ev, sched=sched), api, caps)
+        switch = _quiet(sw.GeelyScheduledChargingSwitch(hass, b))
+        end = _quiet(t.GeelyScheduledChargingTime(hass, b, "end"))
+        clock = _Clock()
+        with _patched(sw, schedule_refresh=_RefreshRec(), time=clock), \
+                _patched(t, schedule_refresh=_RefreshRec(), time_mod=clock):
+            out, got = _together(hass, lambda: switch.async_turn_off(),
+                                 lambda: end.async_set_value(dtime(6, 30)))
+        assert out == 1 and got[0] is None, (caps, out, got)
+        if window_needs_start:
+            assert isinstance(got[1], HomeAssistantError), (caps, got)
+        else:
+            assert got[1] is None, (caps, got)
+        sent = [(c[1], c[2], c[3]) if c[0] == "slot_2" else
+                (c[1]["command"], c[1]["start_time"], c[1]["end_time"]) for c in api.calls]
+        assert sent == want, (caps, sched, api.calls)
+
+
 # ------------------------------------------------------- the session left out ---
 # An error raised outside the client - here a socket's that repeats what the
 # request sent - was never scrubbed where it was raised. The toast, the log

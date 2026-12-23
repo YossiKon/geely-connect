@@ -42,8 +42,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .api import GeelyControlError, redact, window_length
 from .const import DOMAIN
 from .helpers import (api_serves, note_schedule_write, quote_failure,
-                      schedule_intent, slot_2_is_on, slot_2_window,
-                      truthy as _truthy, schedule_refresh)
+                      schedule_intent, schedule_lock, slot_2_is_on,
+                      slot_2_window, truthy as _truthy, schedule_refresh)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -145,9 +145,15 @@ class GeelyScheduledChargingTime(CoordinatorEntity, TimeEntity):
         return _parse_hhmm(self._sched().get(self._field))
 
     async def async_set_value(self, value: dtime) -> None:
-        if self._slot_2:
-            await self._set_slot_2(value)
-            return
+        # One write to the schedule at a time (helpers.schedule_lock): the
+        # other end of the window and the on/off are read under it.
+        async with schedule_lock(self.coordinator):
+            if self._slot_2:
+                await self._set_slot_2(value)
+            else:
+                await self._set_slot_6(value)
+
+    async def _set_slot_6(self, value: dtime) -> None:
         sched = self._sched()
         new_start = _fmt_hhmm(value) if self._kind == "start" else (sched.get("rbcStartTime") or "23:00")
         new_end   = _fmt_hhmm(value) if self._kind == "end"   else (sched.get("rbcEndTime")   or "07:00")

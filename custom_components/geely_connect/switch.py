@@ -70,6 +70,7 @@ from .helpers import (
     note_schedule_write,
     note_slot_2_state,
     quote_failure,
+    schedule_lock,
     slot_2_is_on,
     slot_2_window,
     walk as _walk,
@@ -608,9 +609,15 @@ class GeelyScheduledChargingSwitch(CoordinatorEntity, SwitchEntity):
         await self._fire("stop")
 
     async def _fire(self, command: str) -> None:
-        if self._slot_2:
-            await self._fire_slot_2(command)
-            return
+        # One write to the schedule at a time (helpers.schedule_lock): the
+        # window sent with the on/off is read under it.
+        async with schedule_lock(self.coordinator):
+            if self._slot_2:
+                await self._fire_slot_2(command)
+            else:
+                await self._fire_slot_6(command)
+
+    async def _fire_slot_6(self, command: str) -> None:
         sched = self._sched()
         start = sched.get("rbcStartTime") or "23:00"
         end = sched.get("rbcEndTime") or "07:00"

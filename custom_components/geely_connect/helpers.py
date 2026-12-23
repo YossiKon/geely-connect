@@ -595,6 +595,35 @@ def schedule_read_result(coordinator, result: dict, read_started: float) -> dict
     return result
 
 
+def schedule_lock(coordinator) -> asyncio.Lock:
+    """One write to a car's charging schedule at a time.
+
+    Each write - a start or end time, or the Scheduled Charging switch -
+    sends the whole schedule in one body, built from the coordinator's copy
+    before its call, and patches that copy only once the gateway has
+    answered.
+    A second write that started meanwhile built its body from the copy as it
+    was before the first's change, and sent that back: an end set while the
+    start's call was out went to the car with the old start, and a time set
+    while the switch was switching on went with the old on/off. Home
+    Assistant runs two such calls at once (these platforms set no
+    PARALLEL_UPDATES), and the card's cooldown frees its controls after 3 s
+    whether the call has returned or not. Each write holds this lock from
+    its first read to its patch, so the next one reads what the last one
+    sent; it waits with no limit of its own, for as long as the call before
+    it takes. A call that fails or is refused before it goes patches nothing
+    and lets the next one go. So does a write cancelled while its call is
+    out, though that call may still reach the car: its executor thread runs
+    on. A write cancelled while it waits does not go. The lock lives on the
+    coordinator, as the schedule's intent and last write do, so each config
+    entry has its own.
+    """
+    lock = getattr(coordinator, "geely_schedule_lock", None)
+    if lock is None:
+        lock = coordinator.geely_schedule_lock = asyncio.Lock()
+    return lock
+
+
 def schedule_intent(coordinator, now: float) -> bool | None:
     """The on/off the owner last asked for, while that hold still stands."""
     intent = getattr(coordinator, "geely_schedule_intent", None)
