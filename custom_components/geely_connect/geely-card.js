@@ -3802,17 +3802,24 @@
       return `${st.state}${UNIT(st) ? " " + UNIT(st) : ""}`;
     }
 
-    /* The charging power on the compact, strip and mini cards. In kW - the
-     * integration's unit, and every setup's that kept it - they show one
-     * decimal, as they always have. In a unit picked in the entity's
-     * settings it reads as Home Assistant prints it (_fmt), as on the full
-     * and top cards since #49: these three wrote the number with " kW" after
-     * it whatever its unit, so 7680 W read 7680.0 kW. Null with no number. */
+    /* The charging power on the compact, strip and mini cards, as Home
+     * Assistant prints it (_fmt), as on the full and top cards since #49:
+     * in the unit picked in the entity's settings, with its display
+     * precision and the profile's number format - 7.68 kW, or 7,68 kW in
+     * German. In kW, a formatter that prints no unit - the frontend's
+     * stand-in before its own is built hands back the bare state - leaves
+     * the one decimal these cards always showed, 7.7 kW, and so does a
+     * reading with no unit at all, taken for the integration's kW. With no
+     * formatter at all, or one that throws, _fmt's raw pair goes out, the
+     * state and its unit, as on the full and top cards. Null with no
+     * number. */
     _powerShort(st) {
       const n = NUM(st);
       if (n == null) return null;
       const unit = UNIT(st);
-      return !unit || unit === "kW" ? n.toFixed(1) + " kW" : this._fmt(st);
+      if (unit && unit !== "kW") return this._fmt(st);
+      const text = unit ? String(this._fmt(st)) : "";
+      return text.endsWith("kW") ? text : n.toFixed(1) + " kW";
     }
 
     _tire(suffix) {

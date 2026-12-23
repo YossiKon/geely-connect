@@ -1451,13 +1451,19 @@ def test_the_charging_power_reads_in_its_own_unit_on_every_card():
     """The compact, strip and mini cards wrote the number with " kW" after it
     whatever unit the entity was shown in - the full and top cards stopped
     doing so in #49 - so an owner who set Charging Power to W read 6830 W as
-    "6830.0 kW". In another unit they now print it as Home Assistant does;
-    in kW, or with no unit, they keep their one decimal, even where Home
-    Assistant would print two."""
+    "6830.0 kW". They print it as Home Assistant does now, in kW too, where
+    they wrote one decimal and a point: 7.7 kW for Home Assistant's 7.68 kW,
+    and for 7,68 kW in German. A formatter that prints no unit - the
+    frontend's stand-in before its own is built, or one that hands back a
+    number - and a reading with no unit leave them at the one decimal."""
     got = _evaluate(_POWER_UNIT_SCRIPT, arg=[
         {"name": "W", "state": "6830", "unit": "W", "conn": None, "fmt": "6,830 W"},
         {"name": "W raw", "state": "6830", "unit": "W", "conn": None, "fmt": None},
         {"name": "kW", "state": "7.68", "unit": "kW", "conn": None, "fmt": "7.68 kW"},
+        {"name": "kW comma", "state": "7.68", "unit": "kW", "conn": None,
+         "fmt": "7,68 kW"},
+        {"name": "kW bare", "state": "7.68", "unit": "kW", "conn": None, "fmt": "7.68"},
+        {"name": "kW number", "state": "7.68", "unit": "kW", "conn": None, "fmt": 7.68},
         {"name": "no unit", "state": "7.68", "unit": None, "conn": None, "fmt": "7.68"},
         {"name": "MW", "state": "0.00768", "unit": "MW", "conn": None,
          "fmt": "0.00768 MW"},
@@ -1467,10 +1473,15 @@ def test_the_charging_power_reads_in_its_own_unit_on_every_card():
         assert "kW" not in seen["text"], (card, seen)
     for card, seen in got["W raw"].items():
         assert _ends_with(seen["text"], "6830 W"), (card, seen)
-    for card in ("full", "top"):
-        assert _ends_with(got["kW"][card]["text"], "7.68 kW"), got["kW"][card]
+    for card, seen in got["kW"].items():
+        assert _ends_with(seen["text"], "7.68 kW"), (card, seen)
+    for card, seen in got["kW comma"].items():
+        assert _ends_with(seen["text"], "7,68 kW"), (card, seen)
     for card in _SMALL_POWER_CARDS:
-        assert _ends_with(got["kW"][card]["text"], "7.7 kW"), (card, got["kW"][card])
+        assert _ends_with(got["kW bare"][card]["text"], "7.7 kW"), (
+            card, got["kW bare"][card])
+        assert _ends_with(got["kW number"][card]["text"], "7.7 kW"), (
+            card, got["kW number"][card])
         assert _ends_with(got["no unit"][card]["text"], "7.7 kW"), (
             card, got["no unit"][card])
     # 7.68 kW is 0.00768 MW, which the bare number put short of 0.3: with no
@@ -1508,6 +1519,11 @@ def test_charging_starts_above_0_3_kw_in_any_unit():
             else:
                 said = bool(seen["text"]) and seen["text"].startswith("Charging")
                 assert said is above, (case, card, seen)
+    # With no formatter a reading in kW goes out as its state and unit, as
+    # on the full and top cards - not rounded to one decimal.
+    for card in _SMALL_POWER_CARDS:
+        assert _ends_with(got["kW above"][card]["text"], "0.31 kW"), (
+            card, got["kW above"][card])
 
 
 def test_a_power_unit_from_customize_is_shown_as_text():
@@ -1633,6 +1649,9 @@ def test_a_setting_that_moves_no_state_reaches_every_card():
                     "fmt": "build"},
                    {"power": {"state": "6830", "unit": "W"}},
                    {"precision": 0}, {"fmt": "build"}]},
+        {"name": "kW placeholder",
+         "steps": [{"power": {"state": "6.83", "unit": "kW"}, "precision": 2,
+                    "fmt": "placeholder"}, {"fmt": "build"}]},
     ])
     for face, seen in got["precision"].items():
         assert _ends_with(seen[0]["text"], "6,830 W"), (face, seen)
@@ -1650,9 +1669,15 @@ def test_a_setting_that_moves_no_state_reaches_every_card():
         assert _ends_with(seen[0]["text"], "6830 W"), (face, seen)
         assert _ends_with(seen[-1]["text"], "6,830 W"), (face, seen)
     for face, seen in got["kW to W"].items():
-        start = "6.83 kW" if face in ("full", "top") else "6.8 kW"
-        assert _ends_with(seen[0]["text"], start), (face, seen)
+        assert _ends_with(seen[0]["text"], "6.83 kW"), (face, seen)
         assert _ends_with(seen[-1]["text"], "6,830 W"), (face, seen)
+    # In kW the small cards keep their one decimal while the stand-in prints
+    # the bare state, and draw Home Assistant's text when the formatter comes.
+    for face, seen in got["kW placeholder"].items():
+        first = "6.83" if face in ("full", "top") else "6.8 kW"
+        assert _ends_with(seen[0]["text"], first), (face, seen)
+        assert _ends_with(seen[-1]["text"], "6.83 kW"), (face, seen)
+        assert seen[-1]["redrawn"], (face, seen)
 
 
 def test_a_unit_changed_alone_reaches_every_card():
@@ -1665,8 +1690,7 @@ def test_a_unit_changed_alone_reaches_every_card():
                    {"power": {"state": "0.0", "unit": "W"}}]},
     ])
     for face, seen in got["unit"].items():
-        start = "0 kW" if face in ("full", "top") else "0.0 kW"
-        assert _ends_with(seen[0]["text"], start), (face, seen)
+        assert _ends_with(seen[0]["text"], "0 kW"), (face, seen)
         assert _ends_with(seen[-1]["text"], "0 W"), (face, seen)
 
 

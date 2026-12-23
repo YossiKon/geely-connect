@@ -314,10 +314,11 @@ resources only when it loads
   set in your Home Assistant profile, and its server time zone when the
   profile picks that. With the profile's time format left on the
   language's own, they keep your browser's clock.
-- **Your units.** Set Charging Power to another unit in its settings, such
-  as W, and every card shows it in that unit, as Home Assistant does, and
-  decides whether the car is charging the same way in any unit. Left in kW,
-  the compact, strip and mini cards show it with one decimal, as before.
+- **Your units.** Every card shows Charging Power as Home Assistant does: in
+  the unit picked in its settings, such as W, with its display precision and
+  your profile's number format (7.68 kW, or 7,68 kW in German), and decides
+  whether the car is charging the same way in any unit. While the page is
+  still loading, the compact, strip and mini cards show kW with one decimal.
 - **A narrow card.** When a row of buttons in the full, top or compact card
   no longer fits the card's width - long words in some languages, or a
   narrow phone - its labels first set their letters closer. If the row
