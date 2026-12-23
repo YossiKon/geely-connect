@@ -2915,6 +2915,67 @@ def _click_act(page, act):
     page.mouse.up()
 
 
+def _press_menu(page, which):
+    """The mouse pressed in the middle of the compact card's windows menu's
+    button `which` (0 Open, 1 Close), and held there."""
+    x, y = page.evaluate("""(i) => {
+        const b = document.querySelectorAll("dialog[open] .win-menu button")[Number(i)];
+        const r = b.getBoundingClientRect();
+        return [r.x + r.width / 2, r.y + r.height / 2];
+    }""", which)
+    page.mouse.move(x, y)
+    page.mouse.down()
+
+
+def _click_menu(page, which):
+    """A real press on the windows menu's button `which`, held 150 ms."""
+    _press_menu(page, which)
+    page.wait_for_timeout(150)
+    page.mouse.up()
+
+
+def _press_at_the_edge(page, act):
+    """The page scrolled until only the top 12 px of the card's button
+    `act` show, at the bottom of the window, and the mouse pressed on that
+    sliver and held. Where the page then stood is `window.edgeY`."""
+    x, y = page.evaluate("""(act) => {
+        const b = window.card.shadowRoot.querySelector(`[data-act="${act}"]`);
+        window.scrollBy(0, b.getBoundingClientRect().top - (window.innerHeight - 12));
+        window.edgeY = window.scrollY;
+        const r = b.getBoundingClientRect();
+        return [r.x + r.width / 2, window.innerHeight - 5];
+    }""", act)
+    page.mouse.move(x, y)
+    page.mouse.down()
+
+
+def _hold_space(page):
+    """Space, down already, held 3.5 s more: the key repeats, a keydown
+    with `repeat` set each 100 ms (Playwright's down on a key that is
+    down)."""
+    for _ in range(35):
+        page.wait_for_timeout(100)
+        page.keyboard.down(" ")
+
+
+def _hold_space_until_greyed(page):
+    """The same on the windows menu, until its buttons are greyed, 6 s at
+    most: let go later, the hold over, the key would press Close. Leaves
+    `window.greyed`: whether the menu was greyed as the hold began, and
+    how many milliseconds into it the menu was greyed (null: never)."""
+    greyed = ("() => { const b = document.querySelector("
+              "'dialog[open] .win-menu button'); return !b || b.disabled; }")
+    start = page.evaluate("() => performance.now()")
+    at_start, after = page.evaluate(greyed), None
+    for _ in range(60):
+        page.wait_for_timeout(100)
+        page.keyboard.down(" ")
+        if page.evaluate(greyed):
+            after = page.evaluate("() => performance.now()") - start
+            break
+    page.evaluate("(v) => { window.greyed = v; }", [at_start, after])
+
+
 # Steps with an argument, `verb:arg`: the mouse pressed on a button and
 # held, or pressed and let go; the right-hand button pressed on one; a
 # state for an entity, `id=state`; its attributes, `id=json`; a pause of
@@ -2939,6 +3000,19 @@ _ARG_STEPS = {
     "attrs": lambda page, arg: page.evaluate(
         "([id, attrs]) => window.giveAttrs(id, JSON.parse(attrs))", arg.split("=", 1)),
     "ms": lambda page, arg: page.wait_for_timeout(int(arg)),
+    # The same on the compact card's windows menu: 0 Open, 1 Close.
+    "menu": _press_menu,
+    "menuclick": _click_menu,
+    "menufocus": lambda page, which: page.evaluate(
+        "(i) => document.querySelectorAll('dialog[open] .win-menu button')[Number(i)].focus()",
+        which),
+    "edgedown": _press_at_the_edge,
+    # A press on the button begun inside the next click, once its own
+    # handler has run: before the end of the press that click ends.
+    "handover": lambda page, act: page.evaluate("""(act) => window.addEventListener(
+        "click", () => window.card.shadowRoot.querySelector(`[data-act="${act}"]`).dispatchEvent(
+            new PointerEvent("pointerdown", { bubbles: true, composed: true })), { once: true })""",
+        act),
 }
 
 
@@ -2976,6 +3050,8 @@ _TIME_STEPS = {
     "lockfocus": lambda page: page.evaluate(
         "() => window.card.shadowRoot.querySelector('[data-act=\"lock\"]').focus()"),
     "spacedown": lambda page: page.keyboard.down(" "),
+    "spaceheld": _hold_space,
+    "spaceheldgrey": _hold_space_until_greyed,
     "spaceup": lambda page: page.keyboard.up(" "),
     # The browser taking the press over, as for a scroll: no click comes.
     "cancel": lambda page: page.evaluate(
@@ -3079,6 +3155,17 @@ _TIME_STEPS = {
     # The card taken off the page; and taken off and put back in one go, as
     # Home Assistant's masonry view moves its cards.
     "remove": lambda page: page.evaluate("() => window.card.remove()"),
+    # Room above and below the card, so that the page scrolls.
+    "tall": lambda page: page.evaluate("""() => {
+        const above = document.createElement("div");
+        above.style.height = "700px";
+        document.body.insertBefore(above, window.card);
+        const below = document.createElement("div");
+        below.style.height = "2500px";
+        document.body.appendChild(below);
+    }"""),
+    # The focus outside the card, on the page's own button.
+    "awayfocus": lambda page: page.evaluate("() => document.getElementById('away').focus()"),
     "back": lambda page: page.evaluate("() => document.body.appendChild(window.card)"),
     "move": lambda page: page.evaluate("""() => {
         const c = window.card, p = c.parentNode;
@@ -3094,8 +3181,11 @@ def _type_times(runs, *, tag="geely-card"):
     names, _ARG_STEPS' `verb:arg`, and any other name is a key pressed on
     the keyboard. Gives, for each run, the number of calls and of drawings
     after each step, the calls, the drawings, both fields' times, whether
-    the start field has the focus at the end, the stepper's number, and
-    the class of each button the run's `look` names, at the end."""
+    the start field has the focus at the end, the card's button that has
+    it, the page's element that has it, whether a windows menu is still
+    up, how far the page moved since a press at its edge, when a held key
+    saw the windows menu greyed, the stepper's number, and the class of
+    each button the run's `look` names, at the end."""
     def act(page):
         out = []
         for run in runs:
@@ -3138,7 +3228,20 @@ def _type_times(runs, *, tag="geely-card"):
                             "() => window.counts ? window.counts.slice() : null"),
                         "focused": page.evaluate(
                             "() => window.card.shadowRoot.activeElement"
-                            " === window.field('start')")})
+                            " === window.field('start')"),
+                        "active": page.evaluate(
+                            "() => { const a = window.card.shadowRoot.activeElement;"
+                            " return a && a.dataset ? a.dataset.act || null : null; }"),
+                        "doc": page.evaluate(
+                            "() => { const d = document.activeElement;"
+                            " return d ? d.id || d.tagName : null; }"),
+                        "menu": page.evaluate(
+                            "() => !!document.querySelector('dialog[open] .win-menu')"),
+                        "scrolled": page.evaluate(
+                            "() => window.edgeY === undefined ? null"
+                            " : Math.round(window.scrollY - window.edgeY)"),
+                        "greyed": page.evaluate(
+                            "() => window.greyed === undefined ? null : window.greyed")})
         return out
     return _with_page(act)
 
@@ -3288,11 +3391,20 @@ def test_a_press_on_the_card_is_not_lost_to_a_drawing_during_it():
     middle of one included. (A press ended by an event, as a
     pointercancel, is drawn a task later: the steps wait before the mouse
     goes up, or the real mouse's click, which no event here can stop, may
-    come first.) A time typed and left by the press goes after it, with
-    `cooldown: 0` (below, the time and the press with a cooldown)."""
+    come first - and after a key other than Space as well, so that a press
+    the key ended would be drawn by then.) A time typed and left by the
+    press goes after it, with `cooldown: 0` (below, the time and the press
+    with a cooldown). The drawing at the end of a Space press put the
+    focus on the page, and a keyboard user had to find the button again:
+    the button drawn again now has it, unless the press greyed it (with a
+    cooldown). A key held down repeats, and the repeats do not make the
+    press last longer: Space held 3.5 s on Lock, a reading in it, is
+    drawn at PRESS_MS, the key's release then pressing nothing, so that a
+    key stuck down cannot hold the card's drawings back for good."""
     lock = "lock.lock lock.car_doors"
     (typed, lock_first, changed, space, tick, armout, moving, cancel, bound,
-     removed, again, tracked, left, other_key, right) = _type_times([
+     removed, again, tracked, left, other_key, right, space_kept,
+     space_held) = _type_times([
         {"steps": ["ArrowRight", "redraw", "lockdown", "nudge", "lockup"]},
         {"steps": ["1", "1", "redraw", "3", "0", "lockdown", "nudge", "lockup"],
          "cfg": {"cooldown": 0}, "delay": 1500},
@@ -3308,8 +3420,10 @@ def test_a_press_on_the_card_is_not_lost_to_a_drawing_during_it():
         {"steps": ["track", "lockdown", "redraw", "lockup", "pause", "lockfocus", "spacedown",
                    "spaceup", "lockdown", "cancel", "lockup"], "cfg": {"cooldown": 0}},
         {"steps": ["track", "lockdown", "remove", "count", "lockup"]},
-        {"steps": ["lockdown", "redraw", "Shift", "lockup"]},
+        {"steps": ["lockdown", "redraw", "Shift", "pause", "lockup"]},
         {"steps": ["rdown:lock", "redraw", "rup", "ms:700"]},
+        {"steps": ["lockfocus", "spacedown", "redraw", "spaceup"], "cfg": {"cooldown": 0}},
+        {"steps": ["lockfocus", "spacedown", "redraw", "spaceheld", "spaceup"]},
     ])
     assert typed["drawn"][:4] == [0, 0, 0, 0], typed
     assert typed["calls"] == [lock], typed
@@ -3346,10 +3460,17 @@ def test_a_press_on_the_card_is_not_lost_to_a_drawing_during_it():
     assert tracked["calls"] == [lock, lock, lock], tracked
     assert tracked["listening"] == 0, tracked
     assert left["counts"] == [0], left
-    assert other_key["drawn"][:3] == [0, 0, 0], other_key
+    assert other_key["drawn"][:4] == [0, 0, 0, 0], other_key
+    assert space_held["drawn"][:3] == [0, 0, 0], space_held
+    assert space_held["drawn"][3] == 1, space_held
+    assert space_held["calls"] == [], space_held
     assert other_key["calls"] == [lock], other_key
     assert right["drawn"] == [0, 0, 0, 1], right
     assert right["calls"] == [], right
+    assert space_kept["drawn"][:3] == [0, 0, 0], space_kept
+    assert space_kept["calls"] == [lock], space_kept
+    assert space_kept["draws"] == 1, space_kept
+    assert space_kept["active"] == "lock", space_kept
 
 
 # A press on Lock given as events: the pointer down, a battery level the
@@ -3450,9 +3571,10 @@ def test_a_control_that_follows_the_car_acts_on_what_it_showed():
     showing the car as it is: at the end of the press, or at once for a
     key on a button - unless a time is still being typed, which the
     drawing would give up. With nothing held back the press goes as
-    before."""
+    before. The button drawn again keeps the focus a key gave it, Space's
+    at the end of its press as Enter's at once."""
     (typed, pressed, vent, rapid, seat, temp, confirmed, drawn, keyed,
-     kept) = _type_times([
+     kept, spaced) = _type_times([
         {"steps": ["ArrowRight", f"give:{_CLIMATE}=heat_cool", "click:climate"],
          "look": ["climate"]},
         {"steps": ["away", "down:climate", f"give:{_CLIMATE}=heat_cool", "up"],
@@ -3481,13 +3603,20 @@ def test_a_control_that_follows_the_car_acts_on_what_it_showed():
         # around the click goes when the field is left.
         {"steps": ["1", "1", f"give:{_CLIMATE}=heat_cool", "tap:climate", "3", "0", "away"],
          "look": ["climate"]},
+        {"steps": ["away", "focus:climate", "spacedown", f"give:{_CLIMATE}=heat_cool", "spaceup"],
+         "look": ["climate"]},
     ])
-    for got in (typed, pressed, vent, rapid, seat, temp, keyed):
+    for got in (typed, pressed, vent, rapid, seat, temp, keyed, spaced):
         assert got["calls"] == [], got
     assert kept["drawn"][:6] == [0] * 6, kept
     assert kept["calls"] == [f"{_START} 11:30:00"], kept
     assert keyed["drawn"] == [0, 0, 0, 1], keyed
     assert keyed["looks"] == [[True, "Climate"]], keyed
+    assert keyed["active"] == "climate", keyed
+    assert spaced["drawn"][:4] == [0, 0, 0, 0], spaced
+    assert spaced["draws"] == 1, spaced
+    assert spaced["looks"] == [[True, "Climate"]], spaced
+    assert spaced["active"] == "climate", spaced
     assert typed["looks"] == [[True, "Climate"]], typed
     assert pressed["looks"] == [[True, "Climate"]], pressed
     assert vent["looks"] == [[False, "Vent"]], vent
@@ -3520,12 +3649,16 @@ def test_a_press_that_leaves_a_typed_time_goes_first():
     goes once it settles - a second try is given up and said, and an
     answer starts no hold over the press's own. A press that never ends
     holds nothing back past PRESS_MS (3 s) - counted again from a second
-    pointer going down in the middle of it."""
+    pointer going down in the middle of it. What waited for a press goes
+    once: the end of a later press sends it no more - unless that press
+    began before the end of the first had run, inside its click: then
+    the later press takes it over, and it goes once, at that press's
+    end, or at PRESS_MS."""
     lock = "lock.lock lock.car_doors"
     find = "button.press button.car_find_car"
     temperature = "climate.set_temperature climate.car_climate"
     (typed, read, charging, settled, answered, retried, stepped,
-     endless, renewed, regated) = _type_times([
+     endless, renewed, regated, twice, taken, taken_cancelled) = _type_times([
         {"steps": ["1", "1", "3", "0", "click:lock"]},
         {"steps": ["1", "1", "redraw", "3", "0", "click:lock"]},
         {"steps": ["1", "1", "3", "0", "click:charging_sw"], "extra": {_CHARGING: ["off", {}]}},
@@ -3544,6 +3677,16 @@ def test_a_press_that_leaves_a_typed_time_goes_first():
         {"steps": ["away", "click:find", "ms:1100", "synthdown:lock", "ms:1500",
                    "synthdown:lock", "ms:1800", "down:lock", "up"],
          "cfg": {"cooldown": 1}, "delay": 1500},
+        # A pause between the two presses, as a hand makes: a press that
+        # begins before the end of the last has run what waited for it
+        # takes it over (Lock, Find, 11:30), and with the page busy that
+        # could happen here.
+        {"steps": ["1", "1", "3", "0", "click:lock", "pause", "click:find"],
+         "cfg": {"cooldown": 0}},
+        {"steps": ["1", "1", "3", "0", "handover:find", "click:lock", "pause", "click:find",
+                   "pause"], "cfg": {"cooldown": 0}},
+        {"steps": ["1", "1", "3", "0", "handover:find", "click:lock", "pause", "cancel",
+                   "pause"], "cfg": {"cooldown": 0}},
     ])
     assert typed["calls"] == [lock], typed
     assert typed["start"] == "09:00", typed
@@ -3561,6 +3704,90 @@ def test_a_press_that_leaves_a_typed_time_goes_first():
     assert endless["calls"] == [f"{temperature} 22.5"], endless
     assert renewed["calls"] == [], renewed
     assert regated["calls"] == [find, lock], regated
+    assert twice["calls"] == [lock, f"{_START} 11:30:00", find], twice
+    assert taken["trail"][4:7] == [0, 1, 1], taken
+    assert taken["calls"] == [lock, find, f"{_START} 11:30:00"], taken
+    assert taken_cancelled["trail"][4:7] == [0, 1, 1], taken_cancelled
+    assert taken_cancelled["calls"] == [lock, f"{_START} 11:30:00"], taken_cancelled
+
+
+def test_a_press_on_the_windows_menu_is_not_lost_to_a_slow_answer():
+    """The compact card's windows menu is a dialog outside the card, and a
+    press on it was not followed as one on the card is: the answer to a
+    slow Sync, landing while Close was held down - by the mouse or by
+    Space - started its hold and greyed Close under it, and the press was
+    lost without a word, the menu left up with both its buttons greyed.
+    Open's confirming tap the same. Now the press goes first, as on the
+    card, and the answer starts no hold over the press's own. A key held
+    on the menu repeats, and the repeats do not make the press last
+    longer, as on the card: Space held on Close past PRESS_MS lets the
+    answer's hold in at PRESS_MS, Close greyed under the key - timed, so
+    that it is the press's end and not the answer's - and a key stuck
+    down cannot hold the card back for good. (Each in a
+    browser of its own: a menu left up keeps the rest of the page from
+    the mouse.)"""
+    sync = "button.press button.car_refresh_data"
+    menu = {"cfg": {"buttons": ["refresh", "lock"], "cooldown": 2},
+            "extra": {"cover.car_all_windows": ["open", {"current_position": 30}]}}
+    opened = ["click:refresh", "ms:2300", "click:windows_menu", "ms:100"]
+    got = {}
+    for name, delay, steps in (
+            ("mouse", 3200, ["menu:1", "ms:1400", "up"]),
+            ("space", 3200, ["menufocus:1", "spacedown", "ms:1400", "spaceup"]),
+            ("confirmed", 3800, ["menuclick:0", "ms:550", "menu:0", "ms:1400", "up"])):
+        got[name], = _type_times([{**menu, "delay": delay, "steps": opened + steps}],
+                                 tag="geely-card-compact")
+    held, = _type_times([{**menu, "delay": 3800,
+                          "steps": opened + ["menufocus:1", "spacedown", "spaceheldgrey",
+                                             "spaceup"]}],
+                        tag="geely-card-compact")
+    close = [sync, "cover.close_cover cover.car_all_windows"]
+    assert got["mouse"]["calls"] == close, got["mouse"]
+    assert got["space"]["calls"] == close, got["space"]
+    assert got["confirmed"]["calls"] == [sync, "cover.open_cover cover.car_all_windows"], got
+    for run in got.values():
+        assert run["menu"] is False, got
+    assert held["trail"] == [1] * 8, held
+    assert held["calls"] == [sync], held
+    assert held["menu"] is True, held
+    # Greyed late in the hold, at PRESS_MS: not by an answer that came
+    # before the key went down.
+    assert held["greyed"][0] is False, held
+    assert held["greyed"][1] >= 2700, held
+
+
+def test_the_focus_given_back_does_not_move_the_page_or_leave_it():
+    """The button drawn again at the end of a press, and an armed one, take
+    the focus the old one had (above), and focus() scrolled the page to
+    them: Chromium just far enough to show the button, Firefox to the
+    middle of the window. A press on a sliver of the button at the
+    window's edge then moved the page under the pointer, and in Firefox
+    the next tap at the same spot landed elsewhere - a second tap on the
+    temperature's + was lost, and an armed Unlock's confirming tap missed
+    it. Now the page stays where it was and the button keeps the focus:
+    Lock with `cooldown: 0` and a reading in its press, and Unlock's
+    arming tap, each on the top 12 px of the button. And a press that
+    ends with the focus outside the card - a script's, which moves no
+    focus - leaves it there."""
+    lock, unlock, outside = _type_times([
+        {"steps": ["tall", "edgedown:lock", "redraw", "ms:100", "up", "pause"],
+         "cfg": {"cooldown": 0}},
+        {"steps": ["tall", "edgedown:unlock", "up", "pause"], "cfg": {"cooldown": 0}},
+        {"steps": ["awayfocus", "synthdown:lock", "redraw", "cancel", "pause"]},
+    ])
+    assert lock["calls"] == ["lock.lock lock.car_doors"], lock
+    assert lock["drawn"][:4] == [0, 0, 0, 0], lock
+    assert lock["draws"] >= 1, lock
+    assert lock["active"] == "lock", lock
+    assert lock["scrolled"] == 0, lock
+    assert unlock["calls"] == [], unlock
+    assert "sure?" in unlock["unlock"], unlock
+    assert unlock["active"] == "unlock", unlock
+    assert unlock["scrolled"] == 0, unlock
+    assert outside["calls"] == [], outside
+    assert outside["draws"] == 1, outside
+    assert outside["active"] is None, outside
+    assert outside["doc"] == "away", outside
 
 
 def test_keys_that_end_where_they_began_send_nothing_over_a_time_set_elsewhere():

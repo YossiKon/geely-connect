@@ -2174,7 +2174,8 @@
      * ended without one (a scroll, a right-hand button), and then draws
      * what it held back. What waited for the press (_afterPress) goes
      * first. The drawings a press makes itself, inside its click (a
-     * two-tap action's arm), are not held. */
+     * two-tap action's arm), are not held. A press on the compact card's
+     * windows menu is followed the same way (_openWindowsMenu). */
     _followPress() {
       this._pressAt = performance.now();
       if (this._pressOver) return;
@@ -2193,7 +2194,17 @@
           if (!this._heldDraw) return;
           clearTimeout(this._heldDraw);
           this._heldDraw = null;
+          // The drawing replaces the button that had the focus - the one
+          // a Space press pressed - and the focus went to the page, so a
+          // keyboard user had to find the button again. The new button
+          // takes it, as after an arm, without a scroll
+          // (_renderKeepingFocus).
+          const was = this.shadowRoot.activeElement;
+          const key = was && was.dataset ? was.dataset.act : null;
           this._update();
+          if (!key || this.shadowRoot.activeElement) return;
+          const now = this.shadowRoot.querySelector(`[data-act="${key}"]`);
+          if (now) now.focus({ preventScroll: true });
         }, 0);
       };
       const ends = [
@@ -2980,14 +2991,19 @@
     /* A render replaces every button, and the focus with it. A keyboard user
      * who armed a button with Enter had to find it again to confirm, so the
      * new button takes the focus the old one had. A held Enter cannot then
-     * confirm on its own: the card drops repeated keys (constructor). */
+     * confirm on its own: the card drops repeated keys (constructor).
+     * The page is not scrolled to the button: focus() scrolls one that is
+     * not wholly in view, Firefox to the middle of the window, so a tap on
+     * a sliver of the button at the window's edge moved the page under the
+     * pointer, and the next tap at the same spot - the confirming one -
+     * missed the button. */
     _renderKeepingFocus(key) {
       const was = this.shadowRoot.activeElement;
       const keep = !!was && !!was.dataset && was.dataset.act === key;
       this._sig = ""; this._safeRender();
       if (!keep) return;
       const now = this.shadowRoot.querySelector(`[data-act="${key}"]`);
-      if (now) now.focus();
+      if (now) now.focus({ preventScroll: true });
     }
 
     /* Is the car being driven?
@@ -3955,7 +3971,8 @@
      * is greyed, and _onAction refuses it, while driving, so it opens only
      * when parked; it can stay up while the car starts moving or the
      * controls are held again, and its buttons are greyed then like the
-     * card's own (_applyGate). */
+     * card's own (_applyGate). A press on it is followed as one on the
+     * card is (_followPress). */
     _openWindowsMenu() {
       const dlg = document.createElement("dialog");
       dlg.style.cssText = [
@@ -4008,6 +4025,15 @@
         ? this.shadowRoot.querySelector("style").textContent : "";
       dlg.append(style, panel);
       dlg.addEventListener("click", (ev) => { if (ev.target === dlg) dlg.close(); });
+      // The menu is outside the card's shadow root, where the card follows
+      // a press (constructor): the answer to a slow command, landing while
+      // Close was held down, started its hold and greyed Close under the
+      // pointer (_applyGate), and the press was lost without a word. A
+      // press on the menu is followed too, so the hold waits for it.
+      dlg.addEventListener("pointerdown", () => this._followPress(), true);
+      dlg.addEventListener("keydown", (ev) => {
+        if (ev.key === " " && !ev.repeat) this._followPress();
+      }, true);
       dlg.addEventListener("close", () => {
         dlg.remove();
         if (this._windowsMenu === dlg) this._windowsMenu = null;
