@@ -314,7 +314,10 @@ resources only when it loads
   set in your Home Assistant profile, and its server time zone when the
   profile picks that. Left on the language's own format (the default),
   they take the clock Home Assistant reads for that language; on the
-  system's, your browser's.
+  system's, your browser's. They are written in your profile's language,
+  as Home Assistant writes its own (an English profile reads 06:05 PM in a
+  browser in any language, where Home Assistant drops the leading zero),
+  except on the system's format, which keeps your browser's language.
 - **Your units.** Every card shows Charging Power as Home Assistant does: in
   the unit picked in its settings, such as W, with its display precision and
   your profile's number format (7.68 kW, or 7,68 kW in German), and decides

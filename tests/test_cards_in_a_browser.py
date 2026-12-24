@@ -2137,28 +2137,45 @@ _CLOCK = r"""(arg) => {
                 seen.push(["complete", row ? tidy(row.querySelector("b").textContent) : null]);
                 const foot = sr.querySelectorAll(".footer .micro")[1];
                 seen.push(["synced", foot ? tidy(foot.textContent) : null]);
+                const iso = foot && foot.textContent.match(/\u2068([^\u2069]*)\u2069/);
+                seen.push(["synced isolated", iso ? tidy(iso[1]) : null]);
             }
             el.remove();
         }
-        out[name] = { seen, browser: tidy(new Date(c.at).toLocaleTimeString([],
-            { hour: "2-digit", minute: "2-digit" })) };
+        // The browser's own clock, and its 12-hour one; with `ref`, the time
+        // as the browser's formatter writes it for a tag, and as it writes
+        // it for the browser's language with the same options (`old`, what
+        // the cards wrote).
+        const at = new Date(c.at);
+        const two = { hour: "2-digit", minute: "2-digit" };
+        out[name] = { seen, browser: tidy(at.toLocaleTimeString([], two)),
+                      browser12: tidy(at.toLocaleTimeString([],
+                          { ...two, hourCycle: "h12" })) };
+        if (c.ref) {
+            const o = { ...two, ...c.ref.opts };
+            out[name].ref = tidy(new Intl.DateTimeFormat(c.ref.lang, o).format(at));
+            out[name].old = tidy(new Intl.DateTimeFormat([], o).format(at));
+        }
     }
     return out;
 }"""
 
 
-def _clock_faults(got, want):
+def _clock_faults(got, want, exact=False):
     """Each drawn time against the one wanted, or None for the browser's own
     clock: the Complete at row must equal it, the Synced line must end with
     it and the ready chip must hold it before its separator, so 10:05 AM
-    does not pass for 10:05, and between its isolate marks. Letter case is
-    left out: a day period is AM in one English and am in another."""
+    does not pass for 10:05, and the chip and the Synced line between their
+    isolate marks. Letter case is left out unless `exact`: a day period is
+    AM in one English and am in another."""
+    fold = (lambda s: s) if exact else str.lower
     faults = []
     for name, case in got.items():
-        time = (want[name] or case["browser"]).lower()
+        time = fold(want[name] or case["browser"])
         for where, text in case["seen"]:
-            low = (text or "").lower()
-            ok = (low == time if where in ("complete", "ready isolated")
+            low = fold(text or "")
+            ok = (low == time if where in ("complete", "ready isolated",
+                                           "synced isolated")
                   else text is not None and re.search(
                       r"(?:^|\s)" + re.escape(time) + r"(?:$|\s\u00b7)", low))
             if not ok:
@@ -2174,13 +2191,13 @@ def test_a_time_of_day_follows_the_clock_and_zone_the_profile_picks():
     British one, and one set to the server's time zone read the browser's
     hour. A profile left on its language's format - the default - takes
     the clock Home Assistant reads for that language: Italian reads 18:05
-    in a US-English browser and 00:05 at midnight, English 11:05 pm in a
+    in a US-English browser and 00:05 at midnight, English 11:05 PM in a
     British one and 12:05 AM at midnight, where all read the browser's
     clock before. One left on the system's keeps the browser's clock, and
     so does a language tag the browser refuses, in either browser; a zone
     the browser does not know gives way to the browser's own, the clock
-    kept, rather than a blank card. The ready chip holds its time between
-    isolate marks."""
+    kept, rather than a blank card. The ready chip and the Synced line hold
+    the time between isolate marks."""
     late = "2026-12-22T23:05:00Z"     # 18:05 in New York, 10:05 in Sydney
     us = _evaluate(_CLOCK, context=_US, arg={
         "24": {"at": late, "locale": {"language": "en", "time_format": "24",
@@ -2246,11 +2263,178 @@ def test_a_time_of_day_follows_the_clock_and_zone_the_profile_picks():
         "language bad tag": None, "language at midnight": "00:05",
         "language en at midnight": "12:05 AM"})
     faults += _clock_faults(gb, {"12": "11:05 pm", "12 at midnight": "12:05 am",
-                                 "language": "11:05 pm", "language en-GB": "23:05",
+                                 "language": "11:05 PM", "language en-GB": "23:05",
                                  "language bad tag": None})
     assert faults == [], faults
-    # Three cards, five times and the ready chip's isolated one, in every case.
-    assert {len(c["seen"]) for c in (*us.values(), *gb.values())} == {6}, (us, gb)
+    # Three cards, five times and the isolated ones of the ready chip and the
+    # two Synced lines, in every case.
+    assert {len(c["seen"]) for c in (*us.values(), *gb.values())} == {8}, (us, gb)
+
+
+# A Korean browser in New York: its own clock is 12-hour, and it writes the
+# day period in Korean, before the time.
+_KO = {"locale": "ko-KR", "timezone_id": "America/New_York"}
+
+
+def test_a_time_of_day_is_written_in_the_profiles_language():
+    """Home Assistant writes a time of day in the profile's language
+    (format_time.ts formats with locale.language); the cards wrote it in
+    the browser's. A Korean browser on an English profile wrote the day
+    period in Korean, before the time, where Home Assistant writes 6:05 PM,
+    and a US-English browser on a Finnish profile 18:05 where it writes
+    18.05. On a profile set to 12 or 24 hours or left on its language's
+    format the words, the separator and the digits now follow the
+    profile's whole tag (en-GB writes pm); a profile on the system's format
+    and a tag the browser refuses keep the browser's language. A refused
+    tag keeps the server's zone, and a zone the browser does not know
+    keeps the profile's language. Chromium writes Hebrew's day period as
+    PM, so a Hebrew browser could not show the difference."""
+    late = "2026-12-22T23:05:00Z"     # 18:05 in New York, 10:05 in Sydney
+    ko = _evaluate(_CLOCK, context=_KO, arg={
+        "language en": {"at": late, "locale": {"language": "en",
+                                               "time_format": "language",
+                                               "time_zone": "local"}},
+        "12 en": {"at": late, "locale": {"language": "en", "time_format": "12",
+                                         "time_zone": "local"}},
+        "24 en": {"at": late, "locale": {"language": "en", "time_format": "24",
+                                         "time_zone": "local"}},
+        "system en": {"at": late, "locale": {"language": "en",
+                                             "time_format": "system",
+                                             "time_zone": "local"}},
+        "12 bad tag": {"at": late, "locale": {"language": "x!y",
+                                              "time_format": "12",
+                                              "time_zone": "local"}},
+        "12 en unknown zone": {"at": late, "server": "Nowhere/Atlantis",
+                               "locale": {"language": "en", "time_format": "12",
+                                          "time_zone": "server"}},
+    })
+    # The Korean browser's own 12-hour clock: the time, with a day period
+    # that is not the English one.
+    base = ko["language en"]
+    assert "06:05" in base["browser12"], base
+    assert "pm" not in base["browser12"].lower(), base
+    faults = _clock_faults(ko, {
+        "language en": "06:05 PM", "12 en": "06:05 PM", "24 en": "18:05",
+        "system en": None, "12 bad tag": base["browser12"],
+        "12 en unknown zone": "06:05 PM"}, exact=True)
+    us = _evaluate(_CLOCK, context=_US, arg={
+        "12 en-GB": {"at": late, "locale": {"language": "en-GB",
+                                            "time_format": "12",
+                                            "time_zone": "local"}},
+        "12 es": {"at": late, "locale": {"language": "es", "time_format": "12",
+                                         "time_zone": "local"},
+                  "ref": {"lang": "es", "opts": {"hourCycle": "h12"}}},
+        "24 fi": {"at": late, "locale": {"language": "fi", "time_format": "24",
+                                         "time_zone": "local"},
+                  "ref": {"lang": "fi", "opts": {"hourCycle": "h23"}}},
+        "24 fa": {"at": late, "locale": {"language": "fa", "time_format": "24",
+                                         "time_zone": "local"},
+                  "ref": {"lang": "fa", "opts": {"hourCycle": "h23"}}},
+        "language fi unknown zone": {"at": late, "server": "Nowhere/Atlantis",
+                                     "locale": {"language": "fi",
+                                                "time_format": "language",
+                                                "time_zone": "server"},
+                                     "ref": {"lang": "fi",
+                                             "opts": {"hourCycle": "h23"}}},
+        "system ko": {"at": late, "locale": {"language": "ko",
+                                             "time_format": "system",
+                                             "time_zone": "local"}},
+        "12 bad tag server": {"at": late, "locale": {"language": "x!y",
+                                                     "time_format": "12",
+                                                     "time_zone": "server"}},
+    })
+    # Each tag's own writing differs from the browser's language's with the
+    # same options - what the cards wrote - or the case would prove nothing.
+    refs = ("12 es", "24 fi", "24 fa", "language fi unknown zone")
+    for name in refs:
+        assert us[name]["ref"] != us[name]["old"], (name, us[name])
+    faults += _clock_faults(us, {
+        "12 en-GB": "06:05 pm", **{name: us[name]["ref"] for name in refs},
+        "system ko": None, "12 bad tag server": "10:05 AM"}, exact=True)
+    assert faults == [], faults
+    assert {len(c["seen"]) for c in (*ko.values(), *us.values())} == {8}, (ko, us)
+
+
+# Where the Synced line's label, digits and day period draw, left to right,
+# in each big card in a page of the given direction (Range rectangles).
+_SYNCED_DRAWN = r"""(arg) => {
+    const wrap = document.createElement("div");
+    wrap.dir = arg.dir;
+    document.body.appendChild(wrap);
+    const out = {};
+    for (const tag of ["geely-card", "geely-card-top"]) {
+        const el = document.createElement(tag);
+        wrap.appendChild(el);
+        el.setConfig({});
+        const h = window.mkHass({});
+        h.locale = arg.locale;
+        h.config.time_zone = "Australia/Sydney";
+        h.states["sensor.car_last_updated"] = { entity_id: "sensor.car_last_updated",
+            state: "2026-12-22T23:05:00Z", attributes: { device_class: "timestamp" } };
+        el.hass = h;
+        const span = el.shadowRoot.querySelectorAll(".footer .micro")[1];
+        const node = span.firstChild;
+        const s = node.data;
+        const box = (a, b) => {
+            const r = document.createRange();
+            r.setStart(node, a);
+            r.setEnd(node, b);
+            const q = r.getBoundingClientRect();
+            return [Math.round(q.left), Math.round(q.right)];
+        };
+        const m = s.match(/[0-9\u0660-\u0669\u06f0-\u06f9]+[:.][0-9\u0660-\u0669\u06f0-\u06f9]+/);
+        const d0 = m.index, d1 = m.index + m[0].length;
+        let p0 = d1;
+        while (p0 < s.length && /\s/.test(s[p0])) p0++;
+        let p1 = s.indexOf("\u2069", p0);
+        if (p1 < 0) p1 = s.length;
+        while (p1 > p0 && /\s/.test(s[p1 - 1])) p1--;
+        out[tag] = { label: box(0, s.indexOf(" ")), digits: box(d0, d1),
+                     period: p1 > p0 ? box(p0, p1) : null,
+                     periodText: s.slice(p0, p1) };
+        el.remove();
+    }
+    wrap.remove();
+    return out;
+}"""
+
+
+def test_the_synced_time_keeps_its_day_period_beside_its_digits():
+    """In a right-to-left page - the page of a Hebrew, Arabic or Persian
+    profile - the Synced line drew "Synced 06:05" as one left-to-right
+    piece, and a day period in a right-to-left script went past it, to the
+    far side of the label. The line is now laid out in its label's
+    direction with the time isolated, as on the ready chip: in a page of
+    either direction the label comes first, a Persian day period sits
+    beside its digits in its own order (left of them), and an English time
+    draws as before (06:05 PM and 18:05 right of the label)."""
+    cases = {
+        "fa 12": {"language": "fa", "time_format": "12", "time_zone": "local"},
+        "en 12": {"language": "en", "time_format": "12", "time_zone": "local"},
+        "en 24": {"language": "en", "time_format": "24", "time_zone": "local"},
+    }
+    faults = []
+    for page in ("rtl", "ltr"):
+        for name, locale in cases.items():
+            got = _evaluate(_SYNCED_DRAWN, context=_US,
+                            arg={"dir": page, "locale": locale})
+            for tag, g in got.items():
+                where = (page, name, tag, g)
+                if g["label"][1] > g["digits"][0]:
+                    faults.append(("label not first",) + where)
+                if name == "fa 12":
+                    # Persian's day period is written in Arabic letters.
+                    if not g["periodText"] or g["periodText"].isascii():
+                        faults.append(("no right-to-left day period",) + where)
+                    elif not (g["label"][1] <= g["period"][0]
+                              and g["period"][1] <= g["digits"][0]):
+                        faults.append(("day period not beside, left",) + where)
+                elif name == "en 12":
+                    if g["periodText"] != "PM" or g["period"][0] < g["digits"][1]:
+                        faults.append(("PM not right of the digits",) + where)
+                elif g["period"] is not None:
+                    faults.append(("a day period on 24 hours",) + where)
+    assert faults == [], faults
 
 
 def test_a_change_of_clock_in_the_profile_redraws_the_card():
@@ -2258,8 +2442,9 @@ def test_a_change_of_clock_in_the_profile_redraws_the_card():
     unchanged signature would skip the render and leave the old time on the
     card until the next poll - the reason the signature carries the
     language too. Each step changes one setting and the time it shows: the
-    clock, the zone, the clock back to the language's, then a language
-    that writes the other clock."""
+    clock, the zone, the clock back to the language's, a language that
+    writes the other clock, then on 12 hours a tag alone, en to en-GB,
+    which writes the day period otherwise."""
     got = _evaluate(r"""() => {
         const el = document.createElement("geely-card");
         document.body.appendChild(el);
@@ -2271,12 +2456,15 @@ def test_a_change_of_clock_in_the_profile_redraws_the_card():
             state: "2026-12-22T23:05:00Z", attributes: { device_class: "timestamp" } };
         el.hass = h;
         const synced = () => el.shadowRoot.querySelectorAll(".footer .micro")[1]
-            .textContent.replace(/[\u00a0\u202f]/g, " ").trim();
+            .textContent.replace(/[\u2068\u2069]/g, "")
+            .replace(/[\u00a0\u202f]/g, " ").trim();
         const out = [synced()];
         for (const step of [{ time_format: "24" },
                             { time_format: "24", time_zone: "server" },
                             { time_zone: "server" },
-                            { language: "en-GB", time_zone: "server" }]) {
+                            { language: "en-GB", time_zone: "server" },
+                            { time_format: "12" },
+                            { language: "en-GB", time_format: "12" }]) {
             el.hass = { ...h, locale: { ...h.locale, ...step } };
             out.push(synced());
         }
@@ -2285,7 +2473,11 @@ def test_a_change_of_clock_in_the_profile_redraws_the_card():
     }""", context=_US)
     assert [g.lower() for g in got] == ["synced 06:05 pm", "synced 18:05",
                                        "synced 10:05", "synced 10:05 am",
-                                       "synced 10:05"], got
+                                       "synced 10:05", "synced 06:05 pm",
+                                       "synced 06:05 pm"], got
+    # The last step changes the tag alone, en to en-GB, both on 12 hours:
+    # the day period follows it.
+    assert (got[-2][-2:], got[-1][-2:]) == ("PM", "pm"), got
 
 
 # ------------------------------------------- #29: the climate row on a phone

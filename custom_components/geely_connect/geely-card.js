@@ -911,10 +911,12 @@
 
   /* The 12- or 24-hour clock the frontend reads for a language
    * (use_am_pm.ts): ten in the evening, written in that language, shows a
-   * 10 only on a 12-hour clock - so a language written in its own digits,
-   * such as Arabic or Bengali, reads as 24-hour, as in Home Assistant.
+   * 10 only on a 12-hour clock - so a language the browser writes in its
+   * own digits, such as Bengali, reads as 24-hour, as in Home Assistant
+   * (Chromium 148 writes Arabic in Latin digits, so there Arabic reads as
+   * 12-hour).
    * Remembered per tag; a tag the browser refuses gives null, which keeps
-   * the browser's clock. */
+   * the browser's clock and, in `_clockLang()`, the browser's language. */
   const LANG_CYCLE = new Map();
   const langCycle = (lang) => {
     if (!lang || typeof lang !== "string") return null;
@@ -2627,7 +2629,7 @@
         })
         .join("|") + `|${this._armed || ""}|${this._pendingTemp}`
         + `|${this._waiting() ? "wait" : ""}|${this._lang(hass)}`
-        + `|${JSON.stringify(this._clockOptions(hass))}`;
+        + `|${JSON.stringify([this._clockLang(hass), this._clockOptions(hass)])}`;
     }
 
     /* Whether two of the frontend's formatters print each entity the card
@@ -2674,8 +2676,8 @@
      * the default, takes the clock the frontend reads for that language
      * (langCycle): an Italian profile read 06:05 PM in a US-English
      * browser where Home Assistant shows 18:05. One left on the system's
-     * keeps the browser's own clock. The words around the time, such as
-     * AM, still come in the browser's language, not the profile's. */
+     * keeps the browser's own clock. The language the time is written in
+     * is `_clockLang()`'s. */
     _clockOptions(hass) {
       const locale = (hass && hass.locale) || {};
       const opts = { hour: "2-digit", minute: "2-digit" };
@@ -2692,16 +2694,39 @@
       return opts;
     }
 
+    /* The language a time of day is written in. Home Assistant writes it
+     * in the profile's (format_time.ts formats with locale.language); these
+     * cards wrote it in the browser's, so an English profile set to 12
+     * hours, or left on English's own format, read 06:05 p. m. in a Spanish
+     * browser and the day period in Korean, before the time, in a Korean
+     * one, where Home Assistant writes 6:05 PM. On a profile set to 12 or
+     * 24 hours or left on its language's format the words around the time,
+     * its separator and its digits follow the profile's whole tag now: en
+     * writes PM, en-GB pm on 12 hours, fi 18.05, fa its own digits. A tag
+     * the browser refuses (langCycle's null) keeps the browser's language,
+     * [], as before, and so do a profile left on the system's format and
+     * one with no format - for the system's, the cards' own choice: Home
+     * Assistant writes that one in the profile's language too, with the
+     * clock its use_am_pm.ts reads from the browser's language. */
+    _clockLang(hass) {
+      const locale = (hass && hass.locale) || {};
+      if (!["12", "24", "language"].includes(locale.time_format)) return [];
+      return langCycle(locale.language) ? locale.language : [];
+    }
+
     /* A time of day, as above. A zone the browser does not know throws,
      * and a throw here would leave the card blank: the browser's own zone
-     * then, with the clock still the one the profile picks. */
+     * then, with the clock and the language still the ones the profile
+     * picks. The tag does not throw: `_clockLang()` hands on only a tag
+     * the browser took. */
     _clock(d) {
+      const lang = this._clockLang(this._hass);
       const opts = this._clockOptions(this._hass);
       try {
-        return d.toLocaleTimeString([], opts);
+        return d.toLocaleTimeString(lang, opts);
       } catch (err) {
         delete opts.timeZone;
-        return d.toLocaleTimeString([], opts);
+        return d.toLocaleTimeString(lang, opts);
       }
     }
 
@@ -4486,9 +4511,10 @@
           const d = new Date(chargeComplete.state);
           if (!isNaN(d)) {
             // The time goes in isolated (FSI U+2068 ... PDI U+2069): a day
-            // period in a right-to-left script, as a Hebrew browser writes
-            // it on a 12-hour clock, would pull the separator and the hours
-            // left after it into its own run, scrambling the chip.
+            // period in a right-to-left script, as an Arabic profile writes
+            // it on a 12-hour clock (an Arabic browser on the system's
+            // format), would pull the separator and the hours left after it
+            // into its own run, scrambling the chip.
             const at = "\u2068" + this._clock(d) + "\u2069";
             const mins = Math.max(0, Math.round((d.getTime() - Date.now()) / 60000));
             const left = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
@@ -4810,11 +4836,18 @@
 
           <div class="footer">
             <span class="micro">Geely Connect</span>
-            <span class="micro">${(() => { const st = this._st("sensor.last_updated");
+            <span class="micro" dir="auto">${(() => { const st = this._st("sensor.last_updated");
               if (!OK(st)) return "";
               const d = new Date(st.state);
+              // In a right-to-left page "Synced 06:05" drew as one
+              // left-to-right piece and a day period in a right-to-left
+              // script went past it, to the far side of the label. The
+              // time goes in isolated, as on the ready chip, and dir="auto"
+              // lays the line out in its label's direction: the day period
+              // stays beside its digits, and a time such as 06:05 PM or
+              // 18:05 draws as before in a page of either direction.
               return isNaN(d) ? "" : this._t("label.synced", "Synced {time}",
-                { time: this._clock(d) });
+                { time: "\u2068" + this._clock(d) + "\u2069" });
             })()}</span>
           </div>
         </div>`;
@@ -5460,11 +5493,13 @@
 
           <div class="footer">
             <span class="micro">Geely Connect</span>
-            <span class="micro">${(() => { const st = this._st("sensor.last_updated");
+            <span class="micro" dir="auto">${(() => { const st = this._st("sensor.last_updated");
               if (!OK(st)) return "";
               const dte = new Date(st.state);
+              // Isolated, in a line laid out in its label's direction, as
+              // on the full card.
               return isNaN(dte) ? "" : this._t("label.synced", "Synced {time}",
-                { time: this._clock(dte) });
+                { time: "\u2068" + this._clock(dte) + "\u2069" });
             })()}</span>
           </div>
         </div>`;
