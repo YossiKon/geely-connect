@@ -312,8 +312,9 @@ resources only when it loads
 - **Your clock.** The compact card's ready time and the Complete at and
   Synced times of the full and top cards follow the 12- or 24-hour clock
   set in your Home Assistant profile, and its server time zone when the
-  profile picks that. With the profile's time format left on the
-  language's own, they keep your browser's clock.
+  profile picks that. Left on the language's own format (the default),
+  they take the clock Home Assistant reads for that language; on the
+  system's, your browser's.
 - **Your units.** Every card shows Charging Power as Home Assistant does: in
   the unit picked in its settings, such as W, with its display precision and
   your profile's number format (7.68 kW, or 7,68 kW in German), and decides

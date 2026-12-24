@@ -909,6 +909,26 @@
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
     }[c]));
 
+  /* The 12- or 24-hour clock the frontend reads for a language
+   * (use_am_pm.ts): ten in the evening, written in that language, shows a
+   * 10 only on a 12-hour clock - so a language written in its own digits,
+   * such as Arabic or Bengali, reads as 24-hour, as in Home Assistant.
+   * Remembered per tag; a tag the browser refuses gives null, which keeps
+   * the browser's clock. */
+  const LANG_CYCLE = new Map();
+  const langCycle = (lang) => {
+    if (!lang || typeof lang !== "string") return null;
+    if (!LANG_CYCLE.has(lang)) {
+      let cycle = null;
+      try {
+        const test = new Date("January 1, 2023 22:00:00").toLocaleString(lang);
+        cycle = test.includes("10") ? "h12" : "h23";
+      } catch (err) { /* RangeError: not a language tag */ }
+      LANG_CYCLE.set(lang, cycle);
+    }
+    return LANG_CYCLE.get(lang);
+  };
+
   /* --------------------------------------------------------- the car ----- */
   /* A generic electric crossover, side profile, drawn here - painted body,
    * glass band with a reflection streak, aero wheels, LED lamps, a charge
@@ -2650,13 +2670,21 @@
      * one, and one set to the server's time zone read the browser's hour
      * wherever the two zones differ. Those choices are followed now - the
      * 12- or 24-hour clock as an hourCycle, as the frontend sets it
-     * (midnight reads 00:05) - while a profile left on its language's
-     * format or the system's keeps the browser's clock, as before. */
+     * (midnight reads 00:05). A profile left on its language's format,
+     * the default, takes the clock the frontend reads for that language
+     * (langCycle): an Italian profile read 06:05 PM in a US-English
+     * browser where Home Assistant shows 18:05. One left on the system's
+     * keeps the browser's own clock. The words around the time, such as
+     * AM, still come in the browser's language, not the profile's. */
     _clockOptions(hass) {
       const locale = (hass && hass.locale) || {};
       const opts = { hour: "2-digit", minute: "2-digit" };
       if (locale.time_format === "12") opts.hourCycle = "h12";
       else if (locale.time_format === "24") opts.hourCycle = "h23";
+      else if (locale.time_format === "language") {
+        const cycle = langCycle(locale.language);
+        if (cycle) opts.hourCycle = cycle;
+      }
       const server = hass && hass.config && hass.config.time_zone;
       if (locale.time_zone === "server" && server && typeof server === "string") {
         opts.timeZone = server;
@@ -4457,7 +4485,11 @@
         if (chargeComplete && OK(chargeComplete)) {
           const d = new Date(chargeComplete.state);
           if (!isNaN(d)) {
-            const at = this._clock(d);
+            // The time goes in isolated (FSI U+2068 ... PDI U+2069): a day
+            // period in a right-to-left script, as a Hebrew browser writes
+            // it on a 12-hour clock, would pull the separator and the hours
+            // left after it into its own run, scrambling the chip.
+            const at = "\u2068" + this._clock(d) + "\u2069";
             const mins = Math.max(0, Math.round((d.getTime() - Date.now()) / 60000));
             const left = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
             return this._t("chip.charge_ready", "Ready {at} · {left} left", { at, left });

@@ -2102,9 +2102,11 @@ _GB = {"locale": "en-GB", "timezone_id": "Europe/London"}
 # Every time of day the cards draw - the full and top cards' Complete at and
 # Synced, the compact card's ready time - for each case, beside the browser's
 # own clock for the same instant. Spaces are tidied: newer ICU puts a narrow
-# no-break space before AM and PM.
+# no-break space before AM and PM. The isolate marks around the ready time
+# are dropped, and the time between them is kept apart to be checked too.
 _CLOCK = r"""(arg) => {
-    const tidy = (s) => s.replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ").trim();
+    const tidy = (s) => s.replace(/[\u2068\u2069]/g, "")
+        .replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ").trim();
     const out = {};
     for (const [name, c] of Object.entries(arg)) {
         const seen = [];
@@ -2126,6 +2128,8 @@ _CLOCK = r"""(arg) => {
             if (tag === "geely-card-compact") {
                 const chip = sr.querySelector(".chip.on");
                 seen.push(["ready", chip ? tidy(chip.textContent) : null]);
+                const iso = chip && chip.textContent.match(/\u2068([^\u2069]*)\u2069/);
+                seen.push(["ready isolated", iso ? tidy(iso[1]) : null]);
             } else {
                 const label = el._t("row.complete_at", "Complete at");
                 const row = [...sr.querySelectorAll(".row")].find(
@@ -2147,14 +2151,14 @@ def _clock_faults(got, want):
     """Each drawn time against the one wanted, or None for the browser's own
     clock: the Complete at row must equal it, the Synced line must end with
     it and the ready chip must hold it before its separator, so 10:05 AM
-    does not pass for 10:05. Letter case is left out: a day period is AM in
-    one English and am in another."""
+    does not pass for 10:05, and between its isolate marks. Letter case is
+    left out: a day period is AM in one English and am in another."""
     faults = []
     for name, case in got.items():
         time = (want[name] or case["browser"]).lower()
         for where, text in case["seen"]:
             low = (text or "").lower()
-            ok = (low == time if where == "complete"
+            ok = (low == time if where in ("complete", "ready isolated")
                   else text is not None and re.search(
                       r"(?:^|\s)" + re.escape(time) + r"(?:$|\s\u00b7)", low))
             if not ok:
@@ -2168,11 +2172,15 @@ def test_a_time_of_day_follows_the_clock_and_zone_the_profile_picks():
     and Synced took the browser's own. A profile set to 24 hours read
     06:05 PM in a US-English browser, one set to 12 hours read 23:05 in a
     British one, and one set to the server's time zone read the browser's
-    hour. A profile left on its language's format or the system's keeps the
-    browser's clock - the Italian and English cases would read the other
-    clock if the cards followed the profile's language - and a zone the
-    browser does not know gives way to the browser's own, the clock kept,
-    rather than a blank card."""
+    hour. A profile left on its language's format - the default - takes
+    the clock Home Assistant reads for that language: Italian reads 18:05
+    in a US-English browser and 00:05 at midnight, English 11:05 pm in a
+    British one and 12:05 AM at midnight, where all read the browser's
+    clock before. One left on the system's keeps the browser's clock, and
+    so does a language tag the browser refuses, in either browser; a zone
+    the browser does not know gives way to the browser's own, the clock
+    kept, rather than a blank card. The ready chip holds its time between
+    isolate marks."""
     late = "2026-12-22T23:05:00Z"     # 18:05 in New York, 10:05 in Sydney
     us = _evaluate(_CLOCK, context=_US, arg={
         "24": {"at": late, "locale": {"language": "en", "time_format": "24",
@@ -2199,6 +2207,17 @@ def test_a_time_of_day_follows_the_clock_and_zone_the_profile_picks():
         "24 unknown zone": {"at": late, "server": "Nowhere/Atlantis",
                             "locale": {"language": "en", "time_format": "24",
                                        "time_zone": "server"}},
+        "language bad tag": {"at": late, "locale": {"language": "x!y",
+                                                    "time_format": "language",
+                                                    "time_zone": "local"}},
+        "language at midnight": {"at": "2026-12-22T05:05:00Z",
+                                 "locale": {"language": "it",
+                                            "time_format": "language",
+                                            "time_zone": "local"}},
+        "language en at midnight": {"at": "2026-12-22T05:05:00Z",
+                                    "locale": {"language": "en",
+                                               "time_format": "language",
+                                               "time_zone": "local"}},
     })
     gb = _evaluate(_CLOCK, context=_GB, arg={
         "12": {"at": late, "locale": {"language": "en-GB", "time_format": "12",
@@ -2209,6 +2228,12 @@ def test_a_time_of_day_follows_the_clock_and_zone_the_profile_picks():
         "language": {"at": late, "locale": {"language": "en",
                                             "time_format": "language",
                                             "time_zone": "local"}},
+        "language en-GB": {"at": late, "locale": {"language": "en-GB",
+                                                  "time_format": "language",
+                                                  "time_zone": "local"}},
+        "language bad tag": {"at": late, "locale": {"language": "x!y",
+                                                    "time_format": "language",
+                                                    "time_zone": "local"}},
     })
     # The browser's own clock, for the cases that keep it.
     assert us["language"]["browser"].lower() == "06:05 pm", us["language"]
@@ -2216,20 +2241,25 @@ def test_a_time_of_day_follows_the_clock_and_zone_the_profile_picks():
     faults = _clock_faults(us, {
         "24": "18:05", "24 server": "10:05", "12 server": "10:05 AM",
         "language server": "10:05 AM", "24 at midnight": "00:05",
-        "language": None, "system": None, "no locale": None,
-        "unknown zone": None, "24 unknown zone": "18:05"})
+        "language": "18:05", "system": None, "no locale": None,
+        "unknown zone": None, "24 unknown zone": "18:05",
+        "language bad tag": None, "language at midnight": "00:05",
+        "language en at midnight": "12:05 AM"})
     faults += _clock_faults(gb, {"12": "11:05 pm", "12 at midnight": "12:05 am",
-                                 "language": None})
+                                 "language": "11:05 pm", "language en-GB": "23:05",
+                                 "language bad tag": None})
     assert faults == [], faults
-    # Three cards, five times, in every case.
-    assert {len(c["seen"]) for c in (*us.values(), *gb.values())} == {5}, (us, gb)
+    # Three cards, five times and the ready chip's isolated one, in every case.
+    assert {len(c["seen"]) for c in (*us.values(), *gb.values())} == {6}, (us, gb)
 
 
 def test_a_change_of_clock_in_the_profile_redraws_the_card():
     """A clock or zone changed in the profile moves no entity, so an
     unchanged signature would skip the render and leave the old time on the
     card until the next poll - the reason the signature carries the
-    language too."""
+    language too. Each step changes one setting and the time it shows: the
+    clock, the zone, the clock back to the language's, then a language
+    that writes the other clock."""
     got = _evaluate(r"""() => {
         const el = document.createElement("geely-card");
         document.body.appendChild(el);
@@ -2243,14 +2273,18 @@ def test_a_change_of_clock_in_the_profile_redraws_the_card():
         const synced = () => el.shadowRoot.querySelectorAll(".footer .micro")[1]
             .textContent.replace(/[\u00a0\u202f]/g, " ").trim();
         const out = [synced()];
-        el.hass = { ...h, locale: { ...h.locale, time_format: "24" } };
-        out.push(synced());
-        el.hass = { ...h, locale: { ...h.locale, time_format: "24", time_zone: "server" } };
-        out.push(synced());
+        for (const step of [{ time_format: "24" },
+                            { time_format: "24", time_zone: "server" },
+                            { time_zone: "server" },
+                            { language: "en-GB", time_zone: "server" }]) {
+            el.hass = { ...h, locale: { ...h.locale, ...step } };
+            out.push(synced());
+        }
         el.remove();
         return out;
     }""", context=_US)
     assert [g.lower() for g in got] == ["synced 06:05 pm", "synced 18:05",
+                                       "synced 10:05", "synced 10:05 am",
                                        "synced 10:05"], got
 
 
