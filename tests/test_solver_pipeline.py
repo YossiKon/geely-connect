@@ -565,7 +565,10 @@ class _Sock:
 
 def _off_the_wire(request, wire):
     """An answer as requests' HTTPAdapter builds it from urllib3's, and
-    urllib3 from http.client's - read from `wire`, as from a socket."""
+    urllib3 from http.client's - read from `wire`, as from a socket. The
+    headers go in as a list of pairs, which urllib3 1.26 - the one Home
+    Assistant 2024.12.0 installs - takes as 2.x does; 1.26 has no
+    HTTPHeaderDict at its top level."""
     import http.client
 
     import requests
@@ -573,7 +576,7 @@ def _off_the_wire(request, wire):
     hr = http.client.HTTPResponse(_Sock(wire), method=request.method)
     hr.begin()
     raw = urllib3.HTTPResponse(
-        body=hr, headers=urllib3.HTTPHeaderDict(hr.msg.items()),
+        body=hr, headers=list(hr.msg.items()),
         status=hr.status, reason=hr.reason, preload_content=False,
         original_response=hr, request_method=request.method)
     return requests.adapters.HTTPAdapter().build_response(request, raw)
