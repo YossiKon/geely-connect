@@ -1076,6 +1076,7 @@ Geely's captcha names an image host of GeeTest, the captcha's provider
 | **Server identity** | SPKI public-key pins ship with the integration and are remembered on disk, so a swapped server key is caught across restarts, before any credential is sent |
 | **Logs & diagnostics** | Tokens, certificates and the captcha secret are masked; VIN, user ID, e-mail and device IDs are reduced to their last four characters - by key name, and also inside `{key, value}` parameter lists. The diagnostics download runs a second, independent pass and scrubs the VIN from free-text error messages |
 | **Request building** | The VIN, user ID and server-supplied headers are rejected if they contain CR/LF, so a hostile backend value cannot smuggle a second request onto the authenticated socket |
+| **Redirects** | The login, vehicle-list and captcha calls refuse a redirect that leaves https before sending anything, so a redirect cannot carry the e-mail, the one-time code or the login token off https |
 | **Stored secrets** | The mTLS private key is created `0600` from the first byte, inside a `0700` directory |
 | **Identifiers** | VIN and user ID must match a strict charset before they reach a filesystem path or a request line |
 | **Re-authentication** | Signing in as a different Geely account is refused rather than silently rebinding the entry |

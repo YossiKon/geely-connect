@@ -45,7 +45,7 @@ import secrets
 import sys
 import time
 from dataclasses import dataclass, field
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from uuid import uuid4
 
 import io
@@ -117,9 +117,25 @@ class _LegacyRenegAdapter(requests.adapters.HTTPAdapter):
         return super().init_poolmanager(*a, **kw)
 
 
+class _RefuseOffHttpsAdapter(requests.adapters.HTTPAdapter):
+    """Mounted on http:// and, as "", on every other scheme. Every URL the
+    solver builds is https, so only a redirect reaches it - and requests
+    follows one by default: in clear text on its own http:// adapter, or,
+    for a scheme it has no adapter for, into an error quoting the whole
+    Location. Refused before anything is sent, naming the host alone;
+    fetch_image moves on to its next host, as on any failure."""
+
+    def send(self, request, *a, **kw):
+        raise requests.exceptions.InvalidSchema(
+            "refused a redirect off https ("
+            f"{urlsplit(request.url).hostname or 'no host'})")
+
+
 def make_session() -> requests.Session:
     s = requests.Session()
     s.mount("https://", _LegacyRenegAdapter())
+    s.mount("http://", _RefuseOffHttpsAdapter())
+    s.mount("", _RefuseOffHttpsAdapter())
     s.headers.update({
         "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) "
                       "AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",

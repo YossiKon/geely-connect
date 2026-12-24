@@ -389,3 +389,93 @@ def test_the_session_factory_keeps_verification_on():
     ctx = adapter.poolmanager.connection_pool_kw["ssl_context"]
     assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname is True
     assert "iPhone" in s.headers["User-Agent"]
+
+
+class _Transport:
+    """Stands in for the TLS transport under a real requests Session: it
+    answers from a script of (status, Location, body) and records what
+    reached it. Mounted on https:// only, so a hop off https meets whatever
+    the session itself mounts for that scheme."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.sent = []
+
+    def send(self, request, **kw):
+        import requests
+        self.sent.append((request.method, request.url, dict(request.headers),
+                          request.body))
+        status, location, body = self.answers.pop(0)
+        r = requests.Response()
+        r.status_code, r.url, r.request = status, request.url, request
+        if location:
+            r.headers["Location"] = location
+        r._content, r._content_consumed, r.encoding = body, True, "utf-8"
+        return r
+
+    def close(self):
+        pass
+
+
+class _NoStockSend:
+    """For a test's duration, requests' own HTTPAdapter.send - the network -
+    records the URL and refuses instead of sending, so a hop a session fails
+    to refuse shows up in `urls` rather than going out. The refusing
+    adapters override send and https:// is the stand-in transport, so only
+    such a hop gets here. Recorded, not only raised: fetch_image swallows
+    any error."""
+
+    def __enter__(self):
+        import requests
+        self.cls, self.urls = requests.adapters.HTTPAdapter, []
+        self.orig = self.cls.send
+
+        def send(adapter, request, *a, **kw):
+            self.urls.append(request.url)
+            raise requests.exceptions.ConnectionError("not sent: a test")
+
+        self.cls.send = send
+        return self
+
+    def __exit__(self, *exc):
+        self.cls.send = self.orig
+
+
+def test_the_captcha_session_refuses_a_redirect_off_https():
+    """The solver's URLs are all https, and requests would follow a hop to
+    plain http on its own http:// adapter, or quote the whole Location in
+    its error for a scheme it has no adapter for. A refused /load raises,
+    naming the host alone; a refused image host is one more failed host, so
+    fetch_image moves on to the next. Driven through the real requests
+    Session with only the TLS transport replaced."""
+    gs = _solver()
+    import requests
+    for location, host in (
+            ("http://refused.invalid/load?lot=1", "refused.invalid"),
+            ("http://u:p@Refused.Invalid:81/load?lot=1", "refused.invalid"),
+            ("http:///load?lot=1", "no host"),
+            ("ftp://refused.invalid/load?lot=1", "refused.invalid"),
+            ("ws://refused.invalid/load?lot=1", "refused.invalid")):
+        s = gs.make_session()
+        tls = _Transport((302, location, b""))
+        s.mount("https://", tls)
+        with _NoStockSend() as net:
+            try:
+                gs.fetch_load(s, "cid")
+                raise AssertionError("the hop was followed")
+            except requests.exceptions.InvalidSchema as e:
+                assert str(e) == f"refused a redirect off https ({host})", (location, e)
+        assert net.urls == [], net.urls
+        assert len(tls.sent) == 1 and tls.sent[0][1].startswith(
+            gs.GEELY_HOST + "/load?"), tls.sent
+
+    s = gs.make_session()
+    tls = _Transport((301, "http://img.refused.invalid/bg.png", b""),
+                     (200, None, b"FALLBACK"))
+    s.mount("https://", tls)
+    with _NoStockSend() as net:
+        assert gs.fetch_image(s, ["static.geetest.com"], "/bg.png") == b"FALLBACK"
+    assert net.urls == [], net.urls
+    assert [u for _, u, _, _ in tls.sent] == [
+        "https://static.geetest.com/bg.png",
+        "https://captcha4.geely.com/bg.png"], tls.sent

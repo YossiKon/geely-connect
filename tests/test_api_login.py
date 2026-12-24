@@ -435,6 +435,114 @@ def test_the_legacy_session_survives_a_broken_trust_store_setup():
         ssl.SSLContext.load_default_certs = orig_load
 
 
+class _Transport:
+    """Stands in for the TLS transport under a real requests Session: it
+    answers from a script of (status, Location, body) and records what
+    reached it. Mounted on https:// only, so a hop off https meets whatever
+    the session itself mounts for that scheme."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.sent = []
+
+    def send(self, request, **kw):
+        import requests
+        self.sent.append((request.method, request.url, dict(request.headers),
+                          request.body))
+        status, location, body = self.answers.pop(0)
+        r = requests.Response()
+        r.status_code, r.url, r.request = status, request.url, request
+        if location:
+            r.headers["Location"] = location
+        r._content, r._content_consumed, r.encoding = body, True, "utf-8"
+        return r
+
+    def close(self):
+        pass
+
+
+class _NoStockSend:
+    """For a test's duration, requests' own HTTPAdapter.send - the network -
+    records the URL and refuses instead of sending, so a hop a session fails
+    to refuse shows up in `urls` rather than going out. The refusing
+    adapters override send and https:// is the stand-in transport, so only
+    such a hop gets here. Recorded, not only raised: fetch_image swallows
+    any error."""
+
+    def __enter__(self):
+        import requests
+        self.cls, self.urls = requests.adapters.HTTPAdapter, []
+        self.orig = self.cls.send
+
+        def send(adapter, request, *a, **kw):
+            self.urls.append(request.url)
+            raise requests.exceptions.ConnectionError("not sent: a test")
+
+        self.cls.send = send
+        return self
+
+    def __exit__(self, *exc):
+        self.cls.send = self.orig
+
+
+def test_the_login_session_refuses_a_redirect_off_https():
+    """requests follows a redirect by default and carries onto the hop the
+    custom 'token' header and, on a 307 or 308, the body: the e-mail and
+    the one-time code. It would send a hop to plain http in clear text,
+    and answer one to a scheme it has no adapter for with an error quoting
+    the whole Location. Every hop off https is refused before anything is
+    sent, and the error names the host alone, never the rest of the
+    Location, which may echo what was sent. A hop that stays on https is
+    followed as before. Driven through the real requests Session with only
+    the TLS transport replaced."""
+    if not _deps():
+        skip("requests not installed")
+    api = _api()
+    import requests
+
+    def run(call, *answers):
+        s = api._legacy_session()
+        tls = _Transport(*answers)
+        s.mount("https://", tls)
+        with _NoStockSend() as net, _SessionPatch(api, s):
+            try:
+                got = call()
+            except requests.exceptions.InvalidSchema as e:
+                got = e
+        assert net.urls == [], net.urls
+        return tls.sent, got
+
+    sent, got = run(
+        lambda: api.cidpsso_login("me@example.com", "482913",
+                                  idfa="A", idfv="B"),
+        (307, "http://refused.invalid/cidpsso/user/v3/login?code=482913", b""))
+    assert str(got) == "refused a redirect off https (refused.invalid)", got
+    # The https request alone: the body went nowhere else.
+    assert [(m, u) for m, u, _, _ in sent] == [
+        ("POST", api.LOGIN_HOST + "/cidpsso/user/v3/login")], sent
+    assert b"482913" in sent[0][3]
+
+    for location, host in (
+            ("HTTP://Refused.Invalid/list?token=tok-5150", "refused.invalid"),
+            ("http://u:p@Refused.Invalid:81/list?token=tok-5150", "refused.invalid"),
+            ("http:///list?token=tok-5150", "no host"),
+            ("http:refused.invalid/list?token=tok-5150", "no host"),
+            ("ftp://refused.invalid/list?token=tok-5150", "refused.invalid"),
+            ("ws://refused.invalid/list?token=tok-5150", "refused.invalid")):
+        sent, got = run(lambda: api.list_vehicles("tok-5150", "u-1"),
+                        (302, location, b""))
+        assert str(got) == f"refused a redirect off https ({host})", (location, got)
+        assert len(sent) == 1 and sent[0][2]["token"] == "tok-5150", sent
+
+    sent, got = run(lambda: api.list_vehicles("tok-5150", "u-1"),
+                    (302, api.APP_HOST + "/moved", b""),
+                    (200, None, json.dumps({"data": [{"vin": "V"}]}).encode()))
+    assert got == [{"vin": "V"}], got
+    assert [u for _, u, _, _ in sent] == [
+        api.APP_HOST + "/cidpcar/vehicleOwner/v2/controlCars",
+        api.APP_HOST + "/moved"], sent
+
+
 # ------------------------------------------------------------- otp + login ---
 
 def _solver_patch(api, results):

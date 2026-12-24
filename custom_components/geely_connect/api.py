@@ -2042,7 +2042,14 @@ def _legacy_session():
     context, so the login/OTP/vehicle-list calls - which carry the e-mail,
     the OTP code and the freshly issued cidpsso token - are validated
     against public CAs. The legacy-renegotiation option (0x4) only relaxes
-    the handshake mode, not the trust decision."""
+    the handshake mode, not the trust decision.
+
+    A redirect that leaves https is refused (_RefuseOffHttps). requests
+    follows a redirect by default and carries onto the hop the custom
+    'token' header and, on a 307 or 308, the body: the e-mail and the
+    one-time code. Its own adapter on http:// would send them in clear
+    text, and a scheme with no adapter fails with an error quoting the
+    whole Location."""
     import requests
     from urllib3.util.ssl_ import create_urllib3_context
 
@@ -2068,8 +2075,20 @@ def _legacy_session():
             kw["ssl_context"] = _build_ctx()
             return super().init_poolmanager(*a, **kw)
 
+    class _RefuseOffHttps(requests.adapters.HTTPAdapter):
+        # Mounted on http:// and, as "", on every other scheme. Every URL
+        # these calls are given is https, so only a redirect reaches it. It
+        # refuses before anything is sent and names the host alone: the
+        # rest of the Location is the server's and may echo what was sent.
+        def send(self, request, *a, **kw):
+            raise requests.exceptions.InvalidSchema(
+                "refused a redirect off https ("
+                f"{urlparse(request.url).hostname or 'no host'})")
+
     s = requests.Session()
     s.mount("https://", _Adapter())
+    s.mount("http://", _RefuseOffHttps())
+    s.mount("", _RefuseOffHttps())
     return s
 
 
