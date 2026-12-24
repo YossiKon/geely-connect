@@ -68,6 +68,132 @@ def test_palette_images_are_expanded_not_read_as_indices():
     assert abs(got - 76.245) < 1, f"palette index leaked through as {got}"
 
 
+def test_a_picture_over_four_million_pixels_is_refused_before_it_is_decoded():
+    """The match takes some 48 bytes for each pixel, and a PNG of 16 KB
+    held 4,000,000 of them in a local run; Pillow itself is silent up to
+    89,478,485. A picture over the cap is refused from its header, before
+    anything is decoded; one of exactly the cap is taken."""
+    if not _deps():
+        skip("numpy/Pillow/scipy not installed")
+    from PIL import Image, ImageFile
+    gs = load("geetest_solver")
+    assert gs._IMAGE_MAX_PIXELS == 4_000_000, gs._IMAGE_MAX_PIXELS
+    over = {size: _png(Image.new("L", size, 128))
+            for size in ((2001, 2000), (2000, 2001))}
+    at_cap = _png(Image.new("L", (2000, 2000), 128))
+    decoded = []
+    real_load = ImageFile.ImageFile.load
+
+    def load_and_note(self, *args, **kwargs):
+        decoded.append(self.size)
+        return real_load(self, *args, **kwargs)
+
+    ImageFile.ImageFile.load = load_and_note
+    try:
+        for (w, h), png in over.items():
+            try:
+                gs._to_grayscale(png)
+                raise AssertionError(f"a picture of {w}x{h} was taken")
+            except ValueError as e:
+                assert str(e) == f"a picture of {w}x{h} pixels, over 4000000", e
+        assert decoded == [], decoded
+        assert gs._to_grayscale(at_cap).shape == (2000, 2000)
+        assert decoded == [(2000, 2000)], decoded
+    finally:
+        ImageFile.ImageFile.load = real_load
+
+
+def test_only_a_web_page_s_picture_formats_are_opened():
+    """Pillow tries every format it knows unless told otherwise, and not
+    every one reads only a header on open: an ICO is decoded as it is
+    opened, and an ICNS declares its icon type's size (here 128x128 for a
+    picture of 3000x3000). A JPEG, WebP or GIF picture over the cap is
+    refused like a PNG, before load() decodes it, and one at the cap is
+    taken. Any other format is refused in words that name the four, and
+    load() is never called for it; an error of Pillow's own - its limit on
+    pixels, a damaged WebP - keeps Pillow's words. What open() itself does
+    for a GIF or a WebP is not seen here: see _IMAGE_FORMATS."""
+    if not _deps():
+        skip("numpy/Pillow/scipy not installed")
+    import math
+    import struct
+    import zlib
+
+    from PIL import Image, ImageFile, UnidentifiedImageError
+    gs = load("geetest_solver")
+    assert gs._IMAGE_FORMATS == ("PNG", "JPEG", "WEBP", "GIF"), gs._IMAGE_FORMATS
+
+    def saved(size, fmt):
+        b = _io.BytesIO()
+        Image.new("L", size, 128).save(b, format=fmt)
+        return b.getvalue()
+
+    big = _png(Image.new("L", (3000, 3000), 128))
+    entry = b"ic07" + struct.pack(">I", 8 + len(big)) + big
+    others = {"ICO": saved((16, 16), "ICO"), "BMP": saved((16, 16), "BMP"),
+              "ICNS": b"icns" + struct.pack(">I", 8 + len(entry)) + entry}
+    decoded = []
+    real_load = ImageFile.ImageFile.load
+
+    def load_and_note(self, *args, **kwargs):
+        decoded.append(self.size)
+        return real_load(self, *args, **kwargs)
+
+    ImageFile.ImageFile.load = load_and_note
+    try:
+        for fmt in ("JPEG", "WEBP", "GIF"):
+            try:
+                gs._to_grayscale(saved((2001, 2000), fmt))
+                raise AssertionError(f"a {fmt} picture over the cap was taken")
+            except ValueError as e:
+                assert str(e) == "a picture of 2001x2000 pixels, over 4000000", (fmt, e)
+            assert decoded == [], (fmt, decoded)
+            assert gs._to_grayscale(saved((2000, 2000), fmt)).shape == (2000, 2000)
+            assert decoded == [(2000, 2000)], (fmt, decoded)
+            decoded.clear()
+        for fmt, data in others.items():
+            try:
+                gs._to_grayscale(data)
+                raise AssertionError(f"an {fmt} picture was opened")
+            except ValueError as e:
+                assert str(e) == ("a picture Pillow could not open as any "
+                                  "of PNG, JPEG, WEBP, GIF"), (fmt, e)
+                assert type(e.__cause__) is UnidentifiedImageError, (
+                    fmt, e.__cause__)
+            assert decoded == [], (fmt, decoded)
+
+        # A PNG of a few bytes declaring a square just past the limit Pillow
+        # itself sets, whatever that is in this Pillow.
+        side = math.isqrt(2 * Image.MAX_IMAGE_PIXELS) + 1
+
+        def chunk(tag, data):
+            return (struct.pack(">I", len(data)) + tag + data
+                    + struct.pack(">I", zlib.crc32(tag + data)))
+
+        declared = (bytes((137, 80, 78, 71, 13, 10, 26, 10))
+                    + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side,
+                                                 8, 0, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(bytes(64)))
+                    + chunk(b"IEND", b""))
+        try:
+            gs._to_grayscale(declared)
+            raise AssertionError("a picture past Pillow's own limit was taken")
+        except Image.DecompressionBombError:
+            pass
+        assert decoded == [], decoded
+
+        # A WebP's header with junk after it: Pillow's own OSError.
+        try:
+            gs._to_grayscale(saved((16, 16), "WEBP")[:16] + bytes(40))
+            raise AssertionError("a damaged WebP was taken")
+        except OSError as e:
+            assert type(e) is OSError, (type(e), e)
+            assert "Pillow could not open" not in str(e), e
+        assert decoded == [], decoded
+    finally:
+        ImageFile.ImageFile.load = real_load
+
+
 def test_diagonal_edges_are_thinned():
     """Non-maximum suppression paired the 45 and 135 degree bins with each
     other's neighbours, so diagonals came out twice as thick as they should."""

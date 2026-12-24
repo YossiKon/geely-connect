@@ -26,11 +26,28 @@ def _solver():
 
 # ------------------------------------------------------------ fake server ---
 
+class _Body:
+    """An answer's body as urllib3 hands it over: read() in pieces."""
+
+    def __init__(self, data):
+        self._data, self._at = data, 0
+
+    def read(self, amt=None, decode_content=True):
+        end = None if amt is None else self._at + amt
+        piece = self._data[self._at:end]
+        self._at += len(piece)
+        return piece
+
+    def close(self):
+        pass
+
+
 class _Reply:
     def __init__(self, text="", content=b"", status=200, raise_for=None,
                  json_body=None):
         self.text = text
         self.content = content
+        self.raw = _Body(content)
         self.status_code = status
         self._raise_for = raise_for
         self._json = json_body
@@ -43,6 +60,15 @@ class _Reply:
         if self._json is None:
             raise ValueError("not json")
         return self._json
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
 
 class _FakeSession:
@@ -57,7 +83,7 @@ class _FakeSession:
         self._verify = verify
         self._image_errors = image_errors or {}
 
-    def get(self, url, params=None, timeout=None):
+    def get(self, url, params=None, timeout=None, stream=False):
         self.requests.append((url, params))
         if url.endswith("/load"):
             cb = params["callback"]
@@ -183,6 +209,22 @@ def test_every_host_failing_raises_with_the_last_error():
         raise AssertionError("a total image failure returned normally")
 
 
+def test_a_picture_over_two_mebibytes_is_refused_and_the_next_host_asked():
+    """A picture is read to 2 MiB and no further: a host whose picture is
+    longer counts as a failed host, so the known Geely host is asked next.
+    One of exactly 2 MiB is taken whole."""
+    gs = _solver()
+    cap = gs._IMAGE_MAX_BYTES
+    assert cap == 2 << 20, cap
+    s = _FakeSession(images={"static.geetest.com": b"x" * cap})
+    assert gs.fetch_image(s, ["static.geetest.com"], "/bg.png") == b"x" * cap
+    s = _FakeSession(images={"static.geetest.com": b"x" * (cap + 1),
+                             "captcha4.geely.com": b"FALLBACK"})
+    assert gs.fetch_image(s, ["static.geetest.com"], "/bg.png") == b"FALLBACK"
+    assert [r[0].split("//")[1].split("/")[0] for r in s.requests] == [
+        "static.geetest.com", "captcha4.geely.com"]
+
+
 # ---------------------------------------------------------------- matcher ---
 
 def test_the_matcher_finds_the_notch_it_was_given():
@@ -296,11 +338,11 @@ class _PipelineSession(_FakeSession):
                          images={"static.geetest.com": bg})
         self._bg, self._sl = bg, sl
 
-    def get(self, url, params=None, timeout=None):
+    def get(self, url, params=None, timeout=None, stream=False):
         if url.endswith("/slice.png"):
             self.requests.append((url, params))
             return _Reply(content=self._sl)
-        return super().get(url, params, timeout)
+        return super().get(url, params, timeout, stream)
 
 
 def _patched_session(gs, session):
@@ -411,6 +453,7 @@ class _Transport:
         if location:
             r.headers["Location"] = location
         r._content, r._content_consumed, r.encoding = body, True, "utf-8"
+        r.raw = _Body(body)
         return r
 
     def close(self):
@@ -479,3 +522,197 @@ def test_the_captcha_session_refuses_a_redirect_off_https():
     assert [u for _, u, _, _ in tls.sent] == [
         "https://static.geetest.com/bg.png",
         "https://captcha4.geely.com/bg.png"], tls.sent
+
+
+class _Wire(_io.RawIOBase):
+    """What a server sends, as its socket hands it over: `head`, then
+    `fill` `times` over, then `tail` - counting the bytes taken."""
+
+    def __init__(self, head, fill=b"", times=0, tail=b""):
+        self.head, self.fill, self.times, self.tail = head, fill, times, tail
+        self.size = len(head) + len(fill) * times + len(tail)
+        self.taken = 0
+
+    def readable(self):
+        return True
+
+    def readinto(self, b):
+        n = min(len(b), self.size - self.taken)
+        out = bytearray()
+        while len(out) < n:
+            at, want = self.taken + len(out), n - len(out)
+            body_end = len(self.head) + len(self.fill) * self.times
+            if at < len(self.head):
+                out += self.head[at:at + want]
+            elif at < body_end:
+                k = (at - len(self.head)) % len(self.fill)
+                out += self.fill[k:k + want]
+            else:
+                k = at - body_end
+                out += self.tail[k:k + want]
+        b[:n] = out
+        self.taken += n
+        return n
+
+
+class _Sock:
+    def __init__(self, wire):
+        self.wire = wire
+
+    def makefile(self, *a, **kw):
+        return _io.BufferedReader(self.wire, buffer_size=8192)
+
+
+def _off_the_wire(request, wire):
+    """An answer as requests' HTTPAdapter builds it from urllib3's, and
+    urllib3 from http.client's - read from `wire`, as from a socket."""
+    import http.client
+
+    import requests
+    import urllib3
+    hr = http.client.HTTPResponse(_Sock(wire), method=request.method)
+    hr.begin()
+    raw = urllib3.HTTPResponse(
+        body=hr, headers=urllib3.HTTPHeaderDict(hr.msg.items()),
+        status=hr.status, reason=hr.reason, preload_content=False,
+        original_response=hr, request_method=request.method)
+    return requests.adapters.HTTPAdapter().build_response(request, raw)
+
+
+class _Wires:
+    """Stands in for the TLS transport: each request is answered off the
+    next of `wires`, and its URL recorded."""
+
+    def __init__(self, *wires):
+        self.wires, self.sent = list(wires), []
+
+    def send(self, request, **kw):
+        self.sent.append(request.url)
+        return _off_the_wire(request, self.wires[len(self.sent) - 1])
+
+    def close(self):
+        pass
+
+
+_CRLF = bytes((13, 10))
+_PIECE = b"x" * 65536
+_CHUNK = b"10000" + _CRLF + _PIECE + _CRLF  # one chunk of 64 KiB
+_LAST_CHUNK = b"0" + _CRLF + _CRLF
+
+
+def _head(*lines):
+    return _CRLF.join((b"HTTP/1.1 200 OK", *lines, b"", b""))
+
+
+def _picture_of_64_mib(framing):
+    """A picture of 64 MiB, framed by a Content-Length, in chunks or by
+    the close."""
+    if framing == "chunked":
+        return _Wire(_head(b"Transfer-Encoding: chunked"), _CHUNK, 1024,
+                     _LAST_CHUNK)
+    framed = (b"Content-Length: %d" % (64 << 20) if framing == "length"
+              else b"Connection: close")
+    return _Wire(_head(framed), _PIECE, 1024)
+
+
+def test_a_picture_is_read_off_the_wire_to_the_cap_and_no_further():
+    """Through requests' Session, urllib3's HTTPResponse and http.client's
+    parser - a stand-in in place of the adapter's send, urllib3's pool
+    and the socket - a picture of 64 MiB, framed by a Content-Length,
+    in chunks or by the close, is read to the cap and a little past it,
+    never on to its end, and closed; with every host failing so, the fetch
+    fails naming the cap. One of exactly the cap, in chunks, is taken."""
+    gs = _solver()
+    cap = gs._IMAGE_MAX_BYTES
+    for framing in ("length", "chunked", "close"):
+        s = gs.make_session()
+        tls = _Wires(_picture_of_64_mib(framing), _picture_of_64_mib(framing))
+        s.mount("https://", tls)
+        try:
+            gs.fetch_image(s, ["static.geetest.com"], "/bg.png")
+            raise AssertionError(f"{framing}: a picture of 64 MiB was taken")
+        except RuntimeError as e:
+            assert str(e) == ("image fetch failed: a picture over "
+                              f"{cap} bytes from captcha4.geely.com"), (framing, e)
+        assert [(cap < w.taken <= cap + (128 << 10), w.closed)
+                for w in tls.wires] == [(True, True)] * 2, (
+            framing, [(w.taken, w.closed) for w in tls.wires])
+    s = gs.make_session()
+    s.mount("https://", _Wires(_Wire(_head(b"Transfer-Encoding: chunked"),
+                                     _CHUNK, cap >> 16, _LAST_CHUNK)))
+    assert gs.fetch_image(s, ["static.geetest.com"], "/bg.png") == b"x" * cap
+
+
+def test_a_chunk_size_line_past_64_kib_is_refused():
+    """http.client refuses a chunk's size line past 64 KiB; urllib3's own
+    chunk parser, the one requests' iter_content() goes through, reads such
+    a line to its end and quotes it whole in its error (urllib3 2.7.0, as
+    read here). Here 8 MiB of hexadecimal digits with no line end: each
+    host's is read no further than the limit and a buffer, and the error
+    stays short. Through the same stand-in as above."""
+    gs = _solver()
+    s = gs.make_session()
+    line = _head(b"Transfer-Encoding: chunked") + b"f" * (8 << 20)
+    tls = _Wires(_Wire(line), _Wire(line))
+    s.mount("https://", tls)
+    try:
+        gs.fetch_image(s, ["static.geetest.com"], "/bg.png")
+        raise AssertionError("an endless size line was taken")
+    except RuntimeError as e:
+        assert "chunk size" in str(e) and len(str(e)) < 400, (
+            len(str(e)), str(e)[:300])
+    assert [(w.taken < 128 << 10, w.closed) for w in tls.wires] == [
+        (True, True)] * 2, [(w.taken, w.closed) for w in tls.wires]
+
+
+def test_a_redirect_on_the_way_to_a_picture_is_followed_unread():
+    """requests reads a redirect answer's body whole before it follows the
+    hop, stream=True or not (resolve_redirects: resp.content). The session
+    closes a redirect answer first, so its body - 64 MiB here - is not read
+    past what came in with its head, one read buffer (the stand-in's 8 KiB
+    here), and the hop is followed as before."""
+    gs = _solver()
+    s = gs.make_session()
+    redirect = _Wire(_CRLF.join((
+        b"HTTP/1.1 302 Found", b"Location: https://captcha4.geely.com/bg.png",
+        b"Content-Length: %d" % (64 << 20), b"", b"")), _PIECE, 1024)
+    picture = _Wire(_head(b"Content-Length: 7"), b"PICTURE", 1)
+    tls = _Wires(redirect, picture)
+    s.mount("https://", tls)
+    assert gs.fetch_image(s, ["static.geetest.com"], "/bg.png") == b"PICTURE"
+    assert tls.sent == ["https://static.geetest.com/bg.png",
+                        "https://captcha4.geely.com/bg.png"], tls.sent
+    assert redirect.taken <= 8192 and redirect.closed, (
+        redirect.taken, redirect.closed)
+
+
+def test_a_compressed_picture_is_counted_as_it_is_decoded():
+    """A picture sent compressed (Content-Encoding: gzip) is decoded, and
+    the cap counts what the decoding gives: 64 MiB of zeros, some 64 KB
+    as gzip, is refused from each host. A small one comes back decoded.
+    Through the same stand-in as above."""
+    import gzip
+
+    gs = _solver()
+
+    def gzipped(data):
+        packed = gzip.compress(data)
+        return _Wire(_head(b"Content-Encoding: gzip",
+                           b"Content-Length: %d" % len(packed)), packed, 1)
+
+    s = gs.make_session()
+    bomb = gzip.compress(bytes(64 << 20))
+    tls = _Wires(*(_Wire(_head(b"Content-Encoding: gzip",
+                               b"Content-Length: %d" % len(bomb)), bomb, 1)
+                   for _ in range(2)))
+    s.mount("https://", tls)
+    try:
+        gs.fetch_image(s, ["static.geetest.com"], "/bg.png")
+        raise AssertionError("64 MiB of decoded picture was taken")
+    except RuntimeError as e:
+        assert str(e) == ("image fetch failed: a picture over "
+                          f"{gs._IMAGE_MAX_BYTES} bytes from captcha4.geely.com"), e
+    assert all(w.closed for w in tls.wires)
+    s = gs.make_session()
+    s.mount("https://", _Wires(gzipped(b"PICTURE")))
+    assert gs.fetch_image(s, ["static.geetest.com"], "/bg.png") == b"PICTURE"

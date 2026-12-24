@@ -52,7 +52,7 @@ import io
 
 import numpy as np
 import requests
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from Crypto.Cipher import AES, PKCS1_v1_5
 from Crypto.PublicKey.RSA import construct as rsa_construct
@@ -131,11 +131,26 @@ class _RefuseOffHttpsAdapter(requests.adapters.HTTPAdapter):
             f"{urlsplit(request.url).hostname or 'no host'})")
 
 
+def _leave_a_redirect_unread(r: requests.Response, *args, **kwargs) -> requests.Response:
+    """Every answer's hook in the solver's session: a redirect answer is
+    closed before requests reads its body. requests reads a redirect
+    answer's body whole before it follows the hop, to free the connection
+    (resolve_redirects: resp.content, in requests 2.34.2 as read here),
+    stream=True or not - so that body had no bound. Closed, it reads as
+    empty, and the hop is followed as before. Of the body, only what came
+    in with the headers is taken: one read buffer of http.client's at
+    most."""
+    if r.is_redirect:
+        r.raw.close()
+    return r
+
+
 def make_session() -> requests.Session:
     s = requests.Session()
     s.mount("https://", _LegacyRenegAdapter())
     s.mount("http://", _RefuseOffHttpsAdapter())
     s.mount("", _RefuseOffHttpsAdapter())
+    s.hooks["response"].append(_leave_a_redirect_unread)
     s.headers.update({
         "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) "
                       "AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
@@ -153,6 +168,30 @@ def make_session() -> requests.Session:
 # normalized cross-correlation. Functionally equivalent to cv2.Canny +
 # cv2.matchTemplate(TM_CCOEFF_NORMED) for slide-puzzle inputs.
 
+# The most pixels a captcha picture may have: 4,000,000, 2000 by 2000. The
+# match takes some 48 bytes for each pixel of the background - in a local
+# run 183 MiB at the cap with a small slice, and 305 MiB with a slice as
+# large - while Pillow's own guard lets 89,478,485 pixels through without
+# a word, and only warns up to twice that. Few bytes can declare many
+# pixels: a nearly flat 3000 by 3000 PNG measured 33 KB.
+_IMAGE_MAX_PIXELS = 4_000_000
+
+# The formats a web page's pictures come in, the only ones opened. Pillow
+# tries every format it knows otherwise, and not every one reads only a
+# header on open: an ICO is decoded as it is opened, and an ICNS declares
+# its icon type's size whatever picture it holds. Of these four, none has
+# its pixels decoded on open, but not every one stops at its header
+# either (local runs, Pillow 12.2.0): a PNG's compressed text is inflated,
+# up to Pillow's own limit of 64 MiB; a GIF can have its first frame set
+# up, one byte a pixel, up to Pillow's own limit on pixels - 171 MiB at
+# most; and a WebP has its declared canvas allocated twice, with no limit
+# of Pillow's before it - 489 MiB for 8000 by 8000 and 2,052 MiB for
+# 16383 by 16383 on Windows, none of it written to; Linux was not
+# measured. The real pictures' format is not known - none was fetched for
+# this - so all four stay.
+_IMAGE_FORMATS = ("PNG", "JPEG", "WEBP", "GIF")
+
+
 def _to_grayscale(png: bytes) -> np.ndarray:
     """Load PNG as grayscale, ignoring alpha (cv2.IMREAD_ANYCOLOR behavior).
     Alpha-compositing against black would create spurious edges along the
@@ -161,8 +200,26 @@ def _to_grayscale(png: bytes) -> np.ndarray:
     Palette images are expanded first: a "P"-mode array holds palette indices,
     and their numeric order is arbitrary, so treating them as luminance makes
     the gradient meaningless.
+
+    A picture Pillow cannot open as one of _IMAGE_FORMATS - in another
+    format, or too damaged for their parsers to identify - or one over
+    _IMAGE_MAX_PIXELS is refused with a ValueError that says which, before
+    its pixels are decoded: the size is the one its header declares. Past
+    Pillow's own limit on pixels its DecompressionBombError comes first,
+    and other damage keeps Pillow's own error. What else open() does is
+    under _IMAGE_FORMATS.
     """
-    img = Image.open(io.BytesIO(png))
+    try:
+        img = Image.open(io.BytesIO(png), formats=_IMAGE_FORMATS)
+    except UnidentifiedImageError as e:
+        # Pillow's words name only the stream object; a sign-in that fails
+        # here should say which check refused the picture.
+        raise ValueError("a picture Pillow could not open as any of "
+                         + ", ".join(_IMAGE_FORMATS)) from e
+    width, height = img.size
+    if width * height > _IMAGE_MAX_PIXELS:
+        raise ValueError(f"a picture of {width}x{height} pixels, "
+                         f"over {_IMAGE_MAX_PIXELS}")
     if img.mode in ("P", "PA"):
         img = img.convert("RGBA")
     arr = np.asarray(img)
@@ -402,14 +459,33 @@ def _allowed_captcha_hosts(static_servers: list[str]) -> list[str]:
     return hosts
 
 
+# The most of a captcha picture that is read: 2 MiB. r.content read the
+# whole answer, however long, before a byte of it was looked at.
+_IMAGE_MAX_BYTES = 2 << 20
+
+
 def fetch_image(s: requests.Session, static_servers: list[str], path: str) -> bytes:
+    """A captcha picture from the first host that gives one of at most
+    _IMAGE_MAX_BYTES; a longer one counts as that host's failure."""
     last_err: Exception | None = None
     for host in _allowed_captcha_hosts(static_servers) + [_FALLBACK_CAPTCHA_HOST]:
         url = f"https://{host}/{path.lstrip('/')}"
         try:
-            r = s.get(url, timeout=15)
-            r.raise_for_status()
-            return r.content
+            with s.get(url, timeout=15, stream=True) as r:
+                r.raise_for_status()
+                # Read with urllib3's read(), counted: requests'
+                # iter_content() goes through urllib3's own chunk parser,
+                # which (in urllib3 2.7.0, as read here) reads a chunk's
+                # size line to its end, however long; read() leaves the
+                # chunks to http.client, which refuses a size line past
+                # 64 KiB. A compressed answer is counted as it is decoded.
+                got = bytearray()
+                while chunk := r.raw.read(10 * 1024, decode_content=True):
+                    got += chunk
+                    if len(got) > _IMAGE_MAX_BYTES:
+                        raise ValueError(f"a picture over {_IMAGE_MAX_BYTES} "
+                                         f"bytes from {host}")
+                return bytes(got)
         except Exception as e:  # noqa: BLE001
             last_err = e
     raise RuntimeError(f"image fetch failed: {last_err}")
