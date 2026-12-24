@@ -2437,6 +2437,245 @@ def test_the_synced_time_keeps_its_day_period_beside_its_digits():
     assert faults == [], faults
 
 
+# The charging schedule's row in the full and top cards, for each case: its
+# text, spaces tidied and isolate marks dropped, and the times held between
+# isolate marks; beside them 22:00 and 06:00 on the browser's own clock and
+# in its language, and with `ref` as the browser's formatter writes them for
+# a tag on a clock.
+_SCHEDULE = r"""(arg) => {
+    const tidy = (s) => s.replace(/[\u2068\u2069]/g, "")
+        .replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ").trim();
+    const at = (hh) => new Date(Date.UTC(2023, 0, 1, hh, 0));
+    const two = { hour: "2-digit", minute: "2-digit", timeZone: "UTC" };
+    const out = {};
+    for (const [name, c] of Object.entries(arg)) {
+        const seen = [];
+        for (const tag of ["geely-card", "geely-card-top"]) {
+            const el = document.createElement(tag);
+            document.body.appendChild(el);
+            el.setConfig({});
+            const h = window.mkHass({});
+            if (c.locale) h.locale = c.locale;
+            h.config.time_zone = c.server || "Australia/Sydney";
+            const put = (id, state) => {
+                h.states[id] = { entity_id: id, state, attributes: {} };
+            };
+            put("switch.car_scheduled_charging", c.off ? "off" : "on");
+            put("time.car_scheduled_charging_start", c.start || "22:00:00");
+            put("time.car_scheduled_charging_end", c.end || "06:00:00");
+            el.hass = h;
+            const label = el._t("row.schedule", "Schedule");
+            const row = [...el.shadowRoot.querySelectorAll(".row")].find(
+                (r) => tidy(r.querySelector("span").textContent) === label);
+            const text = row ? row.querySelector("b").textContent : "";
+            seen.push({ text: row ? tidy(text) : null,
+                        isolated: [...text.matchAll(/\u2068([^\u2069]*)\u2069/g)]
+                            .map((m) => tidy(m[1])) });
+            el.remove();
+        }
+        out[name] = { seen, browser: [22, 6].map((hh) => tidy(at(hh).toLocaleTimeString([], two))) };
+        if (c.ref) {
+            out[name].ref = [22, 6].map((hh) => tidy(new Intl.DateTimeFormat(
+                c.ref.lang, { ...two, hourCycle: c.ref.cycle }).format(at(hh))));
+        }
+    }
+    return out;
+}"""
+
+
+def _schedule_faults(got, want):
+    """Each card's schedule row against the start and end wanted, or None
+    for the browser's own clock: the text must read start, dash, end, and
+    " (off)" for a schedule that is off, and each time must stand between
+    isolate marks."""
+    faults = []
+    for name, case in got.items():
+        start, end, off = want[name]
+        if start is None:
+            start, end = case["browser"]
+        text = f"{start}\u2013{end}" + (" (off)" if off else "")
+        for card, seen in zip(("geely-card", "geely-card-top"), case["seen"]):
+            if (seen["text"], seen["isolated"]) != (text, [start, end]):
+                faults.append((name, card, seen, text))
+    return faults
+
+
+def _profile(lang, fmt, zone="local"):
+    """A case's profile: its language, its clock and its zone."""
+    return {"locale": {"language": lang, "time_format": fmt, "time_zone": zone}}
+
+
+def test_the_charging_schedule_is_written_with_the_profiles_clock():
+    """Home Assistant shows a time entity in the profile's clock and
+    language (compute_state_display.ts writes it with formatTime); the full
+    and top cards printed the schedule's own 22:00-06:00, so a profile on a
+    12-hour clock read 06:05 PM in Complete at above it. The schedule is
+    written as the other times are now - 10:00 PM-06:00 AM on 12 hours or
+    in English, 22:00-06:00 on 24 or in Italian, 22.00-06.00 in Finnish,
+    the browser's own clock on the system's format or with no profile, and
+    the browser's language with a tag it refuses. Its start and end are the
+    car's own times: a profile on the server's zone does not move them, and
+    a zone the browser does not know changes nothing. Midnight reads 12:00
+    AM on 12 hours and 00:00 on 24, a minute to midnight 11:59 PM and
+    23:59, and a state that is not a time of day keeps its first five
+    characters, as before."""
+    profile = _profile
+    us = _evaluate(_SCHEDULE, context=_US, arg={
+        "24": profile("en", "24"),
+        "24 off": {"off": True, **profile("en", "24")},
+        "12": profile("en", "12"),
+        "12 midnight to noon": {"start": "00:00:00", "end": "12:00:00",
+                                **profile("en", "12")},
+        "24 midnight to noon": {"start": "00:00:00", "end": "12:00:00",
+                                **profile("en", "24")},
+        "12 a minute to midnight": {"start": "23:59:00", "end": "00:01:00",
+                                    **profile("en", "12")},
+        "24 a minute to midnight": {"start": "23:59:00", "end": "00:01:00",
+                                    **profile("en", "24")},
+        "language en": profile("en", "language"),
+        "language it": profile("it", "language"),
+        "12 server": profile("en", "12", "server"),
+        "24 unknown zone": {"server": "Nowhere/Atlantis", **profile("en", "24", "server")},
+        "system": profile("it", "system"),
+        "no locale": {},
+        "24 bad tag": profile("x!y", "24"),
+        "24 fi": {"ref": {"lang": "fi", "cycle": "h23"}, **profile("fi", "24")},
+        "not a time": {"start": "24:00:00", "end": "07:60:00", **profile("en", "12")},
+    })
+    # The US-English browser's own clock is 12-hour, so the system's format
+    # and no profile show it.
+    assert us["system"]["browser"] == ["10:00 PM", "06:00 AM"], us["system"]
+    assert us["24 fi"]["ref"] == ["22.00", "06.00"], us["24 fi"]
+    faults = _schedule_faults(us, {
+        "24": ("22:00", "06:00", False), "24 off": ("22:00", "06:00", True),
+        "12": ("10:00 PM", "06:00 AM", False),
+        "12 midnight to noon": ("12:00 AM", "12:00 PM", False),
+        "24 midnight to noon": ("00:00", "12:00", False),
+        "12 a minute to midnight": ("11:59 PM", "12:01 AM", False),
+        "24 a minute to midnight": ("23:59", "00:01", False),
+        "language en": ("10:00 PM", "06:00 AM", False),
+        "language it": ("22:00", "06:00", False),
+        "12 server": ("10:00 PM", "06:00 AM", False),
+        "24 unknown zone": ("22:00", "06:00", False),
+        "system": (None, None, False), "no locale": (None, None, False),
+        "24 bad tag": ("22:00", "06:00", False),
+        "24 fi": ("22.00", "06.00", False),
+        "not a time": ("24:00", "07:60", False)})
+    gb = _evaluate(_SCHEDULE, context=_GB, arg={
+        "12 en-GB": profile("en-GB", "12"),
+        "language en": profile("en", "language"),
+        "system": profile("en", "system"),
+    })
+    assert gb["system"]["browser"] == ["22:00", "06:00"], gb["system"]
+    faults += _schedule_faults(gb, {
+        "12 en-GB": ("10:00 pm", "06:00 am", False),
+        "language en": ("10:00 PM", "06:00 AM", False),
+        "system": (None, None, False)})
+    ko = _evaluate(_SCHEDULE, context=_KO, arg={
+        "12 en": profile("en", "12"),
+        "system en": profile("en", "system"),
+    })
+    # The Korean browser writes its own day period, not the English one.
+    assert "pm" not in ko["system en"]["browser"][0].lower(), ko["system en"]
+    faults += _schedule_faults(ko, {
+        "12 en": ("10:00 PM", "06:00 AM", False),
+        "system en": (None, None, False)})
+    assert faults == [], faults
+
+
+# Where the schedule's two times draw in a page of the given direction, in
+# each big card: for each time, its digits and the words beside them
+# (Range rectangles, left and right), found by the text the browser writes
+# for it.
+_SCHEDULE_DRAWN = r"""(arg) => {
+    const wrap = document.createElement("div");
+    wrap.dir = arg.dir;
+    document.body.appendChild(wrap);
+    const out = {};
+    const write = (hh) => new Intl.DateTimeFormat(arg.locale.language, {
+        hour: "2-digit", minute: "2-digit", timeZone: "UTC", hourCycle: arg.cycle,
+    }).format(new Date(Date.UTC(2023, 0, 1, hh, 0)));
+    const digits = /[0-9\u0660-\u0669\u06f0-\u06f9]+[:.][0-9\u0660-\u0669\u06f0-\u06f9]+/;
+    for (const tag of ["geely-card", "geely-card-top"]) {
+        const el = document.createElement(tag);
+        el.style.width = "500px";
+        wrap.appendChild(el);
+        el.setConfig({});
+        const h = window.mkHass({});
+        h.locale = arg.locale;
+        const put = (id, state) => { h.states[id] = { entity_id: id, state, attributes: {} }; };
+        put("switch.car_scheduled_charging", "on");
+        put("time.car_scheduled_charging_start", "22:00:00");
+        put("time.car_scheduled_charging_end", "06:00:00");
+        el.hass = h;
+        const label = el._t("row.schedule", "Schedule");
+        const row = [...el.shadowRoot.querySelectorAll(".row")].find(
+            (r) => r.querySelector("span").textContent.trim() === label);
+        const node = row.querySelector("b").firstChild;
+        const s = node.data;
+        const box = (a, b) => {
+            const r = document.createRange();
+            r.setStart(node, a);
+            r.setEnd(node, b);
+            const q = r.getBoundingClientRect();
+            return [Math.round(q.left), Math.round(q.right)];
+        };
+        out[tag] = [22, 6].map((hh) => {
+            const t = write(hh), at = s.indexOf(t), m = t.match(digits);
+            if (at < 0) return { found: false, text: s };
+            const words = (t.slice(0, m.index) + " " + t.slice(m.index + m[0].length)).trim();
+            const w = words ? at + t.indexOf(words) : -1;
+            return { found: at >= 0, digits: box(at + m.index, at + m.index + m[0].length),
+                     words, period: words ? box(w, w + words.length) : null };
+        });
+        el.remove();
+    }
+    wrap.remove();
+    return out;
+}"""
+
+
+def test_the_schedule_keeps_each_day_period_beside_its_digits():
+    """Without isolate marks a 12-hour schedule's day periods leave their
+    digits: a right-to-left page draws an English range as PM-06:00 AM
+    10:00, the start's PM on the far side of the end, and a left-to-right
+    page draws a Persian range's day periods away from their digits. Each
+    time is isolated, as on the ready chip and the Synced line: in a page of
+    either direction PM stays right of its digits and a Persian day period
+    left of its own, and the start reads first in the page's direction -
+    left in a left-to-right page, right in a right-to-left one, where
+    22:00-06:00 drew with 22:00 right before too."""
+    cases = {
+        "en 12": ({"language": "en", "time_format": "12", "time_zone": "local"}, "h12"),
+        "fa 12": ({"language": "fa", "time_format": "12", "time_zone": "local"}, "h12"),
+        "en 24": ({"language": "en", "time_format": "24", "time_zone": "local"}, "h23"),
+    }
+    faults = []
+    for page in ("rtl", "ltr"):
+        for name, (locale, cycle) in cases.items():
+            got = _evaluate(_SCHEDULE_DRAWN, context=_US,
+                            arg={"dir": page, "locale": locale, "cycle": cycle})
+            for tag, (start, end) in got.items():
+                where = (page, name, tag, start, end)
+                if not (start["found"] and end["found"]):
+                    faults.append(("a time not found",) + where)
+                    continue
+                first = (start["digits"][1] <= end["digits"][0] if page == "ltr"
+                         else start["digits"][0] >= end["digits"][1])
+                if not first:
+                    faults.append(("start not first",) + where)
+                for t in (start, end):
+                    if name == "en 12":
+                        if t["words"] not in ("PM", "AM") or t["period"][0] < t["digits"][1]:
+                            faults.append(("day period not right of its digits",) + where)
+                    elif name == "fa 12":
+                        if not t["words"] or t["words"].isascii() or t["period"][1] > t["digits"][0]:
+                            faults.append(("day period not left of its digits",) + where)
+                    elif t["period"] is not None:
+                        faults.append(("a day period on 24 hours",) + where)
+    assert faults == [], faults
+
+
 def test_a_change_of_clock_in_the_profile_redraws_the_card():
     """A clock or zone changed in the profile moves no entity, so an
     unchanged signature would skip the render and leave the old time on the

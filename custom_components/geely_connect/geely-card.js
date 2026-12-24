@@ -2672,9 +2672,10 @@
     }
 
     /* How a time of day reads on these cards - the charging countdown's
-     * ready time, Complete at and Synced - resolved the same way for
-     * `_clock()` and `_signature()`, which folds it in for the reason it
-     * folds in `_lang()`: a change in the profile moves no entity.
+     * ready time, Complete at, Synced and the charging schedule - resolved
+     * the same way for `_clock()`, `_clockOf()` and `_signature()`, which
+     * folds it in for the reason it folds in `_lang()`: a change in the
+     * profile moves no entity.
      * Home Assistant shows a time with the clock and in the zone the
      * user's profile picks (the frontend's format_time.ts). These cards
      * took the browser's own: a profile set to 24 hours read 10:30 AM in
@@ -2738,6 +2739,40 @@
         delete opts.timeZone;
         return d.toLocaleTimeString(lang, opts);
       }
+    }
+
+    /* A time of day a time entity holds - the charging schedule's start and
+     * end, "22:00:00" - written as `_clock()` writes the others, with the
+     * profile's clock and in its language, as Home Assistant shows the
+     * entity itself (compute_state_display.ts writes such a state with
+     * formatTime). The schedule printed the state's own 22:00, so a profile
+     * on a 12-hour clock read 06:05 PM in Complete at above 22:00-06:00.
+     * Such a time is not an instant and belongs to no zone - Home Assistant
+     * writes it in the zone it reads it in - so it is written in UTC from a
+     * UTC date: a profile on the server's zone moves no schedule, and no
+     * change of the clocks skips an hour. A state that does not start with
+     * an hour and a minute keeps its first five characters, as before. */
+    _clockOf(state) {
+      const s = String(state);
+      const m = /^(\d\d):(\d\d)/.exec(s);
+      if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return s.slice(0, 5);
+      const opts = { ...this._clockOptions(this._hass), timeZone: "UTC" };
+      return new Date(Date.UTC(2023, 0, 1, Number(m[1]), Number(m[2])))
+        .toLocaleTimeString(this._clockLang(this._hass), opts);
+    }
+
+    /* The schedule's row in the full and top cards: its start and end, and
+     * "(off)" while the schedule is not armed. Each time goes between
+     * isolate marks, as the ready chip's and Synced's do, and keeps its day
+     * period beside its digits: without them a right-to-left page would
+     * draw an English range as PM-06:00 AM 10:00, the start's PM on the far
+     * side of the end, and a left-to-right page a Persian range's day
+     * periods away from their digits. The start reads first in the page's
+     * direction. */
+    _schedule(start, end, on) {
+      if (!start || !end || !OK(start) || !OK(end)) return null;
+      const time = (st) => "\u2068" + this._clockOf(st.state) + "\u2069";
+      return `${time(start)}\u2013${time(end)}${on && on.state === "on" ? "" : " (off)"}`;
     }
 
     /* How long to hold the controls after a command, in milliseconds.
@@ -4695,9 +4730,7 @@
         : s.locked && s.locked.state === "locked" ? this._t("status.parked_locked", "Parked · Locked")
         : this._t("chip.parked", "Parked");
 
-      const sched = schedA && schedB && OK(schedA) && OK(schedB)
-        ? `${schedA.state.slice(0, 5)}–${schedB.state.slice(0, 5)}${schedOn && schedOn.state === "on" ? "" : " (off)"}`
-        : null;
+      const sched = this._schedule(schedA, schedB, schedOn);
 
       this.shadowRoot.innerHTML = `<style>${BASE_CSS}
         .head { display:flex; align-items:baseline; justify-content:space-between; }
@@ -5313,9 +5346,7 @@
         : this._t("chip.parked", "Parked");
       const statusCls = flats ? "danger" : s.charging ? "charging"
         : !driving && !s.doorsOpen.length && lows ? "warn" : "";
-      const sched = schedA && schedB && OK(schedA) && OK(schedB)
-        ? `${schedA.state.slice(0, 5)}–${schedB.state.slice(0, 5)}${schedOn && schedOn.state === "on" ? "" : " (off)"}`
-        : null;
+      const sched = this._schedule(schedA, schedB, schedOn);
 
       // The driver sits left in LHD markets and right in RHD ones; the rear
       // door sensors are side-named already and never swap.

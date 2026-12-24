@@ -309,15 +309,18 @@ resources only when it loads
   integration's `translations/` files, so the cards carry their own table:
   adding a language is one `STR` block in `geely-card.js`, and a PR for yours
   is welcome.
-- **Your clock.** The compact card's ready time and the Complete at and
-  Synced times of the full and top cards follow the 12- or 24-hour clock
-  set in your Home Assistant profile, and its server time zone when the
-  profile picks that. Left on the language's own format (the default),
-  they take the clock Home Assistant reads for that language; on the
-  system's, your browser's. They are written in your profile's language,
-  as Home Assistant writes its own (an English profile reads 06:05 PM in a
-  browser in any language, where Home Assistant drops the leading zero),
-  except on the system's format, which keeps your browser's language.
+- **Your clock.** The compact card's ready time and the Complete at,
+  Synced and charging schedule times of the full and top cards follow the
+  12- or 24-hour clock set in your Home Assistant profile, and its server
+  time zone when the profile picks that; the schedule's start and end are
+  the car's own times, which no time zone moves. Left on the language's
+  own format (the default), they take the clock Home Assistant reads for
+  that language; on the system's, your browser's. They are written in
+  your profile's language, as Home Assistant writes its own (an English
+  profile reads 06:05 PM in a browser in any language, where Home
+  Assistant drops the leading zero), except on the system's format, which
+  keeps your browser's language. The Start and End fields that set the
+  schedule are your browser's own and follow its clock and language.
 - **Your units.** Every card shows Charging Power as Home Assistant does: in
   the unit picked in its settings, such as W, with its display precision and
   your profile's number format (7.68 kW, or 7,68 kW in German), and decides
