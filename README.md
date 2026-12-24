@@ -328,7 +328,9 @@ resources only when it loads
   narrow phone - its labels first set their letters closer. If the row
   still does not fit, its buttons share the width equally and a label too
   long for its button ends in "…", instead of the last buttons running past
-  the card's edge. A row that fits is left as it was. The strip card keeps
+  the card's edge. A row that fits is left as it was. The readings below,
+  two to a row on a wider full or top card, go to one column when two side
+  by side no longer fit, as on a narrower card. The strip card keeps
   its one row and its height: when the range and its buttons no longer fit
   side by side, the buttons first narrow, down to 24px, and if that is not
   enough the percentages beside the range make way - the bars under it

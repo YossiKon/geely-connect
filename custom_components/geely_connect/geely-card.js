@@ -2122,16 +2122,26 @@
      * had; one drawn while the card is hidden starts with none, and is
      * measured when the card's size comes back. Measured after each drawing,
      * when the card is put on the page, as the pop-up opens, and a frame
-     * after the card's size changes (_watchSize). */
+     * after the card's size changes (_watchSize).
+     * The readings of the full and top cards go the same way, though the
+     * name is older than they are. On a card wider than about 420px they
+     * stand two to a row, and a column takes from the other the room its
+     * widest reading needs; past that the readings ran into the card's
+     * padding and beyond its edge, where the card's overflow cut them -
+     * measured in Chromium with Arial, the Italian charging rows on a card
+     * 425 to 450px wide. Such a grid goes to one column (`single`), as a
+     * narrower card's does; one that fits keeps two. */
     _fitActions() {
       this.shadowRoot.querySelectorAll(".actions").forEach((row) =>
         this._fitRow(row, () => row.scrollWidth > row.clientWidth + 1));
+      this.shadowRoot.querySelectorAll(".grid").forEach((grid) =>
+        this._fitRow(grid, () => grid.scrollWidth > grid.clientWidth + 1, ["single"]));
     }
 
-    /* One row's fit, for the rows above and the strip's line: a row that is
-     * too wide (`over`) takes the first of `steps`, and while it is still too
-     * wide each next one in its place. A row with no width is not laid out
-     * and keeps the fit it had. */
+    /* One row's fit, for the rows and grids above and the strip's line: a
+     * row that is too wide (`over`) takes the first of `steps`, and while it
+     * is still too wide each next one in its place. A row with no width is
+     * not laid out and keeps the fit it had. */
     _fitRow(row, over, steps = ["snug", "tight"]) {
       if (!row.clientWidth) return;
       row.classList.remove(...steps);
@@ -4718,6 +4728,9 @@
           .grid { grid-template-columns:minmax(0,1fr); }
           .row b { overflow:hidden; text-overflow:ellipsis; }
         }
+        /* Wider, a grid whose readings do not fit two to a row (_fitActions). */
+        .grid.single { grid-template-columns:minmax(0,1fr); }
+        .grid.single .row b { overflow:hidden; text-overflow:ellipsis; }
         .row.accent b { color:${ACCENT}; }
         .row.warn b { color:${AMBER}; }
         .tires { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; text-align:center; }
@@ -5390,6 +5403,9 @@
           .grid { grid-template-columns:minmax(0,1fr); }
           .row b { overflow:hidden; text-overflow:ellipsis; }
         }
+        /* Wider, a grid whose readings do not fit two to a row (_fitActions). */
+        .grid.single { grid-template-columns:minmax(0,1fr); }
+        .grid.single .row b { overflow:hidden; text-overflow:ellipsis; }
         .row.accent b { color:${ACCENT}; }
         .row.warn b { color:${AMBER}; }
         .sec { margin-top:2px; }

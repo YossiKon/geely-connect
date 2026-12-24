@@ -5890,6 +5890,160 @@ def test_a_row_that_fits_is_left_as_it_was():
             assert not (row["snug"] or row["tight"] or row["past"] or row["cut"]), (name, row)
 
 
+# Each grid of readings with a row in it: whether it went to one column, its
+# column count, how far its rows run past it, its first label, and how each
+# value too long for its row is cut (its text-overflow).
+_GRID_FIT = """((el) => [...el.shadowRoot.querySelectorAll(".grid")]
+    .filter((g) => g.querySelector(".row"))
+    .map((g) => ({
+        single: g.classList.contains("single"),
+        columns: getComputedStyle(g).gridTemplateColumns.split(" ").length,
+        over: Math.round(g.scrollWidth - g.clientWidth),
+        first: g.querySelector(".row span").textContent.trim(),
+        cut: [...g.querySelectorAll(".row b")]
+            .filter((b) => b.scrollWidth > b.clientWidth + 1)
+            .map((b) => getComputedStyle(b).textOverflow),
+    })))"""
+
+# A charging section: the charger's state, the power and the schedule. A
+# charger named at length stands in for a long reading: Times New Roman,
+# Arial and Verdana fit it beside another reading on a card 900px wide,
+# and Courier New does not.
+_LONG_CHARGER = ("Connected to the charger in the garage behind the house,"
+                 " bay four of six, by the door")
+_CHARGING_SECTION = """(h, charger) => {
+    const put = (id, state, attributes) => {
+        h.states[id] = { entity_id: id, state, attributes: attributes || {} };
+    };
+    put("sensor.car_charger_connection", charger);
+    put("sensor.car_charging_power", "11.2",
+        { unit_of_measurement: "kW", device_class: "power" });
+    put("sensor.car_time_to_full_charge", "249", { unit_of_measurement: "min" });
+    put("sensor.car_range_at_full_charge", "410", { unit_of_measurement: "km" });
+    put("switch.car_scheduled_charging", "off");
+    put("time.car_scheduled_charging_start", "22:00:00");
+    put("time.car_scheduled_charging_end", "06:00:00");
+    return h;
+}"""
+
+
+def test_a_grid_of_readings_too_wide_for_two_columns_goes_to_one():
+    """The full and top cards set their readings two to a row on a card
+    wider than about 420px, and a column takes from the other the room its
+    widest reading needs. Past that the readings ran into the card's
+    padding and beyond its edge, where the card's overflow cut them - in
+    Chromium with Arial, the Italian charging rows on a card 425 to 450px
+    wide. Such a grid goes to one column, as a narrower card's does: on a
+    card narrowed from 900 to 500px in 20px steps no row runs past a grid
+    at any step, the charging grid goes from two columns to one and stays
+    there, and the trip grid below it, which fits, keeps two; back at
+    900px the charging grid has two again. A long reading in the trip grid
+    puts that grid in one column too, and a reading longer than the one
+    column is wide ends in an ellipsis there, as in a narrower card's
+    column."""
+    probe = """(async () => {
+        const fitOf = (card) => (%s)(card);
+        const charging = %s;
+        const out = {};
+        el.remove();
+        for (const tag of ["geely-card", "geely-card-top"]) {
+            const card = document.createElement(tag);
+            card.style.display = "block";
+            card.style.width = "900px";
+            document.body.appendChild(card);
+            card.setConfig({});
+            card.hass = charging(window.mkHass({}), %s);
+            await frames(3);
+            // Each width measured three frames after it is set: the card
+            // measures its grids a frame after its size changes.
+            const got = { sweep: [] };
+            for (let w = 900; w >= 500; w -= 20) {
+                card.style.width = w + "px";
+                await frames(3);
+                got.sweep.push([w, fitOf(card)]);
+            }
+            card.style.width = "900px";
+            await frames(3);
+            got.wide = fitOf(card);
+            // A long reading in the trip grid as well, on the narrow card.
+            card.style.width = "500px";
+            const h = charging(window.mkHass({}), %s);
+            h.states["sensor.car_trip_meter"] = {
+                entity_id: "sensor.car_trip_meter", state: %s, attributes: {} };
+            card.hass = h;
+            await frames(3);
+            got.tripLong = fitOf(card);
+            // Longer than one column is wide: the reading ends in an
+            // ellipsis inside the card, as in a narrower card's column.
+            card.hass = charging(window.mkHass({}), %s);
+            got.longer = fitOf(card);
+            out[tag] = got;
+            card.remove();
+        }
+        return out;
+    })()""" % (_GRID_FIT, _CHARGING_SECTION, json.dumps(_LONG_CHARGER),
+                 json.dumps(_LONG_CHARGER), json.dumps(_LONG_CHARGER),
+                 json.dumps(" ".join([_LONG_CHARGER] * 3)))
+    got = _mount_wide("geely-card", 900, "en", probe)
+    assert set(got) == {"geely-card", "geely-card-top"}, got
+    for tag, steps in got.items():
+        sweep = steps.pop("sweep")
+        assert [w for w, _ in sweep] == list(range(900, 499, -20)), (tag, sweep)
+        single = []
+        for w, grids in [*sweep, *steps.items()]:
+            # The charging grid first; no grid's rows run past it.
+            assert [g["first"] for g in grids][:1] == ["Charger"], (tag, w, grids)
+            assert len(grids) >= 2, (tag, w, grids)
+            for g in grids:
+                assert g["over"] <= 1, (tag, w, "rows past the grid", g)
+                assert g["columns"] == (1 if g["single"] else 2), (tag, w, g)
+        for w, grids in sweep:
+            # The trip grid, which fits, keeps two columns throughout.
+            assert [g["single"] for g in grids[1:]] == [False] * (len(grids) - 1), (tag, w, grids)
+            single.append(grids[0]["single"])
+        # Two columns at 900px, one at 500px, and one from where it went.
+        assert single[0] is False and single[-1] is True, (tag, single)
+        assert single == sorted(single), (tag, single)
+        assert [g["single"] for g in steps["wide"]] == [False] * len(steps["wide"]), (tag, steps)
+        trip = [g for g in steps["tripLong"] if g["first"] == "Trip meter"]
+        assert [(g["single"], g["columns"]) for g in trip] == [(True, 1)], (tag, steps)
+        assert steps["tripLong"][0]["single"] is True, (tag, steps)
+        assert steps["longer"][0]["single"] is True, (tag, steps)
+        assert steps["longer"][0]["cut"] == ["ellipsis"], (tag, steps)
+
+
+def test_a_grid_of_readings_that_fits_keeps_two_columns():
+    """One column only when two do not fit: at 900px a charging section
+    and the trip grid fit two to a row in every shipped language, so no
+    grid changes."""
+    probe = """(() => {
+        const got = {};
+        const charging = %s;
+        el.remove();
+        for (const tag of ["geely-card", "geely-card-top"]) {
+            for (const lang of ["en", "th", "it", "bg", "pt"]) {
+                const card = document.createElement(tag);
+                card.style.display = "block";
+                card.style.width = "900px";
+                document.body.appendChild(card);
+                card.setConfig({});
+                const h = charging(window.mkHass({}), "Connected");
+                h.locale = { language: lang };
+                card.hass = h;
+                got[tag + " " + lang] = (%s)(card);
+                card.remove();
+            }
+        }
+        return got;
+    })()""" % (_CHARGING_SECTION, _GRID_FIT)
+    got = _mount_wide("geely-card", 900, "en", probe)
+    assert len(got) == 10, got
+    for name, grids in got.items():
+        assert len(grids) >= 2, (name, grids)
+        for g in grids:
+            assert (g["single"], g["columns"], g["over"] <= 1) == (False, 2, True), (name, g)
+
+
 def test_the_row_is_measured_again_when_the_card_s_size_changes():
     """A card's size changes without a drawing - a window resized, a sections
     view's column grown or shrunk - and its row follows within a few frames:
