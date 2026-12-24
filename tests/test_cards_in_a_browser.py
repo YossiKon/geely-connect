@@ -5400,6 +5400,78 @@ def test_a_missing_reading_leaves_no_stray_separator():
         assert line.strip().endswith("%"), (tag, line)
 
 
+# Each card mounted with its _t() adding markup and an entity to the three
+# readings a translation writes whole: what it made of each, and the text and
+# the element count of the head's readings, the strip's percentage and the
+# sync time.
+_MARKED_READINGS = """(arg) => {
+    const out = {};
+    for (const tag of arg.tags) {
+        const el = document.createElement(tag);
+        document.body.appendChild(el);
+        const real = el._t;
+        const made = {};
+        el._t = function (key, fallback, subs) {
+            const text = real.call(this, key, fallback, subs);
+            if (!arg.keys.includes(key)) return text;
+            made[key] = text + arg.mark;
+            return made[key];
+        };
+        el.setConfig({});
+        const h = window.mkHass({ fuel: {} });
+        h.states["sensor.car_last_updated"] = { entity_id: "sensor.car_last_updated",
+            state: "2026-12-22T23:05:00Z", attributes: { device_class: "timestamp" } };
+        el.hass = h;
+        const at = (span) => span
+            ? { text: span.textContent, elements: span.children.length } : null;
+        out[tag] = { made,
+            head: at(el.shadowRoot.querySelector(".head .micro, .head .temp")),
+            pct: at(el.shadowRoot.querySelector(".pct")),
+            synced: at(el.shadowRoot.querySelectorAll(".footer .micro")[1]) };
+    }
+    return out;
+}"""
+
+
+def test_a_translated_reading_is_put_on_the_page_as_text():
+    """The battery and fuel line, the cabin temperature and the sync time
+    are each a translation's whole string with a number or a time put in,
+    and they went into the cards' markup unescaped, while the other
+    translated words went through esc(). No shipped string holds a < or an
+    &, so nothing drawn changes; a translation that did would have drawn
+    its markup. Each card's _t() here adds markup and an entity to those
+    three strings: every place they are drawn must show it as text, once,
+    with no element made of it - and an escape done twice shows a stray
+    &amp; and fails too."""
+    keys = ["label.battery_fuel_pct", "label.temp_in", "label.synced"]
+    mark = '<i>&amp;</i>"' + "'"
+    got = _evaluate(_MARKED_READINGS, arg={
+        "tags": list(CARD_TAGS), "keys": keys, "mark": mark})
+    lv, tmp, syn = keys
+    dot = " " + chr(183) + " "
+    for tag, drawn_keys in (("geely-card", [lv, syn]),
+                            ("geely-card-compact", [lv, tmp]),
+                            ("geely-card-top", [lv, syn]),
+                            ("geely-card-mini", [tmp]),
+                            ("geely-card-strip", [lv])):
+        assert sorted(got[tag]["made"]) == sorted(drawn_keys), (tag, got[tag]["made"])
+    made = {tag: got[tag]["made"] for tag in got}
+    want = {
+        ("geely-card", "head"): made["geely-card"][lv],
+        ("geely-card", "synced"): made["geely-card"][syn],
+        ("geely-card-compact", "head"):
+            made["geely-card-compact"][lv] + dot + made["geely-card-compact"][tmp],
+        ("geely-card-top", "head"): made["geely-card-top"][lv],
+        ("geely-card-top", "synced"): made["geely-card-top"][syn],
+        ("geely-card-mini", "head"): "61%" + dot + made["geely-card-mini"][tmp],
+        ("geely-card-strip", "pct"): made["geely-card-strip"][lv],
+    }
+    for (tag, where), text in want.items():
+        assert text.endswith(mark) and len(text) > len(mark), (tag, where, text)
+        drawn = got[tag][where]
+        assert drawn == {"text": text, "elements": 0}, (tag, where, drawn, text)
+
+
 def test_the_compact_card_watches_what_its_head_row_prints():
     """The render is skipped when the watched signature is unchanged, so a
     value drawn but unwatched freezes on screen - the bug that froze the door

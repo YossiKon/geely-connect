@@ -4629,8 +4629,8 @@
               ${hideName ? "" : `<i class="dot ${online && (online.state === "off" || !OK(online)) ? "off" : ""}"></i>${esc(this._title())}`}
             </div>
             <span class="micro">${[
-              battSize ? "" : this._levels(s, batt),
-              (battSize || inTemp == null) ? "" : this._t("label.temp_in", "{temp}° in", { temp: Math.round(inTemp) }),
+              battSize ? "" : esc(this._levels(s, batt)),
+              (battSize || inTemp == null) ? "" : esc(this._t("label.temp_in", "{temp}° in", { temp: Math.round(inTemp) })),
             ].filter(Boolean).join(" · ")}</span>
           </div>
           ${chargingLine ? `<div class="status charging">${esc(chargingLine)}</div>` : ""}
@@ -4785,7 +4785,7 @@
               </div>
               <div class="status ${s.charging ? "charging" : ""}">${esc(statusLine)}</div>
             </div>
-            <span class="micro">${this._levels(s, batt)}</span>
+            <span class="micro">${esc(this._levels(s, batt))}</span>
           </div>
 
           <div class="hero">
@@ -4892,8 +4892,8 @@
               // lays the line out in its label's direction: the day period
               // stays beside its digits, and a time such as 06:05 PM or
               // 18:05 draws as before in a page of either direction.
-              return isNaN(d) ? "" : this._t("label.synced", "Synced {time}",
-                { time: "\u2068" + this._clock(d) + "\u2069" });
+              return isNaN(d) ? "" : esc(this._t("label.synced", "Synced {time}",
+                { time: "\u2068" + this._clock(d) + "\u2069" }));
             })()}</span>
           </div>
         </div>`;
@@ -5038,7 +5038,7 @@
               <div class="topline">
                 <i class="dot ${online && (online.state === "off" || !OK(online)) ? "off" : ""}"></i>
                 <span class="num rng ${OK(s.range) ? "" : "unavail"}">${range}<span class="u">${esc(UNIT(s.range) || "km")}</span></span>
-                <span class="pct">${this._levels(s, batt)}</span>
+                <span class="pct">${esc(this._levels(s, batt))}</span>
               </div>
               <div class="status ${driving ? "warn" : s.charging ? "charging" : s.doorsOpen.length ? "warn" : ""}">${esc(statusLine)}</div>
             </div>
@@ -5144,7 +5144,7 @@
             </div>
             <span class="temp">${[
               s.battery == null ? "" : Math.round(s.battery) + "%",
-              temp == null ? "" : this._t("label.temp_in", "{temp}° in", { temp: Math.round(temp) }),
+              temp == null ? "" : esc(this._t("label.temp_in", "{temp}° in", { temp: Math.round(temp) })),
             ].filter(Boolean).join(" · ")}</span>
           </div>
           <div class="mid">
@@ -5452,7 +5452,7 @@
               </div>
               <div class="status ${statusCls}">${esc(statusLine)}</div>
             </div>
-            <span class="micro">${this._levels(s, batt)}</span>
+            <span class="micro">${esc(this._levels(s, batt))}</span>
           </div>
 
           <div class="hero">
@@ -5545,8 +5545,8 @@
               const dte = new Date(st.state);
               // Isolated, in a line laid out in its label's direction, as
               // on the full card.
-              return isNaN(dte) ? "" : this._t("label.synced", "Synced {time}",
-                { time: "\u2068" + this._clock(dte) + "\u2069" });
+              return isNaN(dte) ? "" : esc(this._t("label.synced", "Synced {time}",
+                { time: "\u2068" + this._clock(dte) + "\u2069" }));
             })()}</span>
           </div>
         </div>`;
