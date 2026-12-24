@@ -301,7 +301,7 @@ def _hf_request(method: str, path: str, *, query: str = "", body: bytes = b"",
     try:
         conn.request(method, url_path, body=body, headers=headers)
         resp = conn.getresponse()
-        raw = resp.read()
+        raw = _read_answer(resp)
         if resp.status != 200:
             raise ZeekrApiError(f"HF HTTP {resp.status}: {_safe_detail(raw, hide=hide)}")
         # Strict here: 1000 is capture-verified on this gateway, so a 200-wrapped
@@ -411,6 +411,47 @@ def _safe_detail(raw: bytes | str, limit: int = 200,
         return _detail(json.loads(raw), hide, limit)
     except Exception:  # noqa: BLE001 - non-JSON / undecodable body: say nothing
         return "<non-JSON body omitted>"
+
+
+# The most of an answer the transports in this module read: 1 MiB. The
+# largest answers in the diagnostics files reporters have attached are the
+# capability lists, under 30,000 bytes as compact JSON. Before this cap an
+# answer was read whole into Home Assistant's memory, however long - from a
+# gateway that passed its TLS check, but at whatever length it sent.
+_ANSWER_MAX = 1 << 20
+
+
+def _read_answer(resp: http.client.HTTPResponse) -> bytes:
+    """The answer's body, read no further than _ANSWER_MAX bytes.
+
+    An answer within the cap is read as before: whole, and refused as
+    incomplete (IncompleteRead) when it stops short of the length it
+    declared. A longer one is not read past the cap, and not at all when
+    its Content-Length says so. A 200 is then refused with an
+    HTTPException - http.client refuses a header line past its own cap with
+    one (LineTooLong) - so setup words it as a platform it could not reach
+    and a poll as a failed read, as for an incomplete answer, never as a
+    refused sign-in. Under any other status the body only words the
+    refusal, so b"" stands in for it and the refusal keeps its status.
+    The answer is closed before this returns or raises.
+    """
+    declared = resp.length  # None: in chunks, or read until the close
+    try:
+        if declared is not None and declared <= _ANSWER_MAX:
+            return resp.read()
+        raw = resp.read(_ANSWER_MAX + 1) if declared is None else b""
+    finally:
+        # Read to its end, refused unread, or failed: the connection goes
+        # now. An answer that closes the connection owns it (conn.close()
+        # leaves it alone), so one left open here would stay open for as
+        # long as the answer or its error lived.
+        resp.close()
+    if declared is None and len(raw) <= _ANSWER_MAX:
+        return raw
+    if resp.status != 200:
+        return b""
+    raise http.client.HTTPException(
+        f"an answer over {_ANSWER_MAX} bytes was not read")
 
 
 def _make_nonce() -> str:
@@ -657,7 +698,7 @@ def _post_raw_json(url: str, raw: bytes, headers: dict,
     try:
         conn.request("POST", p.path, body=raw, headers=headers)
         resp = conn.getresponse()
-        resp_raw = resp.read()
+        resp_raw = _read_answer(resp)
         if resp.status != 200:
             detail = _safe_detail(resp_raw, hide=(*hide, headers.get("Authorization"),
                                                   headers.get("X-HMAC-ACCESS-KEY")))
@@ -675,7 +716,7 @@ def _get_json(url: str, headers: dict, hide: Iterable[Any] = ()) -> dict:
     try:
         conn.request("GET", p.path + (f"?{p.query}" if p.query else ""), headers=headers)
         resp = conn.getresponse()
-        raw = resp.read()
+        raw = _read_answer(resp)
         if resp.status != 200:
             detail = _safe_detail(raw, hide=(*hide, headers.get("Authorization"),
                                              headers.get("X-HMAC-ACCESS-KEY")))
@@ -913,7 +954,7 @@ class ZeekrClient:
         try:
             conn.request(method, path, body=body, headers=headers)
             resp = conn.getresponse()
-            raw = resp.read()
+            raw = _read_answer(resp)
             if resp.status != 200:
                 raise ZeekrApiError(f"HTTP {resp.status}: {_safe_detail(raw, hide=hide)}")
             return _check_resp(json.loads(raw), hide=hide)

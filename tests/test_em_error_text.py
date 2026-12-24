@@ -38,9 +38,13 @@ class _Answer:
     def __init__(self, status, body):
         self.status = status
         self._raw = json.dumps(body).encode()
+        self.length = len(self._raw)  # as its Content-Length says
 
     def read(self):
         return self._raw
+
+    def close(self):
+        pass
 
 
 class _Gateway:

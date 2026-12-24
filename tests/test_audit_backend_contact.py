@@ -327,7 +327,9 @@ class _EMGateway:
         self._body = json.dumps(type(self).answer(method, path)).encode()
 
     def getresponse(self):
-        return types.SimpleNamespace(status=200, read=lambda: self._body)
+        return types.SimpleNamespace(status=200, length=len(self._body),
+                                     read=lambda: self._body,
+                                     close=lambda: None)
 
     def close(self):
         pass

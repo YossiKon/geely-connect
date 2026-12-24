@@ -11,6 +11,7 @@ Only fake VINs appear in this file (conftest rule - never real ones).
 import ipaddress
 import json
 import os
+import queue
 import ssl as ssl_mod
 import tempfile
 import threading
@@ -35,6 +36,9 @@ _MOCK_PORT = 0
 _ORIGINAL_HF_GATEWAY = zc.HF_GATEWAY
 _ORIGINAL_IDAAS_CLASS = zc.ZeekrIdaas
 _ORIGINAL_SSL_CTX = zc.ssl.create_default_context
+# One verdict per "declared" answer the mock sends: did the client let
+# the connection go at once, refusing the answer unread (_answer_sized)?
+_LET_GO: "queue.Queue[bool]" = queue.Queue()
 
 
 def test_xhmac_signature_vectors():
@@ -106,6 +110,10 @@ class _MockGW(BaseHTTPRequestHandler):
                 ok = False
                 _EXPECTED_SIGS.append(False)
 
+        if pth.startswith("/cap/"):
+            _, _, framing, size, status = pth.split("/")
+            self._answer_sized(framing, int(size), int(status))
+            return
         if pth == "/user-service/device/http500":
             self.send_response(500)
             self.end_headers()
@@ -237,6 +245,52 @@ class _MockGW(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def _answer_sized(self, framing, size, status):
+        """An answer of `size` bytes (_sized_answer) under `status`, framed
+        by a Content-Length ("length"), in chunks ("chunked") or by the
+        close ("close"). "declared" gives `size` as its Content-Length,
+        sends 100 bytes and waits for the client to let the connection go;
+        "short" gives it and sends ten bytes less. An answer in chunks over
+        the client's cap never sends its last chunk, so a client that read
+        on to its end would fail on the closed connection instead.
+        "longline" sends, in chunks, a size line past http.client's 64 KiB
+        and waits as "declared" does."""
+        data = _sized_answer(size)
+        crlf = bytes((13, 10))
+        try:
+            if framing == "longline":
+                self.wfile.write(crlf.join((
+                    b"HTTP/1.1 %d X" % status, b"Transfer-Encoding: chunked",
+                    b"Connection: close", b"", b"")) + b"f" * 70000)
+            elif framing == "chunked":
+                self.wfile.write(crlf.join((
+                    b"HTTP/1.1 %d X" % status, b"Transfer-Encoding: chunked",
+                    b"Connection: close", b"", b"")))
+                for i in range(0, size, 65536):
+                    piece = data[i:i + 65536]
+                    self.wfile.write(b"%x" % len(piece) + crlf + piece + crlf)
+                if size <= zc._ANSWER_MAX:
+                    self.wfile.write(b"0" + crlf + crlf)
+            else:
+                self.send_response(status)
+                if framing != "close":
+                    self.send_header("Content-Length", str(size))
+                self.end_headers()
+                self.wfile.write({"declared": data[:100],
+                                  "short": data[:-10]}.get(framing, data))
+            if framing in ("declared", "longline"):
+                self.connection.settimeout(3)
+                try:
+                    let_go = self.connection.recv(1) == b""
+                except TimeoutError:
+                    let_go = False
+                except OSError:  # reset: closed with the answer unread
+                    let_go = True
+                _LET_GO.put(let_go)
+        except OSError:
+            pass  # the client stopped reading at its cap
+        self.close_connection = True
 
     do_GET = _serve
     do_POST = _serve
@@ -829,6 +883,77 @@ def test_idaas_transport_http_errors():
         except zc.ZeekrApiError as e:
             assert "500" in str(e), f"unexpected message: {e}"
     finally:
+        _stop_mock(srv, tmp)
+
+
+def _sized_answer(size):
+    """A gateway answer of exactly `size` bytes: a working envelope whose
+    data pads it out."""
+    head, tail = b'{"code":"1000","success":true,"data":{"pad":"', b'"}}'
+    return head + b"x" * (size - len(head) - len(tail)) + tail
+
+
+def _refused(call, path):
+    try:
+        call(path)
+    except Exception as exc:  # noqa: BLE001 - the error is what is checked
+        return exc
+    raise AssertionError(f"{path} was read")
+
+
+def test_an_answer_is_read_to_a_mebibyte_and_no_further():
+    """Each of the four transports reads an answer of up to 1 MiB as before,
+    however the gateway frames it - a Content-Length, chunks or the close -
+    and one that stops short of its Content-Length as incomplete, as
+    http.client always has. A longer one is not read past the cap, and not
+    at all when its Content-Length says so - and the connection goes at
+    once, though such an answer owns it: under a 200 it is refused with
+    http.client's own HTTPException (what setup makes of it:
+    test_config_flow_error_text); under any other status the refusal keeps
+    that status. A read that fails lets the connection go as well. Through
+    the real client and http.client, against the TLS mock."""
+    import http.client
+
+    cap = zc._ANSWER_MAX
+    assert cap == 1 << 20, cap
+    srv, url, tmp = _start_mock()
+    try:
+        client = zc.ZeekrClient("user@example.com", "pw", gateway=url)
+        hdrs = zc.idaas_headers("GET", "/cap", b"")
+        calls = {
+            "_hf_request": lambda p: zc._hf_request("GET", p),
+            "_get_json": lambda p: zc._get_json(url + p, hdrs),
+            "_post_raw_json": lambda p: zc._post_raw_json(url + p, b"{}", hdrs),
+            "_request": lambda p: client._request("GET", p),
+        }
+        for name, call in calls.items():
+            for framing in ("length", "chunked", "close"):
+                got = call(f"/cap/{framing}/{cap}/200")
+                assert got == json.loads(_sized_answer(cap)), (name, framing)
+            for framing in ("length", "chunked", "close", "declared"):
+                err = _refused(call, f"/cap/{framing}/{cap + 1}/200")
+                assert type(err) is http.client.HTTPException, (name, framing, err)
+                assert str(err) == f"an answer over {cap} bytes was not read", err
+                if framing == "declared":
+                    assert _LET_GO.get(timeout=10) is True, name
+                err = _refused(call, f"/cap/{framing}/{cap + 1}/401")
+                assert isinstance(err, zc.ZeekrApiError), (name, framing, err)
+                # The body past the cap is not quoted either.
+                assert str(err).endswith("HTTP 401: <non-JSON body omitted>"), (
+                    name, framing, err)
+                if name in ("_get_json", "_post_raw_json"):
+                    assert err.status == 401, (name, framing, err.status)
+                if framing == "declared":
+                    assert _LET_GO.get(timeout=10) is True, name
+            err = _refused(call, "/cap/short/1000/200")
+            assert isinstance(err, http.client.IncompleteRead), (name, err)
+            # http.client refuses a chunk's size line past 64 KiB, and does
+            # not close the answer itself.
+            err = _refused(call, "/cap/longline/0/200")
+            assert type(err) is http.client.LineTooLong, (name, err)
+            assert _LET_GO.get(timeout=10) is True, name
+    finally:
+        _EXPECTED_SIGS.clear()
         _stop_mock(srv, tmp)
 
 

@@ -293,9 +293,13 @@ def test_a_refused_or_failed_new_platform_sign_in_is_logged_without_the_address(
 class _Reply:
     def __init__(self, status, body):
         self.status, self._raw = status, json.dumps(body).encode()
+        self.length = len(self._raw)  # as its Content-Length says
 
     def read(self):
         return self._raw
+
+    def close(self):
+        pass
 
 
 class _SignInGateway:
@@ -317,7 +321,8 @@ class _SignInGateway:
         self._answer = type(self).failing.get(call) or _working()[call]
 
     def getresponse(self):
-        return _Reply(*self._answer)
+        answer = self._answer
+        return answer if isinstance(answer, _Reply) else _Reply(*answer)
 
     def close(self):
         pass
@@ -431,6 +436,53 @@ def test_a_rejected_sign_in_names_its_call_and_a_refused_key_file_asks_for_the_k
         assert sent not in "\n".join(log.lines), (named, log.lines)
         if sent in str(failing):
             assert api._mask(sent) in line, line
+        _left_out(api, log, ())
+
+
+class _OverCap(_Reply):
+    """A 200 whose Content-Length is one byte over what the client reads."""
+
+    def __init__(self):
+        super().__init__(200, {})
+        self.length = load("zeekr_client")._ANSWER_MAX + 1
+        self.closed = False
+
+    def read(self, *args):
+        raise AssertionError("an answer over the cap was read")
+
+    def close(self):
+        self.closed = True
+
+
+def test_an_answer_too_long_to_read_at_sign_in_is_a_failed_connection():
+    """An answer over the client's cap at any sign-in call or the garage
+    read is refused unread, and setup says the platform could not be
+    reached, as for a dropped connection - never that the email or password
+    was refused: the answer said nothing about them. Through the real helper
+    and the real clients, only the connections made."""
+    from test_zeekr_europe import FAKE_PROFILE
+    zc = load("zeekr_client")
+    for named in (zc.CALL_SIGN_IN, zc.CALL_TSP_CODE, zc.CALL_SESSION,
+                  zc.CALL_HF_CODE, zc.CALL_HF_SESSION, zc.CALL_GARAGE):
+        cf, flow = _zeekr_flow()
+        api = cf.geely_api
+        over = _OverCap()
+        _SignInGateway.failing, _SignInGateway.unknown = {named: over}, []
+        with _patched(cf, _zeekr_login_password=_REAL_LOGIN_HELPER,
+                      ZeekrIdaas=zc.ZeekrIdaas, ZeekrClient=zc.ZeekrClient,
+                      load_region_profile=lambda *a: FAKE_PROFILE), \
+                _patched(zc.http.client, HTTPSConnection=_SignInGateway), \
+                _captured(cf._LOGGER) as log:
+            res = asyncio.run(flow.async_step_zeekr_login(_zeekr_login_input(
+                {"email": EMAIL, "country_code": "DE", "zeekr_region": "EU"})))
+        assert not _SignInGateway.unknown, _SignInGateway.unknown
+        assert over.closed, named
+        assert res["type"] == "form", (named, res)
+        assert res["errors"] == {"base": "network_unreachable"}, (named, res)
+        line = _one(log, "zeekr login failed (http.client.HTTPException at ")
+        assert "zeekr_client.py:" in line, (named, line)
+        assert line.endswith(
+            f": an answer over {zc._ANSWER_MAX} bytes was not read"), (named, line)
         _left_out(api, log, ())
 
 

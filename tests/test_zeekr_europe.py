@@ -83,9 +83,13 @@ class _Response:
 
     def __init__(self, data):
         self.data = data
+        self.length = len(self.read())  # as its Content-Length says
 
     def read(self):
         return json.dumps({"success": True, "code": "000000", "data": self.data}).encode()
+
+    def close(self):
+        pass
 
 
 class _EuropeanGateway:
