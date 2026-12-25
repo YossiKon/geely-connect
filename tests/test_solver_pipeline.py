@@ -783,15 +783,14 @@ def test_a_picture_in_more_than_one_coding_is_refused_unread():
         (True, True)] * 2, (len(kept), [(w.taken, w.closed) for w in tls.wires])
 
 
-def test_a_whole_solve_asks_for_gzip_and_deflate_alone():
+def test_a_whole_solve_asks_for_gzip_alone():
     """requests' default asks for gzip and deflate and, beside them, br and
     zstd here (AsksForMore), as it does with urllib3 2.7.0 on Python 3.14
     once a brotli package is installed (Home Assistant's images install
-    one). The solver's session names gzip and deflate alone on each
-    request of a whole solve as it reaches the transport: /load, the
-    background and its hop through a redirect, the slice and /verify. Its
-    reader refuses neither coding it names. Through the same stand-in as
-    above."""
+    one). The solver's session names gzip alone on each request of a
+    whole solve as it reaches the transport: /load, the background and its
+    hop through a redirect, the slice and /verify. Its reader does not
+    refuse the coding it names. Through the same stand-in as above."""
     import types
     from urllib.parse import parse_qs, urlsplit
 
@@ -833,12 +832,12 @@ def test_a_whole_solve_asks_for_gzip_and_deflate_alone():
         with _patched_session(gs, s):
             out = gs.solve(verbose=False)
     assert out["data"]["result"] == "success", out
-    assert seen == [(host, path, "gzip, deflate") for host, path in (
+    assert seen == [(host, path, "gzip") for host, path in (
         ("captcha4.geely.com", "/load"), ("static.geetest.com", "/bg.png"),
         ("captcha4.geely.com", "/bg.png"), ("static.geetest.com", "/slice.png"),
         ("captcha4.geely.com", "/verify"))], seen
     names = [name.strip() for name in gs._ACCEPT_ENCODING.split(",")]
-    assert names == ["gzip", "deflate"], names
+    assert names == ["gzip"], names
     assert not set(names) & set(gs._CODINGS_REFUSED), gs._CODINGS_REFUSED
     for name in names:
         raw = _Body(b"{}")
@@ -847,16 +846,16 @@ def test_a_whole_solve_asks_for_gzip_and_deflate_alone():
                                "a picture", "h") == b"{}", name
 
 
-def test_a_picture_in_br_or_zstd_is_refused_unread():
-    """Neither is asked for. A picture whose Content-Encoding, in lower
-    case, is br or zstd is refused from each host before its body is read
-    past its head's buffer (the stand-in's 8 KiB), and closed - each
+def test_a_picture_in_br_deflate_or_zstd_is_refused_unread():
+    """None is asked for. A picture whose Content-Encoding, in lower case,
+    is br, deflate or zstd is refused from each host before its body is
+    read past its head's buffer (the stand-in's 8 KiB), and closed - each
     answer kept alive here, so that only a close shows as one - whether
     urllib3 here would decode it or hand it over as it came. requests'
     own read is set beside where it was measured: it hands this one over
     as it came where urllib3 does not decode its coding, and fails on it
-    as zstd, which it is not; through a brotli decoder it was not
-    measured (no brotli package here). Through the same stand-in as
+    as deflate or zstd, which it is not; through a brotli decoder it was
+    not measured (no brotli package here). Through the same stand-in as
     above."""
     import random
 
@@ -865,13 +864,14 @@ def test_a_picture_in_br_or_zstd_is_refused_unread():
     gs = _solver()
     picture = random.Random(5150).randbytes(24000)
     for line, name in ((b"Content-Encoding: br", "br"),
+                       (b"Content-Encoding: Deflate", "deflate"),
                        (b"Content-Encoding: ZSTD", "zstd")):
         def coded():
             return _Wire(_head(line, b"Content-Length: %d" % len(picture)),
                          picture, 1)
 
         decoded = name in HTTPResponse.CONTENT_DECODERS
-        if not decoded or name == "zstd":
+        if not decoded or name in ("deflate", "zstd"):
             # Not through a brotli decoder: not measured. requests' own read
             # leaves an answer it fails to decode open: it is closed here,
             # on the way out.

@@ -142,20 +142,20 @@ class _RefuseOffHttpsAdapter(requests.adapters.HTTPAdapter):
 _ANSWER_MAX_BYTES = 1 << 20
 
 # How much one read asks urllib3 for. urllib3 1.26 decodes the whole of a
-# raw read before it hands any of it over: 1 KiB of gzip or deflate opened
-# to 1,056,768 bytes at most in the measure here, where 10 KiB opened to
+# raw read before it hands any of it over: 1 KiB of gzip opened to
+# 1,056,768 bytes at most in the measure here, where 10 KiB opened to
 # about 10.5 MB.
 _READ_BYTES = 1 << 10
 
-# The codings the solver's session asks for. requests' default asks for
-# gzip and deflate and, beside them, br wherever a brotli package is
-# installed, as on Home Assistant's images, and zstd where urllib3 2 finds
-# a zstd module - Python 3.14's own, for urllib3 2.7.0. Those two are the
-# codings urllib3 decodes besides gzip and deflate (in 2.7.0, as read
-# here, where x-gzip is its gzip; 1.26 has br alone): an answer in either
-# is refused before it is read.
-_ACCEPT_ENCODING = "gzip, deflate"
-_CODINGS_REFUSED = ("br", "zstd")
+# The codings the solver's session asks for: gzip alone. requests' default
+# asks for gzip and deflate and, beside them, br wherever a brotli package
+# is installed, as on Home Assistant's images, and zstd where urllib3 2
+# finds a zstd module - Python 3.14's own, for urllib3 2.7.0. Those three
+# are the codings urllib3 decodes besides gzip (in 2.7.0, as read here,
+# where x-gzip is its gzip; 1.26 has deflate and br alone): an answer in
+# any of them is refused before it is read.
+_ACCEPT_ENCODING = "gzip"
+_CODINGS_REFUSED = ("br", "deflate", "zstd")
 
 
 def _read_capped(r: requests.Response, cap: int, what: str, host: str) -> bytes:
@@ -174,33 +174,42 @@ def _read_capped(r: requests.Response, cap: int, what: str, host: str) -> bytes:
     "identity, identity", requests reads as it came; it is refused here
     all the same.
 
-    So is an answer in br or zstd (_CODINGS_REFUSED), its Content-Encoding
-    matched as urllib3 matches a coding: in lower case, whole. The session
-    asks for gzip and deflate alone (_ACCEPT_ENCODING). urllib3 decodes br
-    wherever a brotli package is installed - with no limit under urllib3
-    1.26, nor under 2.7.0 with a Brotli older than 1.2 (read, not
-    measured) - and urllib3 2 decodes zstd wherever it finds a zstd
-    module. One that urllib3 would hand over as it came, its coding not
-    decoded here, is refused all the same.
+    So is an answer in br, deflate or zstd (_CODINGS_REFUSED), its
+    Content-Encoding matched as urllib3 matches a coding: in lower case,
+    whole. The session asks for gzip alone (_ACCEPT_ENCODING). urllib3
+    decodes br wherever a brotli package is installed - with no limit
+    under urllib3 1.26, nor under 2.7.0 with a Brotli older than 1.2
+    (read, not measured) - and urllib3 2 decodes zstd wherever it finds a
+    zstd module. Of deflate, urllib3 keeps every byte it reads while none
+    of it decodes, to try them again as raw deflate - with 1.26 all at
+    once, at its first error (read, not measured) - and what follows the
+    end of the stream is kept as well: 8 MiB that decoded to nothing, a
+    whole stream of nothing and then zeros, were read whole here, to
+    three times their size in memory and in 26 seconds, the time growing
+    as the square of the length, with urllib3 1.26.20 and 2.7.0 alike.
+    One that urllib3 would hand over as it came, its coding not decoded
+    here, is refused all the same.
 
     Read with urllib3's read(), _READ_BYTES at a time, counted as it is
     decoded: requests' iter_content() goes through urllib3's own chunk
     parser, which (in urllib3 2.7.0, as read here) reads a chunk's size
     line to its end, however long; read() leaves the chunks to
     http.client, which refuses a size line past 64 KiB. What decodes to
-    nothing - the framing, a compressed answer's header - is not counted.
-    With urllib3 1.26 a read decodes the whole of its raw read before it
-    is counted: of gzip or deflate, 1,056,768 bytes at most in the
-    measure here, where urllib3 2.7.0 gave the 1 KiB asked (the releases
-    between were not measured). Not bound so (read, not measured): 1.26's
-    deflate decoder keeps what it reads while it decodes nothing and, at
-    its first error, decodes all it kept again as raw deflate, in one
-    read. With urllib3 1.26 a read can also come back empty before the
-    end, so the answer ends when its stream is closed, not at the first
-    empty read. A read's failure is raised with the requests exception
-    class iter_content() raises for it (a broken chunked answer is
-    worded by http.client), so a timeout or a TLS failure in the middle
-    of an answer is still a ConnectionError."""
+    nothing - the framing, a compressed answer's header - is not counted,
+    so the cap bounds what is kept, not what is read: a gzip answer that
+    decodes to nothing is read to its end, however long, in little
+    memory - 0.2 MiB at most for 8 MiB here - and with urllib3 2.7.0
+    within one read, which reads on until a read's worth has decoded or
+    the answer ends. With urllib3 1.26 a read decodes the whole of its
+    raw read before it is counted: of gzip, 1,056,768 bytes at most in
+    the measure here, where urllib3 2.7.0 gave the 1 KiB asked (the
+    releases between were not measured). With urllib3 1.26 a read can
+    also come back empty before the end, so the answer ends when its
+    stream is closed, not at the first empty read. A read's failure is
+    raised with the requests exception class iter_content() raises for
+    it (a broken chunked answer is worded by http.client), so a timeout
+    or a TLS failure in the middle of an answer is still a
+    ConnectionError."""
     from requests.exceptions import (
         ChunkedEncodingError, ConnectionError as RequestsConnectionError,
         ContentDecodingError, SSLError as RequestsSSLError)
