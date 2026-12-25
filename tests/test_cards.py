@@ -355,7 +355,7 @@ def test_yaml_mode_says_out_loud_what_to_add_by_hand():
             if record.levelno >= logging.WARNING:
                 seen.append(record.getMessage())
 
-    logger = logging.getLogger("gc.cards")
+    logger = c._LOGGER
     h = _Grab()
     logger.addHandler(h)
     try:
@@ -380,7 +380,7 @@ def test_the_startup_retry_warns_when_it_also_comes_up_empty():
             if record.levelno >= logging.WARNING:
                 seen.append(record.getMessage())
 
-    logger = logging.getLogger("gc.cards")
+    logger = c._LOGGER
     h = _Grab()
     logger.addHandler(h)
     try:
@@ -416,7 +416,7 @@ def test_a_missing_card_file_is_an_error_not_a_silent_absence():
             if record.levelno >= logging.ERROR:
                 seen.append(record.getMessage())
 
-    logger = logging.getLogger("gc.cards")
+    logger = c._LOGGER
     logger.addHandler(_Grab())
     orig = c.os.path.isfile
     c.os.path.isfile = lambda p: False
@@ -492,7 +492,7 @@ def _selfcheck(c, hass, session, url="/geely_connect/geely-card.js?v=1"):
         def emit(self, record):
             seen.append((record.levelno, record.getMessage()))
 
-    logger = logging.getLogger("gc.cards")
+    logger = c._LOGGER
     handler = _Grab()
     logger.addHandler(handler)
     try:

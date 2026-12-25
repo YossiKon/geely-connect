@@ -10,7 +10,7 @@ import os
 import sys
 import types
 
-from conftest import FAKE_VIN, PKG, have_homeassistant
+from conftest import FAKE_VIN, PKG, PKG_NAME, have_homeassistant, package
 from run import skip
 
 
@@ -19,14 +19,11 @@ def _mod():
         skip("homeassistant not installed")
     if "gc_init_mig" in sys.modules:
         return sys.modules["gc_init_mig"]
-    if "gc" not in sys.modules:
-        pkg = types.ModuleType("gc")
-        pkg.__path__ = [PKG]
-        sys.modules["gc"] = pkg
+    package()
     spec = importlib.util.spec_from_file_location(
-        "gc.__init__", os.path.join(PKG, "__init__.py"))
+        f"{PKG_NAME}.__init__", os.path.join(PKG, "__init__.py"))
     mod = importlib.util.module_from_spec(spec)
-    sys.modules["gc.__init__"] = sys.modules["gc_init_mig"] = mod
+    sys.modules[f"{PKG_NAME}.__init__"] = sys.modules["gc_init_mig"] = mod
     spec.loader.exec_module(mod)
     return mod
 

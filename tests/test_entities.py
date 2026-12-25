@@ -6,7 +6,7 @@ in a bare checkout.
 import asyncio
 import datetime as dt
 
-from conftest import FAKE_VIN, PKG, have_homeassistant, load
+from conftest import FAKE_VIN, PKG, PKG_NAME, have_homeassistant, load
 from run import skip
 
 STATUS = {
@@ -540,6 +540,7 @@ def test_no_property_raises_on_a_sparse_payload():
             "hvac_action", "current_option", "extra_state_attributes",
             "latitude", "longitude", "target_temperature", "current_temperature")
     original = _Coord.data
+    read = 0
     try:
         _Coord.data = sparse
         for platform, entities in _build_all().items():
@@ -547,10 +548,14 @@ def test_no_property_raises_on_a_sparse_payload():
                 for prop in OURS:
                     # defined by us, not inherited from the HA base class
                     if any(prop in k.__dict__ for k in type(e).__mro__
-                           if k.__module__.startswith("gc.")):
+                           if k.__module__.startswith(PKG_NAME + ".")):
                         getattr(e, prop)      # must not raise
+                        read += 1
     finally:
         _Coord.data = original
+    # Our classes are told apart by the package the suite loads them
+    # under: a prefix that names none of them would read nothing.
+    assert read, "no property of ours was read"
 
 
 def test_windows_cover_reports_unknown_when_the_car_says_nothing():

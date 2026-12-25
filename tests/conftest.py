@@ -20,6 +20,25 @@ import types
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PKG = os.path.join(ROOT, "custom_components", "geely_connect")
 
+# The package name the suite loads the integration's modules under. No
+# standard library module, and nothing on sys.path, may hold it: under
+# "gc", the garbage collector's name, every `import gc` after the first
+# load got this package, and with the collector imported first - as
+# pytest imports it - a module whose relative import named a sibling not
+# loaded yet could not load (test_suite_loading.py).
+PKG_NAME = "geely_connect"
+
+
+def package():
+    """The integration's folder, registered as the package PKG_NAME without
+    running its __init__.py, so that its modules' relative imports find
+    each other. Every loader in the suite registers it here."""
+    if PKG_NAME not in sys.modules:
+        pkg = types.ModuleType(PKG_NAME)
+        pkg.__path__ = [PKG]
+        sys.modules[PKG_NAME] = pkg
+    return sys.modules[PKG_NAME]
+
 
 def load(module: str):
     """Import one integration module without importing the whole package.
@@ -30,13 +49,10 @@ def load(module: str):
     """
     # Home Assistant first, as in production: see have_homeassistant().
     have_homeassistant()
-    name = f"gc.{module}"
+    name = f"{PKG_NAME}.{module}"
     if name in sys.modules:
         return sys.modules[name]
-    if "gc" not in sys.modules:
-        pkg = types.ModuleType("gc")
-        pkg.__path__ = [PKG]
-        sys.modules["gc"] = pkg
+    package()
     spec = importlib.util.spec_from_file_location(name, os.path.join(PKG, f"{module}.py"))
     mod = importlib.util.module_from_spec(spec)
     # Register before exec (circular imports), but drop the entry if the

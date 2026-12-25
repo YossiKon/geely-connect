@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 import tempfile
 
-from conftest import FAKE_VIN, have_homeassistant, load
+from conftest import FAKE_VIN, PKG_NAME, have_homeassistant, load
 from run import skip
 
 from test_init_lifecycle import _FakeCoordinator, _er_module, _instant_sleep
@@ -337,7 +337,7 @@ def _token_warnings(records):
     """This integration's warnings that mention a token - what an owner on a
     default log level reads and acts on - as (logger, message) pairs."""
     return [(r.name, r.getMessage()) for r in records
-            if r.levelno >= logging.WARNING and r.name.startswith("gc.")
+            if r.levelno >= logging.WARNING and r.name.startswith(PKG_NAME + ".")
             and "token" in r.getMessage().lower()]
 
 

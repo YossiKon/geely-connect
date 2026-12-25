@@ -160,7 +160,7 @@ def test_charges_stays_permissive_without_positive_no_plug_evidence():
 def _warnings_from(fn):
     """Run fn while collecting WARNING records off the propulsion logger."""
     import logging
-    logger = logging.getLogger("gc.propulsion")
+    logger = _mod()._LOGGER
     got: list[str] = []
 
     class _Grab(logging.Handler):

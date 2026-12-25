@@ -10,7 +10,7 @@ import os
 import os
 import types
 
-from conftest import PKG, have_homeassistant, load
+from conftest import PKG, PKG_NAME, have_homeassistant, load, package
 from run import skip
 
 
@@ -22,14 +22,11 @@ def _coordinator_module():
     if name in sys_modules():
         return sys_modules()[name]
     import sys
-    if "gc" not in sys.modules:
-        pkg = types.ModuleType("gc")
-        pkg.__path__ = [PKG]
-        sys.modules["gc"] = pkg
-    spec = importlib.util.spec_from_file_location("gc.__init__",
+    package()
+    spec = importlib.util.spec_from_file_location(f"{PKG_NAME}.__init__",
                                                   os.path.join(PKG, "__init__.py"))
     mod = importlib.util.module_from_spec(spec)
-    sys.modules["gc.__init__"] = sys.modules[name] = mod
+    sys.modules[f"{PKG_NAME}.__init__"] = sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
