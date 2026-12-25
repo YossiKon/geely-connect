@@ -187,7 +187,9 @@ def test_only_a_web_page_s_picture_formats_are_opened():
             gs._to_grayscale(saved((16, 16), "WEBP")[:16] + bytes(40))
             raise AssertionError("a damaged WebP was taken")
         except OSError as e:
-            assert type(e) is OSError, (type(e), e)
+            # Pillow's own error, not the one it raises for a picture it
+            # cannot identify; a subclass a later Pillow may raise is kept.
+            assert not isinstance(e, UnidentifiedImageError), (type(e), e)
             assert "Pillow could not open" not in str(e), e
         assert decoded == [], decoded
     finally:

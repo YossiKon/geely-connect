@@ -13,7 +13,8 @@ import os
 import tempfile
 import types
 
-from conftest import FAKE_VIN, have_homeassistant, load
+from conftest import (CRLF, FAKE_VIN, Wire, Wires, have_homeassistant, load,
+                      off_the_wire, wire_head)
 from run import skip
 
 
@@ -446,16 +447,14 @@ class _Transport:
         self.sent = []
 
     def send(self, request, **kw):
-        import requests
         self.sent.append((request.method, request.url, dict(request.headers),
                           request.body))
         status, location, body = self.answers.pop(0)
-        r = requests.Response()
-        r.status_code, r.url, r.request = status, request.url, request
+        lines = [b"Content-Length: %d" % len(body)]
         if location:
-            r.headers["Location"] = location
-        r._content, r._content_consumed, r.encoding = body, True, "utf-8"
-        return r
+            lines.append(b"Location: " + location.encode())
+        return off_the_wire(request, Wire(
+            wire_head(*lines, status=b"HTTP/1.1 %d X" % status), body, 1))
 
     def close(self):
         pass
@@ -541,6 +540,341 @@ def test_the_login_session_refuses_a_redirect_off_https():
     assert [u for _, u, _, _ in sent] == [
         api.APP_HOST + "/cidpcar/vehicleOwner/v2/controlCars",
         api.APP_HOST + "/moved"], sent
+
+
+# ----------------------------------------------------------- answer sizes ---
+
+def _gzip_with_extra(data, extra):
+    """data as gzip whose header carries an extra field of `extra` bytes
+    (FEXTRA, RFC 1952), which a gzip reader reads past. urllib3 1.26 decodes
+    one raw read at a time, and a read that ends inside the header comes
+    back empty, before the body."""
+    import gzip
+    import struct
+    import zlib
+
+    c = zlib.compressobj(9, zlib.DEFLATED, -15)
+    deflated = c.compress(data) + c.flush()
+    head = (bytes((0x1F, 0x8B, 8, 4, 0, 0, 0, 0, 0, 0xFF))
+            + struct.pack("<H", extra) + b"x" * extra)
+    out = head + deflated + struct.pack("<II", zlib.crc32(data), len(data))
+    assert gzip.decompress(out) == data
+    return out
+
+
+def _answers():
+    """Answers as a server may send them, each a function that gives a
+    fresh wire: in Content-Length, in chunks and to the close, compressed -
+    one decoding past a single read, one whose header runs past one -
+    with and without a charset, an error status, an empty body - and broken
+    in the middle by a timeout, a reset connection or a TLS failure, cut
+    short of its length, or not in the encoding it names."""
+    import gzip
+    import ssl
+
+    name = "Caf" + chr(0xE9) + " " + chr(0xFC)   # past ASCII, in UTF-8
+    body = json.dumps({"code": 10000000, "data": {"nickName": name}},
+                      ensure_ascii=False).encode()
+    jsonp = b'geetest_1({"status": "success", "msg": "caf' + bytes((0xE9,)) + b'"})'
+    chunks = b"%x" % len(body) + CRLF + body + CRLF + b"0" + CRLF + CRLF
+    cars = json.dumps({"data": [{"vin": "V%06d" % i, "seq": i}
+                                for i in range(12000)]}).encode()
+    assert len(cars) > 300_000, len(cars)
+
+    def sized(*lines, payload=body, status=b"HTTP/1.1 200 OK"):
+        return lambda: Wire(wire_head(*lines, b"Content-Length: %d" % len(payload),
+                                      status=status), payload, 1)
+
+    def broken(fail):
+        return lambda: Wire(wire_head(b"Content-Length: 99999"), b"x", 4096,
+                            fail=fail)
+
+    return {
+        "JSON, its charset said": sized(b"Content-Type: application/json;charset=UTF-8"),
+        "JSON, no charset": sized(b"Content-Type: application/json"),
+        "no Content-Type": sized(),
+        "JSONP as text/javascript, past ASCII, no charset": sized(
+            b"Content-Type: text/javascript", payload=jsonp),
+        "gzip": sized(b"Content-Type: application/json", b"Content-Encoding: gzip",
+                      payload=gzip.compress(body)),
+        "gzip, decoding past one read": sized(
+            b"Content-Type: application/json", b"Content-Encoding: gzip",
+            payload=gzip.compress(cars)),
+        "gzip whose header runs past one read": sized(
+            b"Content-Type: application/json", b"Content-Encoding: gzip",
+            payload=_gzip_with_extra(body, 20000)),
+        "in chunks": lambda: Wire(wire_head(b"Transfer-Encoding: chunked"), chunks, 1),
+        "to the close": lambda: Wire(wire_head(b"Connection: close"), body, 1),
+        "an error status": sized(b"Content-Type: text/html", payload=b"<b>busy</b>",
+                                 status=b"HTTP/1.1 503 Service Unavailable"),
+        "empty": sized(payload=b""),
+        "a timeout": broken(TimeoutError("timed out")),
+        "a reset connection": broken(ConnectionResetError(104, "reset by peer")),
+        "a TLS failure": broken(ssl.SSLError(1, "bad record mac")),
+        "cut short of its length": lambda: Wire(wire_head(b"Content-Length: 99999"),
+                                                b"x", 4096),
+        # Longer than one read: the answer is still open when decoding fails.
+        "not the gzip it says": sized(b"Content-Encoding: gzip",
+                                      payload=b"plain " * 11000),
+    }
+
+
+def _read_by(session, wire):
+    """What a GET through `session` gives for an answer off `wire`: its
+    status, body, text, encoding and JSON, or the error, by class and
+    words - and, when the GET raised, whether the answer was closed,
+    looked at while the error lives (once it is dropped, the answer's
+    collection closes it anyway)."""
+    session.mount("https://", Wires(wire))
+
+    def outcome(step):
+        try:
+            return step()
+        except Exception as e:  # noqa: BLE001
+            return ("raised", type(e), str(e))
+
+    try:
+        r = session.get("https://answers.invalid/a", timeout=5)
+    except Exception as e:  # noqa: BLE001
+        return ("raised", type(e), str(e)), wire.closed
+    return (r.status_code, r.content, r.text, r.encoding, outcome(r.json)), None
+
+
+def test_both_sign_in_sessions_read_an_answer_as_requests_would():
+    """The login's session and the captcha's read every answer themselves,
+    to a cap, and hand the body to requests: what a call gets - the body,
+    its text and JSON, or the error, by class and words - is what requests'
+    own read gives, compared here with a plain requests session over the
+    same wire. A timeout or a TLS failure in the middle of an answer is
+    still a ConnectionError, which the code send takes as a captcha host
+    it cannot reach (test_the_code_send_still_fails_fast_..., below). An
+    answer that failed is closed: requests' own read leaves one that is
+    not the gzip it says open, as urllib3 decodes outside its own guard."""
+    if not _deps():
+        skip("requests not installed")
+    api = _api()
+    import requests
+    sessions = {"login": api._legacy_session,
+                "captcha": load("geetest_solver").make_session}
+    raised = set()
+    left_open = set()
+    for name, answer in _answers().items():
+        stock, stock_closed = _read_by(requests.Session(), answer())
+        if stock[0] == "raised":
+            raised.add(stock[1])
+        if stock_closed is False:
+            left_open.add(name)
+        for which, make in sessions.items():
+            got, closed = _read_by(make(), answer())
+            assert got == stock, (name, which, got, stock)
+            assert closed in (None, True), (name, which)
+    # The close check above tells the sessions' own close apart only where
+    # requests' read leaves the answer open; were none left so, it would
+    # pass whatever the sessions did.
+    assert "not the gzip it says" in left_open, left_open
+    # Each error requests' own read raises for a broken answer came up.
+    assert {requests.exceptions.ChunkedEncodingError,
+            requests.exceptions.ContentDecodingError,
+            requests.exceptions.ConnectionError,
+            requests.exceptions.SSLError} <= raised, raised
+
+
+def _sixty_four_mib(framing):
+    """An answer of 64 MiB, framed by a Content-Length, in chunks or by
+    the close."""
+    piece = b"x" * 65536
+    if framing == "chunked":
+        return Wire(wire_head(b"Transfer-Encoding: chunked"),
+                    b"10000" + CRLF + piece + CRLF, 1024, b"0" + CRLF + CRLF)
+    framed = (b"Content-Length: %d" % (64 << 20) if framing == "length"
+              else b"Connection: close")
+    return Wire(wire_head(framed), piece, 1024)
+
+
+def test_a_sign_in_answer_over_a_mebibyte_is_refused_and_not_read_on():
+    """The code send, the login and the vehicle list read an answer to
+    1 MiB at most: one of 64 MiB - framed by a Content-Length, in chunks
+    or by the close - is read to the cap and a little past it, never to
+    its end, and closed, and the call fails naming the cap and the host.
+    The flow shows its usual words for a failed step: the code could not
+    be sent, the code was not accepted, no vehicles were found. The
+    Korean fallback's own failure stays an empty garage. An answer of
+    exactly the cap, in chunks, is taken, and one a byte longer refused."""
+    if not _deps():
+        skip("solver deps not installed")
+    api = _api()
+    cap = api._ANSWER_MAX_BYTES
+    assert cap == load("geetest_solver")._ANSWER_MAX_BYTES == 1 << 20, cap
+    login = api.urlparse(api.LOGIN_HOST).hostname
+    app = api.urlparse(api.APP_HOST).hostname
+    small_empty = json.dumps({"data": []}).encode()
+
+    def run(call, *wires):
+        s = api._legacy_session()
+        tls = Wires(*wires)
+        s.mount("https://", tls)
+        with _SessionPatch(api, s), _solver_patch(api, [_GOOD_CAPTCHA]):
+            try:
+                return call(), tls
+            except ValueError as e:
+                return e, tls
+
+    for framing in ("length", "chunked", "close"):
+        for call, host in (
+                (lambda: api.cidpsso_send_otp("me@example.com", idfa="A",
+                                              idfv="B", max_attempts=1), login),
+                (lambda: api.cidpsso_login("me@example.com", "482913",
+                                           idfa="A", idfv="B"), login),
+                (lambda: api.list_vehicles("tok-5150", "u-1"), app)):
+            got, tls = run(call, _sixty_four_mib(framing))
+            assert str(got) == f"an answer over {cap} bytes from {host}", (
+                framing, host, got)
+            # got is the error, alive here: its traceback holds the answer,
+            # which its collection would close anyway once the error is
+            # dropped, so a close seen now is the session's own.
+            w = tls.wires[0]
+            assert cap < w.taken <= cap + (128 << 10) and w.closed, (
+                framing, host, w.taken, w.closed)
+        got, tls = run(lambda: api.list_vehicles("tok-5150", "u-1"),
+                       Wire(wire_head(b"Content-Length: %d" % len(small_empty)),
+                            small_empty, 1),
+                       _sixty_four_mib(framing))
+        assert got == [], (framing, got)
+        # The fallback drops its error inside list_vehicles, so this close
+        # may be the answer's collection as well as the session's.
+        w = tls.wires[1]
+        assert cap < w.taken <= cap + (128 << 10) and w.closed, (
+            framing, w.taken, w.closed)
+
+    head = json.dumps({"data": [{"vin": "V"}], "pad": ""}).encode()
+    exact = head[:-2] + b"x" * (cap - len(head)) + head[-2:]
+    assert len(exact) == cap and json.loads(exact)["data"] == [{"vin": "V"}]
+    chunked = b"".join(b"%x" % len(exact[i:i + 65536]) + CRLF
+                       + exact[i:i + 65536] + CRLF
+                       for i in range(0, cap, 65536)) + b"0" + CRLF + CRLF
+    got, _ = run(lambda: api.list_vehicles("tok-5150", "u-1"),
+                 Wire(wire_head(b"Transfer-Encoding: chunked"), chunked, 1))
+    assert got == [{"vin": "V"}], got
+    over = head[:-2] + b"x" * (cap + 1 - len(head)) + head[-2:]
+    got, _ = run(lambda: api.list_vehicles("tok-5150", "u-1"),
+                 Wire(wire_head(b"Content-Length: %d" % len(over)), over, 1))
+    assert str(got) == f"an answer over {cap} bytes from {app}", got
+
+
+def test_a_redirect_on_the_login_calls_is_followed_unread():
+    """requests reads a redirect answer's body whole before it follows the
+    hop (resolve_redirects: resp.content). The login session closes a
+    redirect answer first, as the captcha's does, so its body - 64 MiB
+    here - is not read past what came in with its head, one read buffer
+    (the stand-in's 8 KiB here), and the hop is followed as before."""
+    if not _deps():
+        skip("solver deps not installed")
+    api = _api()
+    s = api._legacy_session()
+    redirect = Wire(wire_head(b"Location: " + api.APP_HOST.encode() + b"/moved",
+                              b"Content-Length: %d" % (64 << 20),
+                              status=b"HTTP/1.1 302 Found"), b"x" * 65536, 1024)
+    answer = json.dumps({"data": [{"vin": "V"}]}).encode()
+    tls = Wires(redirect, Wire(wire_head(b"Content-Length: %d" % len(answer)),
+                               answer, 1))
+    s.mount("https://", tls)
+    with _SessionPatch(api, s):
+        assert api.list_vehicles("tok-5150", "u-1") == [{"vin": "V"}]
+    assert tls.sent == [api.APP_HOST + "/cidpcar/vehicleOwner/v2/controlCars",
+                        api.APP_HOST + "/moved"], tls.sent
+    assert redirect.taken <= 8192 and redirect.closed, (
+        redirect.taken, redirect.closed)
+
+
+def test_an_empty_read_before_the_end_does_not_end_the_answer():
+    """urllib3 1.26 decodes one raw read at a time, and a read that
+    decodes to nothing - a compressed answer's header, say - comes back
+    empty before the end of the answer (test_both_sign_in_sessions_...'s
+    gzip whose header runs past one read, on 1.26). Both readers go on
+    to the end of the stream, which closes it, and keep the rest."""
+    if not _deps():
+        skip("solver deps not installed")
+
+    class Pieces:
+        def __init__(self, *pieces):
+            self.pieces = list(pieces)
+
+        def read(self, amt=None, decode_content=True):
+            return self.pieces.pop(0) if self.pieces else b""
+
+        @property
+        def closed(self):
+            return not self.pieces
+
+    for module in (_api(), load("geetest_solver")):
+        r = types.SimpleNamespace(raw=Pieces(b"ab", b"", b"", b"cd"))
+        assert module._read_capped(r, 8, "an answer", "h") == b"abcd", module
+        r = types.SimpleNamespace(raw=Pieces(b"abcd", b"", b"efgh", b"i"))
+        try:
+            module._read_capped(r, 8, "an answer", "h")
+            raise AssertionError(f"{module.__name__}: 9 bytes kept of 8")
+        except ValueError as e:
+            assert str(e) == "an answer over 8 bytes from h", e
+
+
+def test_a_call_that_streams_on_the_login_session_reads_for_itself():
+    """No call on the login session streams its answer today. One that
+    did would read it for itself, as the captcha's picture is read: the
+    session's cap is not applied to it, so its 2 MiB come through whole."""
+    if not _deps():
+        skip("solver deps not installed")
+    api = _api()
+    s = api._legacy_session()
+    body = b"x" * (2 << 20)
+    s.mount("https://", Wires(Wire(wire_head(b"Content-Length: %d" % len(body)),
+                                   body, 1)))
+    with s.get(api.APP_HOST + "/big", stream=True, timeout=5) as r:
+        assert b"".join(r.iter_content(65536)) == body
+
+
+def test_the_code_send_still_fails_fast_on_a_captcha_host_that_stops_answering():
+    """Through the captcha's real session, not a stand-in for solve():
+    a /load answer whose connection times out in the middle is still a
+    ConnectionError, so the code send names a captcha host it cannot reach
+    after one attempt, as before. A /load answer over the cap is one failed
+    attempt of each, and the last error names the cap."""
+    if not _deps():
+        skip("solver deps not installed")
+    api = _api()
+    gs = load("geetest_solver")
+    real = gs.make_session
+    made = []
+
+    def make():
+        s = real()
+        tls = Wires(made.pop(0))
+        s.mount("https://", tls)
+        return s
+
+    gs.make_session = make
+    try:
+        made[:] = [Wire(wire_head(b"Content-Length: 99999"), b"x", 4096,
+                        fail=TimeoutError("timed out"))]
+        try:
+            api.cidpsso_send_otp("me@example.com", idfa="A", idfv="B")
+            raise AssertionError("a /load that stopped answering was retried")
+        except api.GeelyCaptchaUnreachableError as e:
+            assert str(e) == ("cannot reach https://captcha4.geely.com from this "
+                              "Home Assistant host (ReadTimeoutError: None: "
+                              "Read timed out.)"), str(e)
+        assert made == []
+        made[:] = [_sixty_four_mib("length"), _sixty_four_mib("chunked")]
+        try:
+            api.cidpsso_send_otp("me@example.com", idfa="A", idfv="B",
+                                 max_attempts=2)
+            raise AssertionError("a /load over the cap was taken")
+        except RuntimeError as e:
+            assert str(e) == ("captcha solver failed all 2 attempts: captcha "
+                              "solve threw: an answer over 1048576 bytes from "
+                              "captcha4.geely.com"), str(e)
+        assert made == []
+    finally:
+        gs.make_session = real
 
 
 # ------------------------------------------------------------- otp + login ---

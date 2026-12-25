@@ -2033,6 +2033,94 @@ def make_install_fingerprint() -> tuple[str, str]:
     return (str(uuid.uuid4()).upper(), str(uuid.uuid4()).upper())
 
 
+# The most of an answer the login session keeps: 1 MiB, as for the Geely
+# EM platform's (zeekr_client._ANSWER_MAX). Each was read whole, however
+# long. No answer of the code send, the login or the vehicle lists is
+# recorded here; what the sign-in takes from them is a status, a token
+# and the cars' records. The two functions below are a copy of
+# geetest_solver's, which reads the captcha's answers so: that module
+# also runs on its own, as a script, and the vehicle list - read at
+# start-up as well, to fill in an older entry's car details - is kept
+# from importing it, and with it numpy and Pillow.
+_ANSWER_MAX_BYTES = 1 << 20
+
+
+def _read_capped(r, cap: int, what: str, host: str) -> bytes:
+    """The body of r, a requests Response, keeping at most cap bytes;
+    past that, a ValueError naming what was refused, the cap and the
+    host, never the URL.
+
+    Read with urllib3's read(), counted as it is decoded: requests'
+    iter_content() goes through urllib3's own chunk parser, which (in
+    urllib3 2.7.0, as read here) reads a chunk's size line to its end,
+    however long; read() leaves the chunks to http.client, which refuses
+    a size line past 64 KiB. What decodes to nothing - the framing, a
+    compressed answer's header - is not counted. With urllib3 1.26, which
+    Home Assistant 2025.6 and older install, one read decodes the whole of
+    its raw read before it is counted - 266 bytes of gzip within gzip gave
+    64 MiB in one read, where urllib3 2.7.0 gives 10 KiB a read (the
+    releases between were not measured) - and a read can come back empty
+    before the end, so the answer ends when its stream is closed, not at
+    the first empty read. A read's failure is raised with the requests
+    exception class iter_content() raises for it (a broken chunked answer
+    is worded by http.client), so a timeout or a TLS failure in the
+    middle of an answer is still a ConnectionError."""
+    from requests.exceptions import (
+        ChunkedEncodingError, ConnectionError as RequestsConnectionError,
+        ContentDecodingError, SSLError as RequestsSSLError)
+    from urllib3.exceptions import (DecodeError, ProtocolError,
+                                    ReadTimeoutError, SSLError)
+
+    got = bytearray()
+    try:
+        while True:
+            chunk = r.raw.read(10 * 1024, decode_content=True)
+            if chunk:
+                got += chunk
+                if len(got) > cap:
+                    raise ValueError(f"{what} over {cap} bytes from {host}")
+            elif r.raw.closed:
+                break
+    except ProtocolError as e:
+        raise ChunkedEncodingError(e)
+    except DecodeError as e:
+        raise ContentDecodingError(e)
+    except ReadTimeoutError as e:
+        raise RequestsConnectionError(e)
+    except SSLError as e:
+        raise RequestsSSLError(e)
+    return bytes(got)
+
+
+def _bound_every_answer(r, *args, stream: bool = False, **kwargs):
+    """Every answer's hook in the login session, run before requests
+    reads a body.
+
+    A redirect answer is closed unread. requests reads a redirect answer's
+    body whole before it follows the hop, to free the connection
+    (resolve_redirects: resp.content, in requests 2.34.2 as read here),
+    stream=True or not - so that body had no bound. Closed, it reads as
+    empty, and the hop is followed as before. Of the body, only what came
+    in with the headers is taken: one read buffer of http.client's at
+    most, io.DEFAULT_BUFFER_SIZE - 128 KiB on the Python 3.14 here.
+
+    Of any other answer at most _ANSWER_MAX_BYTES are kept: it is read
+    here, by _read_capped, unless the call reads for itself (stream=True;
+    none here does), and given to the answer as the body requests would
+    have read, so that .text and .json() decode it as before. Refused,
+    the answer is closed."""
+    if r.is_redirect:
+        r.raw.close()
+    elif not stream:
+        try:
+            r._content = _read_capped(r, _ANSWER_MAX_BYTES, "an answer",
+                                      urlparse(r.url).hostname or "no host")
+        except BaseException:
+            r.close()
+            raise
+    return r
+
+
 def _legacy_session():
     """`requests` session with OpenSSL legacy-renegotiation enabled - Geely's
     login/captcha gateway needs it on Python 3.12+.
@@ -2049,7 +2137,10 @@ def _legacy_session():
     'token' header and, on a 307 or 308, the body: the e-mail and the
     one-time code. Its own adapter on http:// would send them in clear
     text, and a scheme with no adapter fails with an error quoting the
-    whole Location."""
+    whole Location.
+
+    Of every answer at most _ANSWER_MAX_BYTES are kept, and a redirect
+    answer's body is left unread (_bound_every_answer)."""
     import requests
     from urllib3.util.ssl_ import create_urllib3_context
 
@@ -2089,6 +2180,7 @@ def _legacy_session():
     s.mount("https://", _Adapter())
     s.mount("http://", _RefuseOffHttps())
     s.mount("", _RefuseOffHttps())
+    s.hooks["response"].append(_bound_every_answer)
     return s
 
 

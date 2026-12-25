@@ -9,7 +9,11 @@ import importlib.util
 import io as _io
 import json
 
+from conftest import CRLF as _CRLF
+from conftest import Wire as _Wire
+from conftest import Wires as _Wires
 from conftest import load
+from conftest import wire_head as _head
 from run import skip
 
 
@@ -27,7 +31,8 @@ def _solver():
 # ------------------------------------------------------------ fake server ---
 
 class _Body:
-    """An answer's body as urllib3 hands it over: read() in pieces."""
+    """An answer's body as urllib3 hands it over: read() in pieces, and
+    closed once they are all taken."""
 
     def __init__(self, data):
         self._data, self._at = data, 0
@@ -37,6 +42,10 @@ class _Body:
         piece = self._data[self._at:end]
         self._at += len(piece)
         return piece
+
+    @property
+    def closed(self):
+        return self._at >= len(self._data)
 
     def close(self):
         pass
@@ -524,87 +533,9 @@ def test_the_captcha_session_refuses_a_redirect_off_https():
         "https://captcha4.geely.com/bg.png"], tls.sent
 
 
-class _Wire(_io.RawIOBase):
-    """What a server sends, as its socket hands it over: `head`, then
-    `fill` `times` over, then `tail` - counting the bytes taken."""
-
-    def __init__(self, head, fill=b"", times=0, tail=b""):
-        self.head, self.fill, self.times, self.tail = head, fill, times, tail
-        self.size = len(head) + len(fill) * times + len(tail)
-        self.taken = 0
-
-    def readable(self):
-        return True
-
-    def readinto(self, b):
-        n = min(len(b), self.size - self.taken)
-        out = bytearray()
-        while len(out) < n:
-            at, want = self.taken + len(out), n - len(out)
-            body_end = len(self.head) + len(self.fill) * self.times
-            if at < len(self.head):
-                out += self.head[at:at + want]
-            elif at < body_end:
-                k = (at - len(self.head)) % len(self.fill)
-                out += self.fill[k:k + want]
-            else:
-                k = at - body_end
-                out += self.tail[k:k + want]
-        b[:n] = out
-        self.taken += n
-        return n
-
-
-class _Sock:
-    def __init__(self, wire):
-        self.wire = wire
-
-    def makefile(self, *a, **kw):
-        return _io.BufferedReader(self.wire, buffer_size=8192)
-
-
-def _off_the_wire(request, wire):
-    """An answer as requests' HTTPAdapter builds it from urllib3's, and
-    urllib3 from http.client's - read from `wire`, as from a socket. The
-    headers go in as a list of pairs, which urllib3 1.26 - the one Home
-    Assistant 2024.12.0 installs - takes as 2.x does; 1.26 has no
-    HTTPHeaderDict at its top level."""
-    import http.client
-
-    import requests
-    import urllib3
-    hr = http.client.HTTPResponse(_Sock(wire), method=request.method)
-    hr.begin()
-    raw = urllib3.HTTPResponse(
-        body=hr, headers=list(hr.msg.items()),
-        status=hr.status, reason=hr.reason, preload_content=False,
-        original_response=hr, request_method=request.method)
-    return requests.adapters.HTTPAdapter().build_response(request, raw)
-
-
-class _Wires:
-    """Stands in for the TLS transport: each request is answered off the
-    next of `wires`, and its URL recorded."""
-
-    def __init__(self, *wires):
-        self.wires, self.sent = list(wires), []
-
-    def send(self, request, **kw):
-        self.sent.append(request.url)
-        return _off_the_wire(request, self.wires[len(self.sent) - 1])
-
-    def close(self):
-        pass
-
-
-_CRLF = bytes((13, 10))
 _PIECE = b"x" * 65536
 _CHUNK = b"10000" + _CRLF + _PIECE + _CRLF  # one chunk of 64 KiB
 _LAST_CHUNK = b"0" + _CRLF + _CRLF
-
-
-def _head(*lines):
-    return _CRLF.join((b"HTTP/1.1 200 OK", *lines, b"", b""))
 
 
 def _picture_of_64_mib(framing):
@@ -644,6 +575,95 @@ def test_a_picture_is_read_off_the_wire_to_the_cap_and_no_further():
     s.mount("https://", _Wires(_Wire(_head(b"Transfer-Encoding: chunked"),
                                      _CHUNK, cap >> 16, _LAST_CHUNK)))
     assert gs.fetch_image(s, ["static.geetest.com"], "/bg.png") == b"x" * cap
+
+
+def test_an_answer_to_load_or_verify_is_read_to_the_cap_and_no_further():
+    """/load and /verify answer JSONP of a few kilobytes, and the session
+    reads any answer a call does not read for itself to 1 MiB at most: one
+    of 64 MiB, framed by a Content-Length, in chunks or by the close, is
+    read to the cap and a little past it, never to its end, and closed,
+    and the call fails naming the cap and the host - one failed attempt,
+    which the code send retries. A /load answer of exactly the cap is
+    taken and parsed, and one a byte longer refused. Through the same
+    stand-in as above."""
+    from urllib.parse import parse_qs, urlsplit
+    gs = _solver()
+    cap = gs._ANSWER_MAX_BYTES
+    assert cap == 1 << 20, cap
+    lr = gs.fetch_load(_FakeSession(load_data=_LOAD_DATA), "cid")
+    for framing in ("length", "chunked", "close"):
+        for call in (lambda s: gs.fetch_load(s, "cid"),
+                     lambda s: gs.get_verify_jsonp(s, lr, "w")):
+            s = gs.make_session()
+            tls = _Wires(_picture_of_64_mib(framing))
+            s.mount("https://", tls)
+            try:
+                call(s)
+                raise AssertionError(f"{framing}: an answer of 64 MiB was taken")
+            except ValueError as e:
+                assert str(e) == (f"an answer over {cap} bytes from "
+                                  "captcha4.geely.com"), (framing, e)
+                # Looked at while the error lives: its traceback holds the
+                # answer, which its collection would close anyway once the
+                # error is dropped, hook or no hook.
+                w = tls.wires[0]
+                assert cap < w.taken <= cap + (128 << 10) and w.closed, (
+                    framing, w.taken, w.closed)
+
+    def of_size(size):
+        def answer(request):
+            callback = parse_qs(urlsplit(request.url).query)["callback"][0]
+            envelope = json.dumps({"status": "success",
+                                   "data": dict(_LOAD_DATA, pad="")})
+            cut = len(envelope) - 3       # inside the pad's quotes
+            fill = size - len(callback) - 2 - len(envelope)
+            body = (f"{callback}({envelope[:cut]}{'p' * fill}{envelope[cut:]})"
+                    .encode())
+            assert len(body) == size, len(body)
+            return _Wire(_head(b"Content-Length: %d" % size), body, 1)
+        return answer
+
+    s = gs.make_session()
+    s.mount("https://", _Wires(of_size(cap)))
+    got = gs.fetch_load(s, "cid")
+    assert got.lot_number == "lot-1" and len(got.raw["pad"]) > 1_000_000
+    s = gs.make_session()
+    s.mount("https://", _Wires(of_size(cap + 1)))
+    try:
+        gs.fetch_load(s, "cid")
+        raise AssertionError("an answer a byte over the cap was taken")
+    except ValueError as e:
+        assert str(e) == f"an answer over {cap} bytes from captcha4.geely.com", e
+
+
+def test_a_redirect_on_the_way_to_load_is_followed_unread():
+    """A redirect answer to /load - 64 MiB here - is closed as the one on
+    the way to a picture is, though /load does not read for itself, and
+    the hop is followed as before: of the redirect's body no more is taken
+    than came in with its head, one read buffer (the stand-in's 8 KiB)."""
+    from urllib.parse import parse_qs, urlsplit
+    gs = _solver()
+    s = gs.make_session()
+
+    def moved(request):
+        return _Wire(_head(b"Location: " + (request.url + "&hop=1").encode(),
+                           b"Content-Length: %d" % (64 << 20),
+                           status=b"HTTP/1.1 302 Found"), b"x" * 65536, 1024)
+
+    def answer(request):
+        callback = parse_qs(urlsplit(request.url).query)["callback"][0]
+        body = (f"{callback}("
+                + json.dumps({"status": "success", "data": _LOAD_DATA})
+                + ")").encode()
+        return _Wire(_head(b"Content-Length: %d" % len(body)), body, 1)
+
+    tls = _Wires(moved, answer)
+    s.mount("https://", tls)
+    assert gs.fetch_load(s, "cid").lot_number == "lot-1"
+    assert tls.sent[1] == tls.sent[0] + "&hop=1", tls.sent
+    redirect = tls.wires[0]
+    assert redirect.taken <= 8192 and redirect.closed, (
+        redirect.taken, redirect.closed)
 
 
 def test_a_chunk_size_line_past_64_kib_is_refused():

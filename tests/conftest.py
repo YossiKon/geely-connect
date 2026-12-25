@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib.util
+import io
 import os
 import sys
 import types
@@ -97,3 +98,100 @@ def device_field(info, key):
     if value is unset:
         raise KeyError(key)
     return value
+
+
+# ------------------------------------------------------ answers off a wire ---
+#
+# The login's and the captcha's requests sessions, driven through requests'
+# Session, urllib3's HTTPResponse and http.client's parser, with a stand-in in
+# place of the adapter's send, urllib3's pool and the socket.
+
+CRLF = bytes((13, 10))
+
+
+def wire_head(*lines, status=b"HTTP/1.1 200 OK"):
+    """An answer's head: the status line, the header lines and the blank
+    line that ends them."""
+    return CRLF.join((status, *lines, b"", b""))
+
+
+class Wire(io.RawIOBase):
+    """What a server sends, as its socket hands it over: `head`, then
+    `fill` `times` over, then `tail` - counting the bytes taken. Past
+    them, `fail`, if given, is raised, as a socket raises a timeout or a
+    broken connection, in place of the end of the answer."""
+
+    def __init__(self, head, fill=b"", times=0, tail=b"", fail=None):
+        self.head, self.fill, self.times, self.tail = head, fill, times, tail
+        self.size = len(head) + len(fill) * times + len(tail)
+        self.fail = fail
+        self.taken = 0
+
+    def readable(self):
+        return True
+
+    def readinto(self, b):
+        if self.taken == self.size and self.fail is not None:
+            raise self.fail
+        n = min(len(b), self.size - self.taken)
+        out = bytearray()
+        while len(out) < n:
+            at, want = self.taken + len(out), n - len(out)
+            body_end = len(self.head) + len(self.fill) * self.times
+            if at < len(self.head):
+                out += self.head[at:at + want]
+            elif at < body_end:
+                k = (at - len(self.head)) % len(self.fill)
+                out += self.fill[k:k + want]
+            else:
+                k = at - body_end
+                out += self.tail[k:k + want]
+        b[:n] = out
+        self.taken += n
+        return n
+
+
+class _WireSock:
+    def __init__(self, wire):
+        self.wire = wire
+
+    def makefile(self, *a, **kw):
+        return io.BufferedReader(self.wire, buffer_size=8192)
+
+
+def off_the_wire(request, wire):
+    """An answer as requests' HTTPAdapter builds it from urllib3's, and
+    urllib3 from http.client's - read from `wire`, as from a socket. The
+    headers go in as a list of pairs, which urllib3 1.26 - the one Home
+    Assistant 2024.12.0 installs - takes as 2.x does; 1.26 has no
+    HTTPHeaderDict at its top level."""
+    import http.client
+
+    import requests
+    import urllib3
+    hr = http.client.HTTPResponse(_WireSock(wire), method=request.method)
+    hr.begin()
+    raw = urllib3.HTTPResponse(
+        body=hr, headers=list(hr.msg.items()),
+        status=hr.status, reason=hr.reason, preload_content=False,
+        original_response=hr, request_method=request.method)
+    return requests.adapters.HTTPAdapter().build_response(request, raw)
+
+
+class Wires:
+    """Stands in for the TLS transport: each request is answered off the
+    next of `wires`, and its URL recorded. A wire may be a function of the
+    request, for an answer that echoes it."""
+
+    def __init__(self, *wires):
+        self.wires, self.sent = list(wires), []
+
+    def send(self, request, **kw):
+        self.sent.append(request.url)
+        wire = self.wires[len(self.sent) - 1]
+        if callable(wire):
+            wire = self.wires[len(self.sent) - 1] = wire(request)
+        return off_the_wire(request, wire)
+
+    def close(self):
+        pass

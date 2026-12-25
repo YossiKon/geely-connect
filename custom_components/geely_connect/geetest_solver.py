@@ -131,17 +131,91 @@ class _RefuseOffHttpsAdapter(requests.adapters.HTTPAdapter):
             f"{urlsplit(request.url).hostname or 'no host'})")
 
 
-def _leave_a_redirect_unread(r: requests.Response, *args, **kwargs) -> requests.Response:
-    """Every answer's hook in the solver's session: a redirect answer is
-    closed before requests reads its body. requests reads a redirect
-    answer's body whole before it follows the hop, to free the connection
+# The most of an answer to /load or /verify that is kept: 1 MiB, as for
+# the Geely EM platform's (zeekr_client._ANSWER_MAX). Each was read whole,
+# however long. No answer of either is recorded here; what the solver
+# takes from them is a few short fields. api.py's login session has its
+# own copy of the two functions below, to the same cap: this module also
+# runs on its own, as a script, and api.py's vehicle list, read at
+# start-up as well, does not import this module and with it numpy and
+# Pillow.
+_ANSWER_MAX_BYTES = 1 << 20
+
+
+def _read_capped(r: requests.Response, cap: int, what: str, host: str) -> bytes:
+    """The body of r, keeping at most cap bytes; past that, a ValueError
+    naming what was refused, the cap and the host, never the URL, whose
+    query may carry the captcha's proof.
+
+    Read with urllib3's read(), counted as it is decoded: requests'
+    iter_content() goes through urllib3's own chunk parser, which (in
+    urllib3 2.7.0, as read here) reads a chunk's size line to its end,
+    however long; read() leaves the chunks to http.client, which refuses
+    a size line past 64 KiB. What decodes to nothing - the framing, a
+    compressed answer's header - is not counted. With urllib3 1.26, which
+    Home Assistant 2025.6 and older install, one read decodes the whole of
+    its raw read before it is counted - 266 bytes of gzip within gzip gave
+    64 MiB in one read, where urllib3 2.7.0 gives 10 KiB a read (the
+    releases between were not measured) - and a read can come back empty
+    before the end, so the answer ends when its stream is closed, not at
+    the first empty read. A read's failure is raised with the requests
+    exception class iter_content() raises for it (a broken chunked answer
+    is worded by http.client), so a timeout or a TLS failure in the
+    middle of an answer is still a ConnectionError."""
+    from requests.exceptions import (
+        ChunkedEncodingError, ConnectionError as RequestsConnectionError,
+        ContentDecodingError, SSLError as RequestsSSLError)
+    from urllib3.exceptions import (DecodeError, ProtocolError,
+                                    ReadTimeoutError, SSLError)
+
+    got = bytearray()
+    try:
+        while True:
+            chunk = r.raw.read(10 * 1024, decode_content=True)
+            if chunk:
+                got += chunk
+                if len(got) > cap:
+                    raise ValueError(f"{what} over {cap} bytes from {host}")
+            elif r.raw.closed:
+                break
+    except ProtocolError as e:
+        raise ChunkedEncodingError(e)
+    except DecodeError as e:
+        raise ContentDecodingError(e)
+    except ReadTimeoutError as e:
+        raise RequestsConnectionError(e)
+    except SSLError as e:
+        raise RequestsSSLError(e)
+    return bytes(got)
+
+
+def _bound_every_answer(r: requests.Response, *args, stream: bool = False,
+                        **kwargs) -> requests.Response:
+    """Every answer's hook in the solver's session, run before requests
+    reads a body.
+
+    A redirect answer is closed unread. requests reads a redirect answer's
+    body whole before it follows the hop, to free the connection
     (resolve_redirects: resp.content, in requests 2.34.2 as read here),
     stream=True or not - so that body had no bound. Closed, it reads as
     empty, and the hop is followed as before. Of the body, only what came
     in with the headers is taken: one read buffer of http.client's at
-    most."""
+    most, io.DEFAULT_BUFFER_SIZE - 128 KiB on the Python 3.14 here.
+
+    Of any other answer at most _ANSWER_MAX_BYTES are kept: it is read
+    here, by _read_capped, unless the call reads for itself (stream=True:
+    fetch_image), and given to the answer as the body requests would
+    have read, so that .text and .json() decode it as before. Refused,
+    the answer is closed."""
     if r.is_redirect:
         r.raw.close()
+    elif not stream:
+        try:
+            r._content = _read_capped(r, _ANSWER_MAX_BYTES, "an answer",
+                                      urlsplit(r.url).hostname or "no host")
+        except BaseException:
+            r.close()
+            raise
     return r
 
 
@@ -150,7 +224,7 @@ def make_session() -> requests.Session:
     s.mount("https://", _LegacyRenegAdapter())
     s.mount("http://", _RefuseOffHttpsAdapter())
     s.mount("", _RefuseOffHttpsAdapter())
-    s.hooks["response"].append(_leave_a_redirect_unread)
+    s.hooks["response"].append(_bound_every_answer)
     s.headers.update({
         "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) "
                       "AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
@@ -202,12 +276,12 @@ def _to_grayscale(png: bytes) -> np.ndarray:
     the gradient meaningless.
 
     A picture Pillow cannot open as one of _IMAGE_FORMATS - in another
-    format, or too damaged for their parsers to identify - or one over
-    _IMAGE_MAX_PIXELS is refused with a ValueError that says which, before
-    its pixels are decoded: the size is the one its header declares. Past
-    Pillow's own limit on pixels its DecompressionBombError comes first,
-    and other damage keeps Pillow's own error. What else open() does is
-    under _IMAGE_FORMATS.
+    format, in a variant their parsers refuse, or too damaged for them to
+    identify - or one over _IMAGE_MAX_PIXELS is refused with a ValueError
+    that says which, before its pixels are decoded: the size is the one
+    its header declares. Past Pillow's own limit on pixels its
+    DecompressionBombError comes first, and other damage keeps Pillow's
+    own error. What else open() does is under _IMAGE_FORMATS.
     """
     try:
         img = Image.open(io.BytesIO(png), formats=_IMAGE_FORMATS)
@@ -459,33 +533,22 @@ def _allowed_captcha_hosts(static_servers: list[str]) -> list[str]:
     return hosts
 
 
-# The most of a captcha picture that is read: 2 MiB. r.content read the
+# The most of a captcha picture that is kept: 2 MiB. r.content read the
 # whole answer, however long, before a byte of it was looked at.
 _IMAGE_MAX_BYTES = 2 << 20
 
 
 def fetch_image(s: requests.Session, static_servers: list[str], path: str) -> bytes:
     """A captcha picture from the first host that gives one of at most
-    _IMAGE_MAX_BYTES; a longer one counts as that host's failure."""
+    _IMAGE_MAX_BYTES; a longer one counts as that host's failure. Read for
+    itself (stream=True), to its own cap, by _read_capped."""
     last_err: Exception | None = None
     for host in _allowed_captcha_hosts(static_servers) + [_FALLBACK_CAPTCHA_HOST]:
         url = f"https://{host}/{path.lstrip('/')}"
         try:
             with s.get(url, timeout=15, stream=True) as r:
                 r.raise_for_status()
-                # Read with urllib3's read(), counted: requests'
-                # iter_content() goes through urllib3's own chunk parser,
-                # which (in urllib3 2.7.0, as read here) reads a chunk's
-                # size line to its end, however long; read() leaves the
-                # chunks to http.client, which refuses a size line past
-                # 64 KiB. A compressed answer is counted as it is decoded.
-                got = bytearray()
-                while chunk := r.raw.read(10 * 1024, decode_content=True):
-                    got += chunk
-                    if len(got) > _IMAGE_MAX_BYTES:
-                        raise ValueError(f"a picture over {_IMAGE_MAX_BYTES} "
-                                         f"bytes from {host}")
-                return bytes(got)
+                return _read_capped(r, _IMAGE_MAX_BYTES, "a picture", host)
         except Exception as e:  # noqa: BLE001
             last_err = e
     raise RuntimeError(f"image fetch failed: {last_err}")
