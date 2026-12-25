@@ -134,9 +134,11 @@ cover or flip a switch with one tap, and the app (2026.12.0) asks for no
 authentication before any of them.
 
 Keep everything that unlocks or opens the car - `script.geely_unlock`,
-`script.geely_lock_toggle`, and the car's **Doors** lock, **Unlock Trunk**
-and **Unlock Frunk** buttons, **All Windows** and **Sunroof** covers, and
-**Window Ventilation** switch - off all of these. In a **Custom** widget,
+`script.geely_lock_toggle`, `script.geely_rapid_cool` (rapid cooling can
+ask the car to open the windows a crack), and the car's
+**Doors** lock, **Unlock Trunk** and **Unlock Frunk** buttons, **All
+Windows** and **Sunroof** covers, and **Window Ventilation** switch - off
+all of these. In a **Custom** widget,
 an item with **Require confirmation** on asks "Are you sure?" before its
 action runs - that stops a stray tap, but does not check who is holding the
 phone.

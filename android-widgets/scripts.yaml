@@ -28,7 +28,8 @@
 #    Entity:  script.geely_lock  (or whichever below)
 #    Give it the icon and label you want. One widget per button; they
 #    sit happily in a row next to the Template widget.
-#    For geely_unlock and geely_lock_toggle, tick
+#    For geely_unlock, geely_lock_toggle and geely_rapid_cool (rapid
+#    cooling can ask the car to open the windows a crack), tick
 #    "Require authentication" on the widget: the app then asks for the
 #    phone's screen lock (PIN, pattern or password) or biometrics before
 #    it runs the action, and sends nothing when that is cancelled or
