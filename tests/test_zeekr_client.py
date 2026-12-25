@@ -15,6 +15,7 @@ import queue
 import ssl as ssl_mod
 import tempfile
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -113,6 +114,10 @@ class _MockGW(BaseHTTPRequestHandler):
         if pth.startswith("/cap/"):
             _, _, framing, size, status = pth.split("/")
             self._answer_sized(framing, int(size), int(status))
+            return
+        if pth.startswith("/drip/"):
+            _, _, part, count = pth.split("/")
+            self._answer_dripped(part, int(count))
             return
         if pth == "/user-service/device/http500":
             self.send_response(500)
@@ -290,6 +295,40 @@ class _MockGW(BaseHTTPRequestHandler):
                 _LET_GO.put(let_go)
         except OSError:
             pass  # the client stopped reading at its cap
+        self.close_connection = True
+
+    def _answer_dripped(self, part, count):
+        """A working answer (_sized_answer(200)) whose `part` comes a byte
+        at a time, one each 0.1 s for `count` bytes, and the rest at once:
+        "status" from the status line's start, "headers" from a header
+        line's, and "length", "chunked" or "close" from the body's, framed
+        so; "interim" sends `count` interim answers (100 Continue) first,
+        one each 0.1 s, and then the answer whole. It stops once a write
+        fails, as one does soon after the client lets the connection go."""
+        crlf = bytes((13, 10))
+        body = _sized_answer(200)
+        framing = {"chunked": [b"Transfer-Encoding: chunked"], "close": []}.get(
+            part, [b"Content-Length: %d" % len(body)])
+        head = crlf.join([b"HTTP/1.1 200 X", *framing, b"X-Pad: " + b"p" * 100,
+                          b"Connection: close", b"", b""])
+        if part == "chunked":
+            body = b"%x" % len(body) + crlf + body + crlf + b"0" + crlf + crlf
+        answer = head + body
+        if part == "interim":
+            pieces = [b"HTTP/1.1 100 Continue" + crlf + crlf] * count
+            first, rest = b"", answer
+        else:
+            start = {"status": 0, "headers": answer.index(b"X-Pad")}.get(part, len(head))
+            pieces = [answer[i:i + 1] for i in range(start, start + count)]
+            first, rest = answer[:start], answer[start + count:]
+        try:
+            self.wfile.write(first)
+            for piece in pieces:
+                time.sleep(0.1)
+                self.wfile.write(piece)
+            self.wfile.write(rest)
+        except OSError:
+            pass  # the client let the connection go
         self.close_connection = True
 
     do_GET = _serve
@@ -955,6 +994,99 @@ def test_an_answer_is_read_to_a_mebibyte_and_no_further():
     finally:
         _EXPECTED_SIGS.clear()
         _stop_mock(srv, tmp)
+
+
+def test_an_answer_is_read_for_a_minute_at_most():
+    """Each read waits up to the connection's 20 s, so an answer that came a
+    byte at a time, each well within that, was read for as long as it kept
+    coming, and so was a run of interim answers (100 Continue), which
+    http.client skips one after another with no count. Now none is read
+    further once _ANSWER_SECONDS have passed since the request was sent -
+    in its status line, in its headers, in its body however framed or in
+    interim answers, on each of the four transports - with a TimeoutError,
+    as for a read that timed out. One that comes slowly but ends in time is
+    read whole. Through the real client and http.client, against the TLS
+    mock, the minute made half a second: forty pieces at 0.1 s would take
+    four."""
+    assert zc._ANSWER_SECONDS == 60, zc._ANSWER_SECONDS
+    srv, url, tmp = _start_mock()
+    saved = zc._ANSWER_SECONDS
+    try:
+        client = zc.ZeekrClient("user@example.com", "pw", gateway=url)
+        hdrs = zc.idaas_headers("GET", "/drip", b"")
+        calls = {
+            "_hf_request": lambda p: zc._hf_request("GET", p),
+            "_get_json": lambda p: zc._get_json(url + p, hdrs),
+            "_post_raw_json": lambda p: zc._post_raw_json(url + p, b"{}", hdrs),
+            "_request": lambda p: client._request("GET", p),
+        }
+        for name, call in calls.items():
+            zc._ANSWER_SECONDS = 0.5
+            for part in ("status", "headers", "length", "chunked", "close", "interim"):
+                began = time.monotonic()
+                err = _refused(call, f"/drip/{part}/40")
+                took = time.monotonic() - began
+                assert type(err) is TimeoutError, (name, part, err)
+                assert str(err) == ("an answer still arriving after 0.5 s "
+                                    "was not read further"), (name, part, err)
+                assert 0.5 <= took < 2.5, (name, part, took)
+            zc._ANSWER_SECONDS = 3
+            got = call("/drip/length/5")
+            assert got == json.loads(_sized_answer(200)), (name, got)
+    finally:
+        zc._ANSWER_SECONDS = saved
+        _EXPECTED_SIGS.clear()
+        _stop_mock(srv, tmp)
+
+
+def test_no_read_is_begun_once_the_answer_s_time_is_up():
+    """_ReadsInTime checks the time before it asks its socket's reader for
+    anything, counting from when it was made - as the request was sent -
+    not from the first byte; and closing it closes that reader."""
+
+    class _Reader:
+        def __init__(self, first_wait=0.0):
+            self.reads = 0
+            self.closed = False
+            self._first_wait = first_wait
+
+        def readinto(self, buffer):
+            if not self.reads:
+                time.sleep(self._first_wait)
+            self.reads += 1
+            buffer[:1] = b"x"
+            return 1
+
+        def close(self):
+            self.closed = True
+
+    def refused(reads):
+        try:
+            reads.readinto(bytearray(4))
+        except TimeoutError as e:
+            return str(e)
+        raise AssertionError("a read was begun past the answer's time")
+
+    saved = zc._ANSWER_SECONDS
+    try:
+        zc._ANSWER_SECONDS = 1
+        beneath = _Reader()
+        reads = zc._ReadsInTime(beneath)
+        assert reads.readinto(bytearray(4)) == 1 and beneath.reads == 1
+        time.sleep(1.1)
+        assert refused(reads) == ("an answer still arriving after 1 s "
+                                  "was not read further")
+        assert beneath.reads == 1
+        reads.close()
+        assert beneath.closed and reads.closed
+        # A first read that took the whole time leaves none for a second.
+        beneath = _Reader(first_wait=1.1)
+        reads = zc._ReadsInTime(beneath)
+        assert reads.readinto(bytearray(4)) == 1
+        refused(reads)
+        assert beneath.reads == 1
+    finally:
+        zc._ANSWER_SECONDS = saved
 
 
 def test_tsp_gateway_http_500():

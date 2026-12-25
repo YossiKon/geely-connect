@@ -891,6 +891,74 @@ def test_mtls_send_stops_reading_a_runaway_response():
     assert sock.closed
 
 
+class _DrippingSock(_FakeTLSSock):
+    """An answer whose status line comes after `first` seconds, then `count`
+    bytes of body, `gap` apart, and the close after `last` - every read well
+    within any timeout."""
+
+    def __init__(self, count, *, gap=0.05, first=0.0, last=0.0):
+        super().__init__()
+        self._left = count
+        self._gap, self._first, self._last = gap, first, last
+        self._head = b"HTTP/1.1 200 OK\r\n\r\n"
+
+    def recv(self, n):
+        if self._head:
+            time.sleep(self._first)
+            head, self._head = self._head, b""
+            return head
+        if not self._left:
+            time.sleep(self._last)
+            return b""
+        time.sleep(self._gap)
+        self._left -= 1
+        return b"x"
+
+
+def test_an_answer_on_the_pinned_transport_is_read_for_a_minute_at_most():
+    """A read is begun only while time is left, so an answer that comes a
+    byte at a time is let go once _ANSWER_SECONDS have passed since its
+    request was sent - by both callers of the read, with a TimeoutError, as
+    for a read that timed out, and the socket closed. The time counts from
+    the request, not from the first byte, and a read begun in time is kept
+    though it ends later. One that comes slowly but ends in time is read
+    whole. The minute made half a second or a second here, and five seconds
+    for the answer that ends in time: a thousand bytes at 0.05 s would take
+    fifty."""
+    assert api._ANSWER_SECONDS == 60, api._ANSWER_SECONDS
+    a = _client()
+    calls = {
+        "_raw_https": lambda: api._raw_https("h", "GET", "/p", {}, b"", pin_path=None),
+        "_mtls_send": lambda: a._mtls_send("h", "GET", "/x", b"")[1],
+    }
+
+    def read(name, call, sock, seconds):
+        with _patched(_secure_tls_connect=lambda *a_, **k: sock, _ANSWER_SECONDS=seconds):
+            began = time.monotonic()
+            try:
+                got = call()
+            except TimeoutError as e:
+                got = e
+            took = time.monotonic() - began
+        assert sock.closed, name
+        return got, took
+
+    for name, call in calls.items():
+        err, took = read(name, call, _DrippingSock(1000), 0.5)
+        assert isinstance(err, TimeoutError), (name, err)
+        assert str(err) == ("an answer still arriving after 0.5 s "
+                            "was not read further"), (name, err)
+        assert 0.5 <= took < 2, (name, took)
+        # A status line that took the whole time leaves none for the body.
+        err, _ = read(name, call, _DrippingSock(5, gap=0, first=1.2), 1)
+        assert isinstance(err, TimeoutError), (name, err)
+        # The close, its read begun in time, is kept though it came after.
+        got, _ = read(name, call, _DrippingSock(5, gap=0, last=1.2), 1)
+        assert got == b"xxxxx", (name, got)
+        got, _ = read(name, call, _DrippingSock(5), 5)
+        assert got == b"xxxxx", (name, got)
+
+
 def test_the_socket_is_closed_even_when_send_fails():
     class _ExplodingSock:
         def __init__(self):

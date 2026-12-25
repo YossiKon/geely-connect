@@ -933,6 +933,37 @@ def _secure_tls_connect(host: str, port: int, *, pin_path: str | None,
     return ssock
 
 
+# An answer on the pinned transport has this long, from when its request was
+# sent to its last byte: a read of it is begun only while time is left. Each
+# read still waits no longer than the call's timeout, so a server that says
+# nothing is let go at that timeout as before. One that sent a byte at a
+# time, each within it, was read for as long as it kept on, up to the
+# 200,000-byte cap; it is now let go once this long has passed, one read's
+# timeout later at most. zeekr_client gives the Geely EM platform's answers
+# the same time.
+_ANSWER_SECONDS = 60
+
+
+def _read_to_close(ssock) -> bytes:
+    """What the server sends on `ssock` until it closes the connection, read
+    in pieces of 4096 bytes and no further once past 200,000 bytes or past
+    _ANSWER_SECONDS - a TimeoutError then, the class a read that times out
+    raises."""
+    ends = time.monotonic() + _ANSWER_SECONDS
+    data = b""
+    while True:
+        if time.monotonic() >= ends:
+            raise TimeoutError(f"an answer still arriving after {_ANSWER_SECONDS} s "
+                               "was not read further")
+        c = ssock.recv(4096)
+        if not c:
+            break
+        data += c
+        if len(data) > 200_000:
+            break
+    return data
+
+
 def _raw_https(host: str, method: str, path: str, headers: dict, body: bytes,
                *, pin_path: str | None, client_cert: str | None = None,
                client_key: str | None = None, timeout: int = 20) -> bytes:
@@ -956,14 +987,7 @@ def _raw_https(host: str, method: str, path: str, headers: dict, body: bytes,
                                 timeout=timeout)
     try:
         ssock.send(req_bytes)
-        data = b""
-        while True:
-            c = ssock.recv(4096)
-            if not c:
-                break
-            data += c
-            if len(data) > 200_000:
-                break
+        data = _read_to_close(ssock)
     finally:
         ssock.close()
     head_part, _, body_part = data.partition(b"\r\n\r\n")
@@ -1209,14 +1233,7 @@ class GeelyApi(CommandTrail):
         )
         try:
             ssock.send(req_bytes)
-            data = b''
-            while True:
-                c = ssock.recv(4096)
-                if not c:
-                    break
-                data += c
-                if len(data) > 200_000:
-                    break
+            data = _read_to_close(ssock)
         finally:
             ssock.close()
         head_part, _, body_part = data.partition(b'\r\n\r\n')

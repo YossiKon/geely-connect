@@ -53,6 +53,7 @@ import contextlib
 import hashlib
 import hmac
 import http.client
+import io
 import json
 import logging
 import random
@@ -69,6 +70,8 @@ from urllib.parse import urlparse, parse_qsl, quote
 # The value scrub lives in api.py, which the original platform's client
 # shares; it is imported here under its own names.
 from .api import _HIDE_MIN_LEN, AnyCase, _mask, hide_values, redact  # noqa: F401
+# The most time one answer has, as on the original platform's transport.
+from .api import _ANSWER_SECONDS
 from .zeekr_regions import ZeekrRegion
 
 _LOGGER = logging.getLogger(__name__)
@@ -297,6 +300,7 @@ def _hf_request(method: str, path: str, *, query: str = "", body: bytes = b"",
             p.hostname or "", p.port or 443, timeout=20, context=ctx)
     else:
         conn = http.client.HTTPConnection(p.hostname or "", p.port or 80, timeout=20)
+    conn.response_class = _AnswerInTime
     url_path = f"{path}?{query}" if query else path
     try:
         conn.request(method, url_path, body=body, headers=headers)
@@ -452,6 +456,48 @@ def _read_answer(resp: http.client.HTTPResponse) -> bytes:
         return b""
     raise http.client.HTTPException(
         f"an answer over {_ANSWER_MAX} bytes was not read")
+
+
+class _ReadsInTime(io.RawIOBase):
+    """The socket reads of one answer, none begun once _ANSWER_SECONDS have
+    passed since the answer was made - in getresponse(), once the request
+    was sent, not at its first byte - with a TimeoutError then, the class a
+    read that times out raises. Each read still waits no longer than the
+    connection's timeout, 20 s. Before, that was the only bound: an answer
+    sent a byte at a time, each within it, was read for as long as it kept
+    coming - its body up to _ANSWER_MAX, its status line and headers up to
+    http.client's own limits on a line and on their number - and interim
+    answers (100 Continue) and a chunked answer's trailer, which http.client
+    reads one line after another with no count, with no limit at all. Now
+    no read of it is begun after _ANSWER_SECONDS, so it ends within one
+    read's timeout of that."""
+
+    def __init__(self, raw: io.RawIOBase) -> None:
+        super().__init__()
+        self._raw = raw
+        self._ends = time.monotonic() + _ANSWER_SECONDS
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int | None:
+        if time.monotonic() >= self._ends:
+            raise TimeoutError(f"an answer still arriving after {_ANSWER_SECONDS} s "
+                               "was not read further")
+        return self._raw.readinto(buffer)
+
+    def close(self) -> None:
+        self._raw.close()
+        super().close()
+
+
+class _AnswerInTime(http.client.HTTPResponse):
+    """http.client's answer with its socket read through _ReadsInTime: the
+    response_class of every connection this module opens."""
+
+    def __init__(self, sock, *args, **kwargs) -> None:
+        super().__init__(sock, *args, **kwargs)
+        self.fp = io.BufferedReader(_ReadsInTime(self.fp.detach()))
 
 
 def _make_nonce() -> str:
@@ -695,6 +741,7 @@ def _post_raw_json(url: str, raw: bytes, headers: dict,
     host = p.hostname or ""
     ctx = ssl.create_default_context()
     conn = http.client.HTTPSConnection(host, p.port or 443, timeout=20, context=ctx)
+    conn.response_class = _AnswerInTime
     try:
         conn.request("POST", p.path, body=raw, headers=headers)
         resp = conn.getresponse()
@@ -713,6 +760,7 @@ def _get_json(url: str, headers: dict, hide: Iterable[Any] = ()) -> dict:
     host = p.hostname or ""
     ctx = ssl.create_default_context()
     conn = http.client.HTTPSConnection(host, p.port or 443, timeout=20, context=ctx)
+    conn.response_class = _AnswerInTime
     try:
         conn.request("GET", p.path + (f"?{p.query}" if p.query else ""), headers=headers)
         resp = conn.getresponse()
@@ -951,6 +999,7 @@ class ZeekrClient:
             conn = http.client.HTTPSConnection(host, port, timeout=20, context=ctx)
         else:
             conn = http.client.HTTPConnection(host, port, timeout=20)
+        conn.response_class = _AnswerInTime
         try:
             conn.request(method, path, body=body, headers=headers)
             resp = conn.getresponse()
