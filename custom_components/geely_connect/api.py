@@ -2050,6 +2050,16 @@ _ANSWER_MAX_BYTES = 1 << 20
 # about 10.5 MB.
 _READ_BYTES = 1 << 10
 
+# The codings the login session asks for. requests' default asks for gzip
+# and deflate and, beside them, br wherever a brotli package is installed,
+# as on Home Assistant's images, and zstd where urllib3 2 finds a zstd
+# module - Python 3.14's own, for urllib3 2.7.0. Those two are the codings
+# urllib3 decodes besides gzip and deflate (in 2.7.0, as read here, where
+# x-gzip is its gzip; 1.26 has br alone): an answer in either is refused
+# before it is read.
+_ACCEPT_ENCODING = "gzip, deflate"
+_CODINGS_REFUSED = ("br", "zstd")
+
 
 def _read_capped(r, cap: int, what: str, host: str) -> bytes:
     """The body of r, a requests Response, keeping at most cap bytes;
@@ -2067,6 +2077,15 @@ def _read_capped(r, cap: int, what: str, host: str) -> bytes:
     "identity, identity", requests reads as it came; it is refused here
     all the same.
 
+    So is an answer in br or zstd (_CODINGS_REFUSED), its Content-Encoding
+    matched as urllib3 matches a coding: in lower case, whole. The session
+    asks for gzip and deflate alone (_ACCEPT_ENCODING). urllib3 decodes br
+    wherever a brotli package is installed - with no limit under urllib3
+    1.26, nor under 2.7.0 with a Brotli older than 1.2 (read, not
+    measured) - and urllib3 2 decodes zstd wherever it finds a zstd
+    module. One that urllib3 would hand over as it came, its coding not
+    decoded here, is refused all the same.
+
     Read with urllib3's read(), _READ_BYTES at a time, counted as it is
     decoded: requests' iter_content() goes through urllib3's own chunk
     parser, which (in urllib3 2.7.0, as read here) reads a chunk's size
@@ -2079,22 +2098,24 @@ def _read_capped(r, cap: int, what: str, host: str) -> bytes:
     between were not measured). Not bound so (read, not measured): 1.26's
     deflate decoder keeps what it reads while it decodes nothing and, at
     its first error, decodes all it kept again as raw deflate, in one
-    read; and brotli, which urllib3 asks for and decodes wherever a
-    brotli package is installed, has no limit with 1.26, nor with 2.7.0
-    under a Brotli older than 1.2. With urllib3 1.26 a read can also come
-    back empty before the end, so the answer ends when its stream is
-    closed, not at the first empty read. A read's failure is raised with
-    the requests exception class iter_content() raises for it (a broken
-    chunked answer is worded by http.client), so a timeout or a TLS
-    failure in the middle of an answer is still a ConnectionError."""
+    read. With urllib3 1.26 a read can also come back empty before the
+    end, so the answer ends when its stream is closed, not at the first
+    empty read. A read's failure is raised with the requests exception
+    class iter_content() raises for it (a broken chunked answer is
+    worded by http.client), so a timeout or a TLS failure in the middle
+    of an answer is still a ConnectionError."""
     from requests.exceptions import (
         ChunkedEncodingError, ConnectionError as RequestsConnectionError,
         ContentDecodingError, SSLError as RequestsSSLError)
     from urllib3.exceptions import (DecodeError, ProtocolError,
                                     ReadTimeoutError, SSLError)
 
-    if "," in (r.raw.headers.get("content-encoding") or ""):
+    coding = (r.raw.headers.get("content-encoding") or "").lower()
+    if "," in coding:
         raise ValueError(f"{what} in more than one content coding from {host}")
+    if coding in _CODINGS_REFUSED:
+        raise ValueError(f"{what} in a content coding not asked for ({coding}) "
+                         f"from {host}")
     got = bytearray()
     try:
         while True:
@@ -2163,9 +2184,10 @@ def _legacy_session():
     text, and a scheme with no adapter fails with an error quoting the
     whole Location.
 
-    Of every answer at most _ANSWER_MAX_BYTES are kept, one in more than
-    one content coding is refused unread, and a redirect answer's body
-    is left unread (_bound_every_answer)."""
+    It asks for gzip and deflate alone (_ACCEPT_ENCODING). Of every answer
+    at most _ANSWER_MAX_BYTES are kept, one in more than one content
+    coding, or in br or zstd, is refused unread, and a redirect answer's
+    body is left unread (_bound_every_answer)."""
     import requests
     from urllib3.util.ssl_ import create_urllib3_context
 
@@ -2206,6 +2228,7 @@ def _legacy_session():
     s.mount("http://", _RefuseOffHttps())
     s.mount("", _RefuseOffHttps())
     s.hooks["response"].append(_bound_every_answer)
+    s.headers["Accept-Encoding"] = _ACCEPT_ENCODING
     return s
 
 

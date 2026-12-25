@@ -13,8 +13,8 @@ import os
 import tempfile
 import types
 
-from conftest import (CRLF, FAKE_VIN, Wire, Wires, have_homeassistant, load,
-                      off_the_wire, wire_head)
+from conftest import (CRLF, FAKE_VIN, AsksForMore, Wire, Wires,
+                      have_homeassistant, load, off_the_wire, wire_head)
 from run import skip
 
 
@@ -607,6 +607,11 @@ def _answers():
         # One coding, a name urllib3 has no decoder for: taken as it came.
         "identity": sized(b"Content-Encoding: identity"),
         "a coding urllib3 does not know": sized(b"Content-Encoding: utf-8"),
+        # urllib3 matches a coding whole: br with a space after is no br.
+        "br with a space after": sized(b"Content-Encoding: br "),
+        # urllib3 2's other name for gzip; urllib3 1.26 does not know it.
+        "x-gzip": sized(b"Content-Type: application/json",
+                        b"Content-Encoding: x-gzip", payload=gzip.compress(body)),
         "in chunks": lambda: Wire(wire_head(b"Transfer-Encoding: chunked"), chunks, 1),
         "to the close": lambda: Wire(wire_head(b"Connection: close"), body, 1),
         "an error status": sized(b"Content-Type: text/html", payload=b"<b>busy</b>",
@@ -649,11 +654,13 @@ def test_both_sign_in_sessions_read_an_answer_as_requests_would():
     to a cap, and hand the body to requests: what a call gets - the body,
     its text and JSON, or the error, by class and words - is what requests'
     own read gives, compared here with a plain requests session over the
-    same wire. A timeout or a TLS failure in the middle of an answer is
-    still a ConnectionError, which the code send takes as a captcha host
-    it cannot reach (test_the_code_send_still_fails_fast_..., below). An
-    answer that failed is closed: requests' own read leaves one that is
-    not the gzip it says open, as urllib3 decodes outside its own guard."""
+    same wire; an answer in more than one coding, or in br or zstd, both
+    refuse instead (the tests below). A timeout or a TLS failure in the
+    middle of an answer is still a ConnectionError, which the code send
+    takes as a captcha host it cannot reach
+    (test_the_code_send_still_fails_fast_..., below). An answer that
+    failed is closed: requests' own read leaves one that is not the gzip
+    it says open, as urllib3 decodes outside its own guard."""
     if not _deps():
         skip("requests not installed")
     api = _api()
@@ -943,6 +950,195 @@ def test_an_answer_in_more_than_one_coding_is_refused_unread():
         raw = _Pieces(b"{}", coding="gzip")
         assert module._read_capped(types.SimpleNamespace(raw=raw), 8,
                                    "an answer", "h") == b"{}", module
+
+
+def test_the_sign_in_asks_for_gzip_and_deflate_alone():
+    """requests' default asks for gzip and deflate and, beside them, br
+    wherever a brotli package is installed, as on Home Assistant's
+    images, and zstd where urllib3 2 finds a zstd module - Python 3.14's
+    own, for urllib3 2.7.0 - both here (AsksForMore). The login session
+    names gzip and deflate alone, on each of its calls as it reaches the
+    transport: the code send, the login, the vehicle list and its hop
+    through a redirect, and the Korean fallback. Its reader refuses
+    neither coding it names."""
+    if not _deps():
+        skip("solver deps not installed")
+    from urllib.parse import urlsplit
+
+    import requests
+    api = _api()
+    seen = []
+
+    def answer(payload, status=b"HTTP/1.1 200 OK", location=None):
+        def reply(request):
+            seen.append((urlsplit(request.url).path,
+                         request.headers.get("Accept-Encoding")))
+            body = json.dumps(payload).encode()
+            lines = [b"Content-Length: %d" % len(body)]
+            if location:
+                lines.insert(0, b"Location: " + location.encode())
+            return Wire(wire_head(*lines, status=status), body, 1)
+        return reply
+
+    with AsksForMore():
+        stock = requests.Session()
+        stock.mount("https://", Wires(answer({})))
+        stock.get("https://answers.invalid/a", timeout=5)
+        assert seen.pop() == ("/a", AsksForMore.ASKED), seen
+        s = api._legacy_session()
+        s.mount("https://", Wires(
+            answer({"success": True, "code": 10000000}),
+            answer({"code": 10000000, "data": {"token": "t", "userId": "u"}}),
+            answer({}, status=b"HTTP/1.1 302 Found",
+                   location=api.APP_HOST + "/moved"),
+            answer({"data": []}),
+            answer({"data": [{"vin": "V"}]})))
+        with _SessionPatch(api, s), _solver_patch(api, [_GOOD_CAPTCHA]):
+            api.cidpsso_send_otp("me@example.com", idfa="A", idfv="B",
+                                 max_attempts=1)
+            api.cidpsso_login("me@example.com", "482913", idfa="A", idfv="B")
+            assert api.list_vehicles("tok-5150", "u-1") == [{"vin": "V"}]
+    assert seen == [(path, "gzip, deflate") for path in (
+        "/cidpsso/captcha/v3/getCaptcha", "/cidpsso/user/v3/login",
+        "/cidpcar/vehicleOwner/v2/controlCars", "/moved",
+        "/cidpcar/vehicleOwner/v1/listControlCars")], seen
+    names = [name.strip() for name in api._ACCEPT_ENCODING.split(",")]
+    assert names == ["gzip", "deflate"], names
+    assert not set(names) & set(api._CODINGS_REFUSED), api._CODINGS_REFUSED
+    for name in names:
+        raw = _Pieces(b"{}", coding=name)
+        assert api._read_capped(types.SimpleNamespace(raw=raw), 8,
+                                "an answer", "h") == b"{}", name
+
+
+def test_an_answer_in_br_or_zstd_is_refused_unread():
+    """urllib3 decodes br wherever a brotli package is installed - with no
+    limit under urllib3 1.26, nor under 2.7.0 with a Brotli older than
+    1.2 (read, not measured) - and zstd where urllib3 2 finds a zstd
+    module. Neither is asked for. Both sign-in sessions refuse an answer
+    whose Content-Encoding, in lower case, is either, before a byte of
+    its body is read past what came in with its head (the stand-in's
+    8 KiB), close it, and name the coding and the host alone - whether
+    urllib3 here would decode it or hand it over as it came. An empty one
+    is refused too. requests' own read of the same answer is set beside
+    where it was measured: it hands one over as it came where urllib3
+    does not decode its coding; where urllib3 decodes zstd it fails on
+    one labelled zstd that is not, and decodes a real one where Python's
+    own zstd module (3.14) imports; and it gives an empty one with a
+    Content-Length of 0 as empty. Through a brotli decoder it was not
+    measured: no brotli package here. A name urllib3 does not match -
+    "br " - and x-gzip are read as before
+    (test_both_sign_in_sessions_read_..., above). The reader itself asks
+    for nothing of a refused answer."""
+    if not _deps():
+        skip("solver deps not installed")
+    import random
+
+    import requests
+    from urllib3.response import HTTPResponse
+    api, gs = _api(), load("geetest_solver")
+    plain = random.Random(5150).randbytes(24000)
+    decoded = HTTPResponse.CONTENT_DECODERS
+
+    def get(session, wire):
+        session.mount("https://", Wires(wire))
+        try:
+            return session.get("https://answers.invalid/a", timeout=5).content
+        except Exception as e:  # noqa: BLE001
+            return e
+
+    def stock(wire):
+        # requests' own read leaves an answer it fails to decode open: it
+        # is closed here, on the way out.
+        s = requests.Session()
+        s.mount("https://", Wires(wire))
+        with s.get("https://answers.invalid/a", timeout=5, stream=True) as r:
+            try:
+                return r.content
+            except requests.exceptions.ContentDecodingError as e:
+                return e
+
+    def sized(line, payload):
+        return Wire(wire_head(line, b"Content-Length: %d" % len(payload)),
+                    payload, 1)
+
+    def chunked_empty(line):
+        return Wire(wire_head(line, b"Transfer-Encoding: chunked"),
+                    b"0" + CRLF + CRLF, 1)
+
+    def refused(name, wire):
+        for make in (api._legacy_session, gs.make_session):
+            w = wire()
+            got = get(make(), w)
+            # got is the error, alive here, so a close seen now is the
+            # session's own, not the answer's collection.
+            assert str(got) == ("an answer in a content coding not asked for "
+                                f"({name}) from answers.invalid"), (name, make, got)
+            assert type(got) is ValueError and w.taken <= 8192 and w.closed, (
+                name, make, type(got), w.taken, w.closed)
+
+    for line, name in ((b"Content-Encoding: br", "br"),
+                       (b"Content-Encoding: BR", "br"),
+                       (b"Content-Encoding: Br", "br"),
+                       (b"Content-Encoding: zstd", "zstd"),
+                       (b"Content-Encoding: ZSTD", "zstd")):
+        if name not in decoded:
+            assert stock(sized(line, plain)) == plain, line
+            assert stock(sized(line, b"")) == b"", line
+        elif name == "zstd":
+            got = stock(sized(line, plain))
+            assert isinstance(got, requests.exceptions.ContentDecodingError), (
+                line, got)
+            assert stock(sized(line, b"")) == b"", line
+        # requests' own read through a brotli decoder was not measured: no
+        # brotli package here, nor on the gate's legs.
+        refused(name, lambda: sized(line, plain))
+        refused(name, lambda: sized(line, b""))
+        refused(name, lambda: chunked_empty(line))
+
+    try:
+        from compression import zstd
+    except ImportError:          # before Python 3.14
+        zstd = None
+    if zstd is not None and "zstd" in decoded:
+        coded = zstd.compress(plain)
+        assert len(coded) > 8192, len(coded)
+        line = b"Content-Encoding: zstd"
+        assert stock(sized(line, coded)) == plain
+        refused("zstd", lambda: sized(line, coded))
+
+    for module in (api, gs):
+        for coding in ("br", "BR", "zstd", "Zstd"):
+            raw = _Pieces(b"{}", coding=coding)
+            try:
+                module._read_capped(types.SimpleNamespace(raw=raw), 8,
+                                    "an answer", "h")
+                raise AssertionError(f"{module.__name__}: {coding!r} was read")
+            except ValueError as e:
+                assert str(e) == ("an answer in a content coding not asked for "
+                                  f"({coding.lower()}) from h"), e
+            assert raw.asked == [], (module, coding, raw.asked)
+        for coding in ("br ", " zstd", "brotli", "x-gzip", "deflate",
+                       "identity", ""):
+            raw = _Pieces(b"{}", coding=coding)
+            assert module._read_capped(types.SimpleNamespace(raw=raw), 8,
+                                       "an answer", "h") == b"{}", (module, coding)
+
+
+def test_each_coding_urllib3_decodes_beside_gzip_and_deflate_is_refused():
+    """A tripwire. Each coding urllib3 decodes where the tests run, beside
+    gzip, x-gzip (its other name for gzip) and deflate, is one both
+    readers refuse, so that a coding a later urllib3 comes to decode fails
+    this until it is weighed. It sees only the decoders installed where it
+    runs: zstd at most on the gate's legs, br wherever a brotli package
+    is installed."""
+    if not _deps():
+        skip("solver deps not installed")
+    from urllib3.response import HTTPResponse
+    more = set(HTTPResponse.CONTENT_DECODERS) - {"gzip", "x-gzip", "deflate"}
+    for module in (_api(), load("geetest_solver")):
+        assert more <= set(module._CODINGS_REFUSED), (
+            module.__name__, sorted(more))
 
 
 def test_a_call_that_streams_on_the_login_session_reads_for_itself():

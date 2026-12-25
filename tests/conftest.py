@@ -195,3 +195,29 @@ class Wires:
 
     def close(self):
         pass
+
+
+class AsksForMore:
+    """For its duration, requests' default headers ask for br and zstd
+    as well as gzip and deflate - as they do with urllib3 2.7.0 on Python
+    3.14 once a brotli package is installed (Home Assistant's images
+    install one) - so that a session setting no Accept-Encoding of its
+    own sends that."""
+
+    ASKED = "gzip, deflate, br, zstd"
+
+    def __enter__(self):
+        import requests.sessions
+        self.module = requests.sessions
+        self.orig = requests.sessions.default_headers
+
+        def default_headers():
+            headers = self.orig()
+            headers["Accept-Encoding"] = self.ASKED
+            return headers
+
+        self.module.default_headers = default_headers
+        return self
+
+    def __exit__(self, *exc):
+        self.module.default_headers = self.orig
