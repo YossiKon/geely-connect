@@ -565,10 +565,11 @@ def _gzip_with_extra(data, extra):
 def _answers():
     """Answers as a server may send them, each a function that gives a
     fresh wire: in Content-Length, in chunks and to the close, compressed -
-    one decoding past a single read, one whose header runs past one -
-    with and without a charset, an error status, an empty body - and broken
-    in the middle by a timeout, a reset connection or a TLS failure, cut
-    short of its length, or not in the encoding it names."""
+    one decoding past a single read, one whose header runs past one - or
+    in one coding urllib3 does not decode, with and without a charset, an
+    error status, an empty body - and broken in the middle by a timeout, a
+    reset connection or a TLS failure, cut short of its length, or not in
+    the encoding it names."""
     import gzip
     import ssl
 
@@ -603,6 +604,9 @@ def _answers():
         "gzip whose header runs past one read": sized(
             b"Content-Type: application/json", b"Content-Encoding: gzip",
             payload=_gzip_with_extra(body, 20000)),
+        # One coding, a name urllib3 has no decoder for: taken as it came.
+        "identity": sized(b"Content-Encoding: identity"),
+        "a coding urllib3 does not know": sized(b"Content-Encoding: utf-8"),
         "in chunks": lambda: Wire(wire_head(b"Transfer-Encoding: chunked"), chunks, 1),
         "to the close": lambda: Wire(wire_head(b"Connection: close"), body, 1),
         "an error status": sized(b"Content-Type: text/html", payload=b"<b>busy</b>",
@@ -791,30 +795,154 @@ def test_an_empty_read_before_the_end_does_not_end_the_answer():
     decodes to nothing - a compressed answer's header, say - comes back
     empty before the end of the answer (test_both_sign_in_sessions_...'s
     gzip whose header runs past one read, on 1.26). Both readers go on
-    to the end of the stream, which closes it, and keep the rest."""
+    to the end of the stream, which closes it, and keep the rest. Each
+    read asks for 1 KiB: urllib3 1.26 decodes the whole of a raw read
+    before it hands any over - of 1 KiB of gzip or deflate, 1,056,768
+    bytes at most in the measure here."""
     if not _deps():
         skip("solver deps not installed")
 
-    class Pieces:
-        def __init__(self, *pieces):
-            self.pieces = list(pieces)
-
-        def read(self, amt=None, decode_content=True):
-            return self.pieces.pop(0) if self.pieces else b""
-
-        @property
-        def closed(self):
-            return not self.pieces
-
     for module in (_api(), load("geetest_solver")):
-        r = types.SimpleNamespace(raw=Pieces(b"ab", b"", b"", b"cd"))
+        assert module._READ_BYTES == 1 << 10, module
+        raw = _Pieces(b"ab", b"", b"", b"cd")
+        r = types.SimpleNamespace(raw=raw)
         assert module._read_capped(r, 8, "an answer", "h") == b"abcd", module
-        r = types.SimpleNamespace(raw=Pieces(b"abcd", b"", b"efgh", b"i"))
+        # Four pieces, and the empty read that finds the stream closed.
+        assert raw.asked == [1 << 10] * 5, (module, raw.asked)
+        r = types.SimpleNamespace(raw=_Pieces(b"abcd", b"", b"efgh", b"i"))
         try:
             module._read_capped(r, 8, "an answer", "h")
             raise AssertionError(f"{module.__name__}: 9 bytes kept of 8")
         except ValueError as e:
             assert str(e) == "an answer over 8 bytes from h", e
+
+
+class _Pieces:
+    """Stands in for urllib3's answer under _read_capped: its reads hand
+    out `pieces` in turn, recording the size each asked for, and it is
+    closed once they are all out. `coding` is its Content-Encoding, looked
+    up as urllib3 looks it up, in lower case."""
+
+    def __init__(self, *pieces, coding=None):
+        self.pieces, self.asked = list(pieces), []
+        self.headers = {} if coding is None else {"content-encoding": coding}
+
+    def read(self, amt=None, decode_content=True):
+        self.asked.append(amt)
+        return self.pieces.pop(0) if self.pieces else b""
+
+    @property
+    def closed(self):
+        return not self.pieces
+
+
+def _listed(plain):
+    """plain in a list of content codings, as a server would send it that
+    applies each coding it lists: {its Content-Encoding lines: its body}.
+    urllib3 decodes the last listed first, and a name it does not know
+    (none, identity) as deflate, so that requests' own read gives plain
+    back whole from every one."""
+    import gzip
+    import zlib
+
+    gz, df = gzip.compress, (lambda b: zlib.compress(b, 9))
+    return {
+        (b"Content-Encoding: gzip, gzip",): gz(gz(plain)),
+        (b"Content-Encoding: gzip,gzip",): gz(gz(plain)),
+        (b"Content-Encoding: GZIP, Gzip",): gz(gz(plain)),
+        (b"Content-Encoding: gzip", b"Content-Encoding: gzip"): gz(gz(plain)),
+        (b"Content-Encoding: deflate, gzip",): gz(df(plain)),
+        (b"Content-Encoding: gzip,",): df(gz(plain)),
+        (b"Content-Encoding: gzip, identity",): df(gz(plain)),
+    }
+
+
+def test_an_answer_in_more_than_one_coding_is_refused_unread():
+    """urllib3 decodes an answer's content codings one inside another:
+    with urllib3 1.26, which Home Assistant 2025.6 and older install,
+    266 bytes of gzip within gzip open to 64 MiB in one read. Both sign-in
+    sessions refuse an answer whose Content-Encoding lists more than one -
+    a comma in it, two header lines joined as urllib3 joins them, a name
+    urllib3 does not know as one of them - before a byte of its body is
+    read past what came in with its head (the stand-in's 8 KiB), close
+    it, and name the host alone. Each body here is benign and coded as
+    listed, past one read buffer, and requests' own read decodes it whole;
+    over this body coded once, each of these lists fails requests' own
+    read already. A list naming no coding urllib3 decodes - "identity,
+    identity" - requests reads as it came, and an empty answer under each
+    of these lists as empty; both are refused as well. The reader itself
+    asks for nothing of such an answer."""
+    if not _deps():
+        skip("solver deps not installed")
+    import random
+    import zlib
+
+    import requests
+    api, gs = _api(), load("geetest_solver")
+    plain = random.Random(5150).randbytes(24000)
+
+    def get(session, wire):
+        session.mount("https://", Wires(wire))
+        try:
+            return session.get("https://answers.invalid/a", timeout=5).content
+        except Exception as e:  # noqa: BLE001
+            return e
+
+    def wire(lines, payload):
+        return Wire(wire_head(*lines, b"Content-Length: %d" % len(payload)),
+                    payload, 1)
+
+    def refused(lines, body):
+        for make in (api._legacy_session, gs.make_session):
+            w = wire(lines, body)
+            got = get(make(), w)
+            # got is the error, alive here, so a close seen now is the
+            # session's own, not the answer's collection.
+            assert str(got) == ("an answer in more than one content coding "
+                                "from answers.invalid"), (lines, make, got)
+            assert type(got) is ValueError and w.taken <= 8192 and w.closed, (
+                lines, make, type(got), w.taken, w.closed)
+
+    for lines, body in _listed(plain).items():
+        assert len(body) > 8192, (lines, len(body))
+        assert get(requests.Session(), wire(lines, body)) == plain, lines
+        # Over a single coding the list fails requests' own read, which
+        # leaves that answer open: it is closed here, on the way out.
+        stock = requests.Session()
+        stock.mount("https://", Wires(wire(lines, zlib.compress(plain, 9))))
+        with stock.get("https://answers.invalid/a", timeout=5, stream=True) as r:
+            try:
+                r.content  # noqa: B018 - the read is the check
+            except requests.exceptions.ContentDecodingError:
+                pass
+            else:
+                raise AssertionError(f"{lines}: one coding read as a list")
+        refused(lines, body)
+
+    for lines in ((b"Content-Encoding: identity, identity",),
+                  (b"Content-Encoding: identity", b"Content-Encoding: identity"),
+                  (b"Content-Encoding: utf-8, identity",),
+                  (b"Content-Encoding: ,",)):
+        assert get(requests.Session(), wire(lines, plain)) == plain, lines
+        refused(lines, plain)
+
+    for lines in _listed(plain):
+        assert get(requests.Session(), wire(lines, b"")) == b"", lines
+        refused(lines, b"")
+
+    for module in (api, gs):
+        for coding in ("gzip, gzip", "gzip,", ","):
+            raw = _Pieces(b"{}", coding=coding)
+            try:
+                module._read_capped(types.SimpleNamespace(raw=raw), 8,
+                                    "an answer", "h")
+                raise AssertionError(f"{module.__name__}: {coding!r} was read")
+            except ValueError as e:
+                assert str(e) == "an answer in more than one content coding from h", e
+            assert raw.asked == [], (module, coding, raw.asked)
+        raw = _Pieces(b"{}", coding="gzip")
+        assert module._read_capped(types.SimpleNamespace(raw=raw), 8,
+                                   "an answer", "h") == b"{}", module
 
 
 def test_a_call_that_streams_on_the_login_session_reads_for_itself():

@@ -141,37 +141,61 @@ class _RefuseOffHttpsAdapter(requests.adapters.HTTPAdapter):
 # Pillow.
 _ANSWER_MAX_BYTES = 1 << 20
 
+# How much one read asks urllib3 for. urllib3 1.26 decodes the whole of a
+# raw read before it hands any of it over: 1 KiB of gzip or deflate opened
+# to 1,056,768 bytes at most in the measure here, where 10 KiB opened to
+# about 10.5 MB.
+_READ_BYTES = 1 << 10
+
 
 def _read_capped(r: requests.Response, cap: int, what: str, host: str) -> bytes:
     """The body of r, keeping at most cap bytes; past that, a ValueError
     naming what was refused, the cap and the host, never the URL, whose
     query may carry the captcha's proof.
 
-    Read with urllib3's read(), counted as it is decoded: requests'
-    iter_content() goes through urllib3's own chunk parser, which (in
-    urllib3 2.7.0, as read here) reads a chunk's size line to its end,
-    however long; read() leaves the chunks to http.client, which refuses
-    a size line past 64 KiB. What decodes to nothing - the framing, a
-    compressed answer's header - is not counted. With urllib3 1.26, which
-    Home Assistant 2025.6 and older install, one read decodes the whole of
-    its raw read before it is counted - 266 bytes of gzip within gzip gave
-    64 MiB in one read, where urllib3 2.7.0 gives 10 KiB a read (the
-    releases between were not measured) - and a read can come back empty
-    before the end, so the answer ends when its stream is closed, not at
-    the first empty read. A read's failure is raised with the requests
-    exception class iter_content() raises for it (a broken chunked answer
-    is worded by http.client), so a timeout or a TLS failure in the
-    middle of an answer is still a ConnectionError."""
+    An answer in more than one content coding - a comma in its
+    Content-Encoding as urllib3 reads it, repeated header lines joined -
+    is refused as well, before its body is read. urllib3 decodes the
+    listed codings one inside another once one of them is a coding it
+    decodes, a name it does not know among them as deflate: with urllib3
+    1.26, which Home Assistant 2025.6 and older install, 266 bytes of
+    gzip within gzip gave 64 MiB in one read, and 254 bytes listed as
+    "gzip," as much. A list naming no coding urllib3 decodes, such as
+    "identity, identity", requests reads as it came; it is refused here
+    all the same.
+
+    Read with urllib3's read(), _READ_BYTES at a time, counted as it is
+    decoded: requests' iter_content() goes through urllib3's own chunk
+    parser, which (in urllib3 2.7.0, as read here) reads a chunk's size
+    line to its end, however long; read() leaves the chunks to
+    http.client, which refuses a size line past 64 KiB. What decodes to
+    nothing - the framing, a compressed answer's header - is not counted.
+    With urllib3 1.26 a read decodes the whole of its raw read before it
+    is counted: of gzip or deflate, 1,056,768 bytes at most in the
+    measure here, where urllib3 2.7.0 gave the 1 KiB asked (the releases
+    between were not measured). Not bound so (read, not measured): 1.26's
+    deflate decoder keeps what it reads while it decodes nothing and, at
+    its first error, decodes all it kept again as raw deflate, in one
+    read; and brotli, which urllib3 asks for and decodes wherever a
+    brotli package is installed, has no limit with 1.26, nor with 2.7.0
+    under a Brotli older than 1.2. With urllib3 1.26 a read can also come
+    back empty before the end, so the answer ends when its stream is
+    closed, not at the first empty read. A read's failure is raised with
+    the requests exception class iter_content() raises for it (a broken
+    chunked answer is worded by http.client), so a timeout or a TLS
+    failure in the middle of an answer is still a ConnectionError."""
     from requests.exceptions import (
         ChunkedEncodingError, ConnectionError as RequestsConnectionError,
         ContentDecodingError, SSLError as RequestsSSLError)
     from urllib3.exceptions import (DecodeError, ProtocolError,
                                     ReadTimeoutError, SSLError)
 
+    if "," in (r.raw.headers.get("content-encoding") or ""):
+        raise ValueError(f"{what} in more than one content coding from {host}")
     got = bytearray()
     try:
         while True:
-            chunk = r.raw.read(10 * 1024, decode_content=True)
+            chunk = r.raw.read(_READ_BYTES, decode_content=True)
             if chunk:
                 got += chunk
                 if len(got) > cap:

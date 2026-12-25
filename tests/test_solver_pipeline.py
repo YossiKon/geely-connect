@@ -32,10 +32,11 @@ def _solver():
 
 class _Body:
     """An answer's body as urllib3 hands it over: read() in pieces, and
-    closed once they are all taken."""
+    closed once they are all taken; its headers name no coding."""
 
     def __init__(self, data):
         self._data, self._at = data, 0
+        self.headers = {}
 
     def read(self, amt=None, decode_content=True):
         end = None if amt is None else self._at + amt
@@ -739,3 +740,43 @@ def test_a_compressed_picture_is_counted_as_it_is_decoded():
     s = gs.make_session()
     s.mount("https://", _Wires(gzipped(b"PICTURE")))
     assert gs.fetch_image(s, ["static.geetest.com"], "/bg.png") == b"PICTURE"
+
+
+def test_a_picture_in_more_than_one_coding_is_refused_unread():
+    """A picture read for itself (stream=True) goes through the same
+    reader: one whose Content-Encoding lists more than one coding - gzip
+    within gzip, 266 bytes of which urllib3 1.26 opened to 64 MiB in one
+    read - is refused from each host before its body is read past its
+    head's buffer (the stand-in's 8 KiB), and closed - each answer kept
+    alive here, so that only a close shows as one, not the answer's
+    collection. requests' own read decodes this one whole. Through the
+    same stand-in as above."""
+    import gzip
+    import random
+
+    gs = _solver()
+    import requests
+    picture = random.Random(5150).randbytes(24000)
+    twice = gzip.compress(gzip.compress(picture))
+    assert len(twice) > 8192, len(twice)
+
+    def listed():
+        return _Wire(_head(b"Content-Encoding: gzip, gzip",
+                           b"Content-Length: %d" % len(twice)), twice, 1)
+
+    s = requests.Session()
+    s.mount("https://", _Wires(listed()))
+    assert s.get("https://static.geetest.com/bg.png", timeout=5).content == picture
+    s = gs.make_session()
+    kept = []
+    s.hooks["response"].append(lambda r, *a, **kw: kept.append(r))
+    tls = _Wires(listed(), listed())
+    s.mount("https://", tls)
+    try:
+        gs.fetch_image(s, ["static.geetest.com"], "/bg.png")
+        raise AssertionError("a picture in two codings was taken")
+    except RuntimeError as e:
+        assert str(e) == ("image fetch failed: a picture in more than one "
+                          "content coding from captcha4.geely.com"), e
+    assert len(kept) == 2 and [(w.taken <= 8192, w.closed) for w in tls.wires] == [
+        (True, True)] * 2, (len(kept), [(w.taken, w.closed) for w in tls.wires])
