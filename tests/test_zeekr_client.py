@@ -27,6 +27,9 @@ from cryptography.x509.oid import NameOID
 from conftest import FAKE_VIN, load
 
 zc = load("zeekr_client")
+# api.py keeps the answer time and the class every connection here reads
+# its answers through (_AnswerInTime).
+_API = load("api")
 
 # The account's legacy-platform VIN, replaced with a fake one (the original
 # capture contained a personal VIN and is not committed).
@@ -1008,9 +1011,10 @@ def test_an_answer_is_read_for_a_minute_at_most():
     read whole. Through the real client and http.client, against the TLS
     mock, the minute made half a second: forty pieces at 0.1 s would take
     four."""
-    assert zc._ANSWER_SECONDS == 60, zc._ANSWER_SECONDS
+    assert _API._ANSWER_SECONDS == 60, _API._ANSWER_SECONDS
+    assert zc._AnswerInTime is _API._AnswerInTime
     srv, url, tmp = _start_mock()
-    saved = zc._ANSWER_SECONDS
+    saved = _API._ANSWER_SECONDS
     try:
         client = zc.ZeekrClient("user@example.com", "pw", gateway=url)
         hdrs = zc.idaas_headers("GET", "/drip", b"")
@@ -1021,7 +1025,7 @@ def test_an_answer_is_read_for_a_minute_at_most():
             "_request": lambda p: client._request("GET", p),
         }
         for name, call in calls.items():
-            zc._ANSWER_SECONDS = 0.5
+            _API._ANSWER_SECONDS = 0.5
             for part in ("status", "headers", "length", "chunked", "close", "interim"):
                 began = time.monotonic()
                 err = _refused(call, f"/drip/{part}/40")
@@ -1030,63 +1034,13 @@ def test_an_answer_is_read_for_a_minute_at_most():
                 assert str(err) == ("an answer still arriving after 0.5 s "
                                     "was not read further"), (name, part, err)
                 assert 0.5 <= took < 2.5, (name, part, took)
-            zc._ANSWER_SECONDS = 3
+            _API._ANSWER_SECONDS = 3
             got = call("/drip/length/5")
             assert got == json.loads(_sized_answer(200)), (name, got)
     finally:
-        zc._ANSWER_SECONDS = saved
+        _API._ANSWER_SECONDS = saved
         _EXPECTED_SIGS.clear()
         _stop_mock(srv, tmp)
-
-
-def test_no_read_is_begun_once_the_answer_s_time_is_up():
-    """_ReadsInTime checks the time before it asks its socket's reader for
-    anything, counting from when it was made - as the request was sent -
-    not from the first byte; and closing it closes that reader."""
-
-    class _Reader:
-        def __init__(self, first_wait=0.0):
-            self.reads = 0
-            self.closed = False
-            self._first_wait = first_wait
-
-        def readinto(self, buffer):
-            if not self.reads:
-                time.sleep(self._first_wait)
-            self.reads += 1
-            buffer[:1] = b"x"
-            return 1
-
-        def close(self):
-            self.closed = True
-
-    def refused(reads):
-        try:
-            reads.readinto(bytearray(4))
-        except TimeoutError as e:
-            return str(e)
-        raise AssertionError("a read was begun past the answer's time")
-
-    saved = zc._ANSWER_SECONDS
-    try:
-        zc._ANSWER_SECONDS = 1
-        beneath = _Reader()
-        reads = zc._ReadsInTime(beneath)
-        assert reads.readinto(bytearray(4)) == 1 and beneath.reads == 1
-        time.sleep(1.1)
-        assert refused(reads) == ("an answer still arriving after 1 s "
-                                  "was not read further")
-        assert beneath.reads == 1
-        reads.close()
-        assert beneath.closed and reads.closed
-        # A first read that took the whole time leaves none for a second.
-        beneath = _Reader(first_wait=1.1)
-        reads = zc._ReadsInTime(beneath)
-        assert reads.readinto(bytearray(4)) == 1
-        refused(reads)
-        assert beneath.reads == 1
-    finally:
-        zc._ANSWER_SECONDS = saved
 
 
 def test_tsp_gateway_http_500():

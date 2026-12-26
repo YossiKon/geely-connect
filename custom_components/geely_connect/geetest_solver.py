@@ -38,6 +38,7 @@ shape exactly. Once `pass_token` is returned, can be fed straight into
 """
 from __future__ import annotations
 
+import http.client
 import json
 import random
 import re
@@ -52,6 +53,7 @@ import io
 
 import numpy as np
 import requests
+from urllib3 import connectionpool
 from PIL import Image, UnidentifiedImageError
 
 from Crypto.Cipher import AES, PKCS1_v1_5
@@ -93,6 +95,71 @@ GEELY_WZ = "7eb32de3afb26299903b0e5bfaee17ab!!3a304286ca668d724d20f4ae2edf4481"
 
 # ---------- HTTP session (Geely needs OpenSSL legacy renegotiation) ----------
 
+# The most time one answer has, from when its request was sent: 60 s, as in
+# api.py (_ANSWER_SECONDS), whose _ReadsInTime and _AnswerInTime the two
+# classes below copy, as _read_capped further down copies api.py's - this
+# module also runs on its own, as a script. Every https connection of the
+# solver's session reads its answers through _AnswerInTime (the pool below),
+# so no read of an answer is begun once this long has passed since its
+# request: not in its status line, its headers, interim answers (100
+# Continue), its body or a chunked trailer.
+# Each read still waits up to the call's timeout, 15 s. Before, that was the
+# only bound: 25 bytes sent 2 s apart were read for 50 s, with urllib3
+# 1.26.20 and 2.7.0 alike. urllib3 takes the TimeoutError for its own read
+# timeout, as it takes a read that timed out: before the headers are read,
+# requests' ReadTimeout; after, _read_capped's ConnectionError. The time is
+# each answer's: fetch_image gives each host its own. Through a proxy,
+# requests opens its connections in a manager of its own, which neither the
+# session's context nor this time reaches - the context did not before
+# either.
+_ANSWER_SECONDS = 60
+
+
+class _ReadsInTime(io.RawIOBase):
+    """The socket reads of one answer, none begun once _ANSWER_SECONDS have
+    passed since the answer was made - in getresponse(), once the request
+    was sent - with a TimeoutError then, the class a read that times out
+    raises."""
+
+    def __init__(self, raw: io.RawIOBase) -> None:
+        super().__init__()
+        self._raw = raw
+        self._ends = time.monotonic() + _ANSWER_SECONDS
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int | None:
+        if time.monotonic() >= self._ends:
+            raise TimeoutError(f"an answer still arriving after {_ANSWER_SECONDS} s "
+                               "was not read further")
+        return self._raw.readinto(buffer)
+
+    def close(self) -> None:
+        self._raw.close()
+        super().close()
+
+
+class _AnswerInTime(http.client.HTTPResponse):
+    """http.client's answer with its socket read through _ReadsInTime."""
+
+    def __init__(self, sock, *args, **kwargs) -> None:
+        super().__init__(sock, *args, **kwargs)
+        self.fp = io.BufferedReader(_ReadsInTime(self.fp.detach()))
+
+
+class HTTPSConnectionPool(connectionpool.HTTPSConnectionPool):
+    """urllib3's pool, each new connection's answers read through
+    _AnswerInTime. Named as urllib3's, which names the pool in its errors,
+    and the connection left urllib3's, which its errors print: their words
+    stay as they were."""
+
+    def _new_conn(self):
+        conn = super()._new_conn()
+        conn.response_class = _AnswerInTime
+        return conn
+
+
 class _LegacyRenegAdapter(requests.adapters.HTTPAdapter):
     def init_poolmanager(self, *a, **kw):
         import ssl as _ssl
@@ -114,7 +181,11 @@ class _LegacyRenegAdapter(requests.adapters.HTTPAdapter):
         ctx.check_hostname = True
         ctx.verify_mode = _ssl.CERT_REQUIRED
         kw["ssl_context"] = ctx
-        return super().init_poolmanager(*a, **kw)
+        super().init_poolmanager(*a, **kw)
+        # The manager's own dict: urllib3's default stays as it is.
+        self.poolmanager.pool_classes_by_scheme = {
+            **self.poolmanager.pool_classes_by_scheme,
+            "https": HTTPSConnectionPool}
 
 
 class _RefuseOffHttpsAdapter(requests.adapters.HTTPAdapter):
@@ -197,10 +268,11 @@ def _read_capped(r: requests.Response, cap: int, what: str, host: str) -> bytes:
     http.client, which refuses a size line past 64 KiB. What decodes to
     nothing - the framing, a compressed answer's header - is not counted,
     so the cap bounds what is kept, not what is read: a gzip answer that
-    decodes to nothing is read to its end, however long, in little
-    memory - 0.2 MiB at most for 8 MiB here - and with urllib3 2.7.0
-    within one read, which reads on until a read's worth has decoded or
-    the answer ends. With urllib3 1.26 a read decodes the whole of its
+    decodes to nothing is read to its end or until _ANSWER_SECONDS have
+    passed since its request, in little memory - 0.2 MiB at most for
+    8 MiB here - and with urllib3 2.7.0 within one read, which reads on
+    until a read's worth has decoded or the answer ends. With urllib3 1.26
+    a read decodes the whole of its
     raw read before it is counted: of gzip, 1,056,768 bytes at most in
     the measure here, where urllib3 2.7.0 gave the 1 KiB asked (the
     releases between were not measured). With urllib3 1.26 a read can

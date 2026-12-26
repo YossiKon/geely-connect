@@ -6,10 +6,12 @@ found by the next new user, not by anyone's running install.
 """
 import asyncio
 import base64
+import contextlib
 import hashlib
 import hmac
 import json
 import os
+import shutil
 import tempfile
 import types
 
@@ -1305,6 +1307,380 @@ def test_the_code_send_still_fails_fast_on_a_captcha_host_that_stops_answering()
         assert made == []
     finally:
         gs.make_session = real
+
+
+# ------------------------------------------------------- an answer's time ---
+
+_DRIP_BODY = json.dumps({"code": "1000", "pad": "p" * 100}).encode()
+
+
+class _Dripper:
+    """A local TLS server (127.0.0.1, a certificate made for the test) for
+    the sign-in sessions' answer time. /ok answers at once and keeps the
+    connection open; /drip/<part>/<count> sends an answer of _DRIP_BODY
+    whose part comes a piece each 0.1 s for `count` pieces, then the rest,
+    and closes: "status" from the status line's start, "headers" from a
+    header line's, "length", "chunked" or "close" from a body framed so,
+    "interim" as `count` interim answers (100 Continue) before it, and
+    "trailer" as `count` lines of a chunked answer's trailer. With "/keep"
+    after it, the answer leaves out "Connection: close" and the connection
+    is read on, as after /ok. It stops once a write fails, as one does soon
+    after the client lets the connection go. `accepted` counts the
+    connections it took."""
+
+    def __init__(self):
+        import datetime as dt
+        import ipaddress
+        import socket
+        import ssl
+        import threading
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        from cryptography.x509.oid import NameOID
+
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1")])
+        now = dt.datetime.now(dt.timezone.utc)
+        cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+                .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                .not_valid_before(now - dt.timedelta(days=1))
+                .not_valid_after(now + dt.timedelta(days=1))
+                .add_extension(x509.BasicConstraints(ca=True, path_length=None),
+                               critical=True)
+                .add_extension(x509.SubjectAlternativeName(
+                    [x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
+                .sign(key, hashes.SHA256()))
+        self.tmp = tempfile.mkdtemp(prefix="geely-time-")
+        self.cert = os.path.join(self.tmp, "cert.pem")
+        key_path = os.path.join(self.tmp, "key.pem")
+        with open(self.cert, "wb") as f:
+            f.write(cert.public_bytes(serialization.Encoding.PEM))
+        with open(key_path, "wb") as f:
+            f.write(key.private_bytes(serialization.Encoding.PEM,
+                                      serialization.PrivateFormat.TraditionalOpenSSL,
+                                      serialization.NoEncryption()))
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(self.cert, key_path)
+        self.accepted = 0
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(16)
+        self.port = self.sock.getsockname()[1]
+        self.url = f"https://127.0.0.1:{self.port}"
+
+        def accept():
+            while True:
+                try:
+                    raw, _ = self.sock.accept()
+                except OSError:
+                    return  # closed
+                self.accepted += 1
+                try:
+                    conn = ctx.wrap_socket(raw, server_side=True)
+                except OSError:
+                    raw.close()
+                    continue
+                threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
+
+        threading.Thread(target=accept, daemon=True).start()
+
+    @staticmethod
+    def _dripped(part, count, keep=False):
+        """(first, pieces, rest) of the answer whose `part` drips."""
+        framing = {"chunked": [b"Transfer-Encoding: chunked"],
+                   "trailer": [b"Transfer-Encoding: chunked"], "close": []}.get(
+            part, [b"Content-Length: %d" % len(_DRIP_BODY)])
+        head = CRLF.join([b"HTTP/1.1 200 X", *framing, b"X-Pad: " + b"p" * 100,
+                          *([] if keep else [b"Connection: close"]), b"", b""])
+        body = _DRIP_BODY
+        if part in ("chunked", "trailer"):
+            body = b"%x" % len(body) + CRLF + body + CRLF + b"0" + CRLF
+            body += b"" if part == "trailer" else CRLF
+        answer = head + body
+        if part == "interim":
+            return b"", [b"HTTP/1.1 100 Continue" + CRLF + CRLF] * count, answer
+        if part == "trailer":
+            return answer, [b"X-Trailer: t" + CRLF] * count, CRLF
+        start = {"status": 0, "headers": answer.index(b"X-Pad")}.get(part, len(head))
+        return (answer[:start], [answer[i:i + 1] for i in range(start, start + count)],
+                answer[start + count:])
+
+    def _serve(self, conn):
+        import time
+        try:
+            got = b""
+            while True:
+                while CRLF + CRLF not in got:
+                    piece = conn.recv(4096)
+                    if not piece:
+                        return
+                    got += piece
+                request, _, got = got.partition(CRLF + CRLF)
+                bits = request.split(b" ", 2)[1].decode().strip("/").split("/")
+                if bits[0] == "ok":
+                    conn.sendall(CRLF.join([b"HTTP/1.1 200 X", b"Content-Length: %d"
+                                            % len(_DRIP_BODY), b"", b""]) + _DRIP_BODY)
+                    continue
+                keep = bits[3:] == ["keep"]
+                first, pieces, rest = self._dripped(bits[1], int(bits[2]), keep)
+                conn.sendall(first)
+                for piece in pieces:
+                    time.sleep(0.1)
+                    conn.sendall(piece)
+                conn.sendall(rest)
+                if not keep:
+                    return
+        except OSError:
+            pass  # the client let the connection go
+        finally:
+            try:
+                conn.close()
+            except OSError:
+                pass
+
+    def trusted(self, session):
+        """`session` with this server's certificate trusted on the context
+        its https adapter made. The name is matched by urllib3 against the
+        certificate's address, as it does for an address in a URL, so the
+        context's own check is set aside; the certificate is still verified."""
+        import ssl
+        pool_kw = session.get_adapter(self.url).poolmanager.connection_pool_kw
+        ctx = pool_kw["ssl_context"]
+        ctx.check_hostname = False
+        ctx.load_verify_locations(cafile=self.cert)
+        assert ctx.verify_mode == ssl.CERT_REQUIRED
+        return session
+
+    def close(self):
+        self.sock.close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+@contextlib.contextmanager
+def _answer_seconds(module, seconds):
+    """module._ANSWER_SECONDS made `seconds` for the calls inside: an
+    answer takes its time as its request is sent."""
+    saved = module._ANSWER_SECONDS
+    module._ANSWER_SECONDS = seconds
+    try:
+        yield
+    finally:
+        module._ANSWER_SECONDS = saved
+
+
+def test_a_sign_in_answer_is_let_go_a_minute_after_its_request():
+    """Each read on the two sign-in sessions waits up to the call's timeout
+    (20 s on the login session, 15 s on the captcha's), so an answer that
+    came a byte at a time, each well within that, was read for as long as
+    it kept coming, and so were interim answers (100 Continue) and a
+    chunked answer's trailer, which http.client reads one after another
+    with no count. Now none is read further once _ANSWER_SECONDS have
+    passed since its request was sent: in its status line, its headers or
+    interim answers, requests' ReadTimeout, and in its body however framed
+    or its trailer, _read_capped's ConnectionError - the class and the
+    words of a read that timed out, the pool named as urllib3's. One that
+    comes slowly but ends in time is read whole. Through the real sessions
+    and adapters, urllib3 and http.client, against a local TLS server; the
+    minute made half a second, forty pieces at 0.1 s taking four. Each case
+    starts on a connection already open, so the time measured is the
+    answer's, and only the cut answer has the half second."""
+    if not _deps():
+        skip("solver deps not installed")
+    import time
+
+    import requests
+    api = _api()
+    gs = load("geetest_solver")
+    assert api._ANSWER_SECONDS == gs._ANSWER_SECONDS == 60
+    server = _Dripper()
+    try:
+        for name, make, module in (("login", api._legacy_session, api),
+                                   ("captcha", gs.make_session, gs)):
+            s = server.trusted(make())
+            for part in ("status", "headers", "interim",
+                         "length", "chunked", "close", "trailer"):
+                # A cut answer takes its connection with it: this opens the
+                # next one, in an answer's usual time.
+                assert s.get(server.url + "/ok", timeout=5).content == _DRIP_BODY
+                with _answer_seconds(module, 0.5):
+                    began = time.monotonic()
+                    try:
+                        s.get(f"{server.url}/drip/{part}/40", timeout=5)
+                        raise AssertionError(f"{name}: /drip/{part}/40 was read")
+                    except requests.exceptions.RequestException as e:
+                        err = e
+                    took = time.monotonic() - began
+                head = part in ("status", "headers", "interim")
+                assert type(err) is (requests.exceptions.ReadTimeout if head else
+                                     requests.exceptions.ConnectionError), (name, part, err)
+                assert str(err) == (
+                    f"HTTPSConnectionPool(host='127.0.0.1', port={server.port}): "
+                    "Read timed out." + (" (read timeout=5)" if head else "")), (
+                        name, part, str(err))
+                # Read whole, the forty pieces would take four seconds.
+                assert 0.5 <= took < 3.5, (name, part, took)
+            with _answer_seconds(module, 3):
+                got = s.get(server.url + "/drip/length/5", timeout=5)
+            assert got.status_code == 200 and got.content == _DRIP_BODY, (name, got)
+            s.close()
+    finally:
+        server.close()
+
+
+def test_a_sign_in_session_keeps_its_connection_and_a_cut_answer_ends_one():
+    """The answer time is each answer's, from its own request: two answers
+    on one connection are read as before, the connection kept between
+    them, and so is a slow answer that ends in time. An answer cut at the
+    time takes its connection with it - each cut one here leaves its
+    connection open, as an answer may, and is still arriving, so only the
+    cut ends it - and the next call opens another and reads its own answer
+    whole, not the rest of the cut one. A captcha picture read for itself
+    (fetch_image, stream=True) is let go as well, and fetch_image then
+    fails as for a host that stopped answering."""
+    if not _deps():
+        skip("solver deps not installed")
+    import requests
+    api = _api()
+    gs = load("geetest_solver")
+    server = _Dripper()
+    saved = gs._FALLBACK_CAPTCHA_HOST
+    try:
+        for make, module in ((api._legacy_session, api), (gs.make_session, gs)):
+            s = server.trusted(make())
+            before = server.accepted
+            for _ in range(2):
+                assert s.get(server.url + "/ok", timeout=5).content == _DRIP_BODY
+            assert server.accepted == before + 1, server.accepted - before
+            # Not cut, an answer from /keep leaves its connection to the
+            # next call: the new connections below are the cuts' doing.
+            got = s.get(f"{server.url}/drip/length/2/keep", timeout=5)
+            assert got.content == _DRIP_BODY, got
+            assert s.get(server.url + "/ok", timeout=5).content == _DRIP_BODY
+            assert server.accepted == before + 1, server.accepted - before
+            for opened, (part, error) in enumerate((
+                    ("status", requests.exceptions.ReadTimeout),
+                    ("length", requests.exceptions.ConnectionError),
+                    ("trailer", requests.exceptions.ConnectionError)), start=2):
+                with _answer_seconds(module, 0.5):
+                    try:
+                        s.get(f"{server.url}/drip/{part}/40/keep", timeout=5)
+                        raise AssertionError(f"/drip/{part}/40/keep was read")
+                    except requests.exceptions.RequestException as e:
+                        assert type(e) is error, (part, e)
+                assert s.get(server.url + "/ok", timeout=5).content == _DRIP_BODY
+                assert server.accepted == before + opened, (part, server.accepted - before)
+            s.close()
+        # The picture: the session's fallback host made the local server's.
+        gs._FALLBACK_CAPTCHA_HOST = f"127.0.0.1:{server.port}"
+        s = server.trusted(gs.make_session())
+        try:
+            with _answer_seconds(gs, 0.5):
+                gs.fetch_image(s, [], "drip/length/40")
+            raise AssertionError("a picture past its time was taken")
+        except RuntimeError as e:
+            assert str(e) == ("image fetch failed: HTTPSConnectionPool(host="
+                              f"'127.0.0.1', port={server.port}): Read timed out."), str(e)
+        s.close()
+    finally:
+        gs._FALLBACK_CAPTCHA_HOST = saved
+        server.close()
+
+
+def test_a_refused_connection_is_worded_as_through_a_plain_session():
+    """urllib3 names its pool in the words of its errors and prints the
+    connection: the sign-in sessions' pool keeps the name of urllib3's and
+    their connections stay urllib3's own, so a connection refused reads
+    through each of them word for word as through a plain requests
+    session (an object's address in urllib3 1.26's words aside)."""
+    if not _deps():
+        skip("solver deps not installed")
+    import re
+    import socket
+
+    import requests
+    api = _api()
+    gs = load("geetest_solver")
+    # Bound and not listening, the port refuses as a closed one does, and
+    # no other socket can take it meanwhile.
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    url = f"https://127.0.0.1:{probe.getsockname()[1]}/ok"
+
+    def words(session):
+        try:
+            session.get(url, timeout=5)
+            raise AssertionError(f"{url} answered")
+        except requests.exceptions.ConnectionError as e:
+            return type(e), re.sub(r"0x[0-9A-Fa-f]+", "0x", str(e))
+        finally:
+            session.close()
+
+    try:
+        plain = words(requests.Session())
+        assert re.search(r"HTTPSConnectionPool\(host='127\.0\.0\.1'.*"
+                         r"HTTPSConnection(\(host=| object at)", plain[1]), plain
+        for make in (api._legacy_session, gs.make_session):
+            got = words(make())
+            assert got == plain, (make.__name__, got, plain)
+    finally:
+        probe.close()
+
+
+def test_no_read_is_begun_once_an_answer_s_time_is_up():
+    """_ReadsInTime - api.py's, which the login session's and the Geely EM
+    platform's answers read through, and geetest_solver's copy - checks the
+    time before it asks its socket's reader for anything, counting from
+    when it was made - as the request was sent - not from the first byte;
+    and closing it closes that reader."""
+    if not _deps():
+        skip("solver deps not installed")
+    import time
+
+    class _Reader:
+        def __init__(self, first_wait=0.0):
+            self.reads = 0
+            self.closed = False
+            self._first_wait = first_wait
+
+        def readinto(self, buffer):
+            if not self.reads:
+                time.sleep(self._first_wait)
+            self.reads += 1
+            buffer[:1] = b"x"
+            return 1
+
+        def close(self):
+            self.closed = True
+
+    def refused(reads):
+        try:
+            reads.readinto(bytearray(4))
+        except TimeoutError as e:
+            return str(e)
+        raise AssertionError("a read was begun past the answer's time")
+
+    for module in (_api(), load("geetest_solver")):
+        saved = module._ANSWER_SECONDS
+        try:
+            module._ANSWER_SECONDS = 1
+            beneath = _Reader()
+            reads = module._ReadsInTime(beneath)
+            assert reads.readinto(bytearray(4)) == 1 and beneath.reads == 1
+            time.sleep(1.1)
+            assert refused(reads) == ("an answer still arriving after 1 s "
+                                      "was not read further"), module.__name__
+            assert beneath.reads == 1
+            reads.close()
+            assert beneath.closed and reads.closed
+            # A first read that took the whole time leaves none for a second.
+            beneath = _Reader(first_wait=1.1)
+            reads = module._ReadsInTime(beneath)
+            assert reads.readinto(bytearray(4)) == 1
+            refused(reads)
+            assert beneath.reads == 1
+        finally:
+            module._ANSWER_SECONDS = saved
 
 
 # ------------------------------------------------------------- otp + login ---
