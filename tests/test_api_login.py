@@ -1370,8 +1370,10 @@ class _Dripper:
     after it, the answer leaves out "Connection: close" and the connection
     is read on, as after /ok. It stops once a write fails, as one does soon
     after the client lets the connection go. /head/<kind>/<size> sends
-    _headed(kind, size) and reads on, as after /ok. `accepted` counts the
-    connections it took."""
+    _headed(kind, size) and reads on, as after /ok. A path named in `says`,
+    its query aside, is answered with what that function gives for the
+    whole path, and read on as well. `accepted` counts the connections it
+    took."""
 
     def __init__(self):
         import datetime as dt
@@ -1394,7 +1396,8 @@ class _Dripper:
                 .add_extension(x509.BasicConstraints(ca=True, path_length=None),
                                critical=True)
                 .add_extension(x509.SubjectAlternativeName(
-                    [x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
+                    [x509.IPAddress(ipaddress.ip_address("127.0.0.1")),
+                     x509.DNSName("localhost")]), critical=False)
                 .sign(key, hashes.SHA256()))
         self.tmp = tempfile.mkdtemp(prefix="geely-time-")
         self.cert = os.path.join(self.tmp, "cert.pem")
@@ -1408,6 +1411,7 @@ class _Dripper:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(self.cert, key_path)
         self.accepted = 0
+        self.says = {}
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(16)
@@ -1462,7 +1466,11 @@ class _Dripper:
                         return
                     got += piece
                 request, _, got = got.partition(CRLF + CRLF)
-                bits = request.split(b" ", 2)[1].decode().strip("/").split("/")
+                path = request.split(b" ", 2)[1].decode()
+                if path.split("?")[0] in self.says:
+                    conn.sendall(self.says[path.split("?")[0]](path))
+                    continue
+                bits = path.strip("/").split("/")
                 if bits[0] == "ok":
                     conn.sendall(CRLF.join([b"HTTP/1.1 200 X", b"Content-Length: %d"
                                             % len(_DRIP_BODY), b"", b""]) + _DRIP_BODY)
@@ -1503,6 +1511,68 @@ class _Dripper:
     def close(self):
         self.sock.close()
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+class _Tunnel:
+    """An HTTP proxy on 127.0.0.1 that answers CONNECT and passes bytes on,
+    whatever host it is asked for, to one local port. `asked` lists the
+    hosts."""
+
+    def __init__(self, port):
+        import socket
+        import threading
+        self.asked = []
+        self.sock = socket.create_server(("127.0.0.1", 0))
+        self.url = f"http://127.0.0.1:{self.sock.getsockname()[1]}"
+
+        def passed_on(from_, to):
+            try:
+                while True:
+                    piece = from_.recv(65536)
+                    if not piece:
+                        break
+                    to.sendall(piece)
+            except OSError:
+                pass
+            finally:
+                for end in (from_, to):
+                    try:
+                        end.close()
+                    except OSError:
+                        pass
+
+        def serve():
+            while True:
+                try:
+                    client, _ = self.sock.accept()
+                except OSError:
+                    return  # closed
+                got = piece = b""
+                while CRLF + CRLF not in got:
+                    piece = client.recv(4096)
+                    if not piece:
+                        break
+                    got += piece
+                if not piece:
+                    client.close()                        # gone before it asked
+                    continue
+                self.asked.append(got.split(b" ", 2)[1].decode())
+                client.sendall(b"HTTP/1.1 200 X" + CRLF + CRLF)
+                there = socket.create_connection(("127.0.0.1", port))
+                for pair in ((client, there), (there, client)):
+                    threading.Thread(target=passed_on, args=pair, daemon=True).start()
+
+        threading.Thread(target=serve, daemon=True).start()
+
+    def used_by(self, session, server):
+        """`session` sent through here. Its own TLS context is not used past
+        a proxy, so the server's certificate is trusted by the session."""
+        session.proxies = {"https": self.url}
+        session.verify = server.cert
+        return session
+
+    def close(self):
+        self.sock.close()
 
 
 @contextlib.contextmanager
@@ -1585,7 +1655,7 @@ def test_a_sign_in_session_keeps_its_connection_and_a_cut_answer_ends_one():
     cut ends it - and the next call opens another and reads its own answer
     whole, not the rest of the cut one. A captcha picture read for itself
     (fetch_image, stream=True) is let go as well, and fetch_image then
-    fails as for a host that stopped answering."""
+    fails with that error, as for a host that stopped answering."""
     if not _deps():
         skip("solver deps not installed")
     import requests
@@ -1626,8 +1696,8 @@ def test_a_sign_in_session_keeps_its_connection_and_a_cut_answer_ends_one():
             with _answer_seconds(gs, 0.5):
                 gs.fetch_image(s, [], "drip/length/40")
             raise AssertionError("a picture past its time was taken")
-        except RuntimeError as e:
-            assert str(e) == ("image fetch failed: HTTPSConnectionPool(host="
+        except requests.exceptions.ConnectionError as e:
+            assert str(e) == ("HTTPSConnectionPool(host="
                               f"'127.0.0.1', port={server.port}): Read timed out."), str(e)
         s.close()
     finally:
@@ -1734,6 +1804,107 @@ def test_a_sign_in_answer_s_head_is_read_to_256_kib():
             s.close()
     finally:
         server.close()
+
+
+def test_through_a_proxy_a_sign_in_answer_is_bound_the_same_way():
+    """requests opens a proxied connection from a manager of its own, whose
+    pools were urllib3's: through an HTTP proxy the sign-in's answers had
+    neither the minute nor the bound on their head, and header lines that
+    could not be read were warned of - in a line that names the proxy, not
+    the captcha's host.
+    Both adapters give that manager their own pool now, and leave a SOCKS
+    proxy's alone. Against a local TLS server, through a local CONNECT
+    proxy."""
+    if not _deps():
+        skip("solver deps not installed")
+    import requests
+    from urllib3 import connectionpool, poolmanager
+    api = _api()
+    gs = load("geetest_solver")
+    server = _Dripper()
+    server.says = {"/unread": lambda path: _http(b"the body", "200 OK", *_UNREAD)}
+    proxy = _Tunnel(server.port)
+    try:
+        for name, make, module in (("login", api._legacy_session, api),
+                                   ("captcha", gs.make_session, gs)):
+            s = proxy.used_by(make(), server)
+            del proxy.asked[:]
+            assert s.get(server.url + "/ok", timeout=5).content == _DRIP_BODY
+            assert proxy.asked == [f"127.0.0.1:{server.port}"], (name, proxy.asked)
+            with _everything_logged() as lines:
+                got = s.get(f"{server.url}/unread?captcha_id=I&w=SECRET-7777", timeout=5)
+            assert got.content == b"the body" and got.headers["X-Read"] == "yes", (name, got)
+            assert not [line for line in lines if line[0] == "WARNING"
+                        or _COOKIE in line[2]], (name, lines)
+            for path, seconds, error in (
+                    (f"head/lines/{module._HEAD_MAX + 1}", 60, requests.exceptions.ConnectionError),
+                    ("drip/headers/40", 0.5, requests.exceptions.ReadTimeout),
+                    ("drip/length/40", 0.5, requests.exceptions.ConnectionError)):
+                with _answer_seconds(module, seconds):
+                    try:
+                        s.get(f"{server.url}/{path}", timeout=5)
+                        raise AssertionError(f"{name}: /{path} was read")
+                    except requests.exceptions.RequestException as e:
+                        assert type(e) is error, (name, path, e)
+            # A manager whose pools are not urllib3's own keeps them.
+            adapter = s.get_adapter(server.url)
+            kept = {"http": object, "https": object}
+
+            class _Socks(poolmanager.ProxyManager):
+                # As urllib3's own SOCKS manager puts its pools in.
+                def __init__(self, url):
+                    super().__init__(url)
+                    self.pool_classes_by_scheme = kept
+
+            real = requests.adapters.proxy_from_url
+            requests.adapters.proxy_from_url = lambda url, **kw: _Socks(url)
+            try:
+                assert adapter.proxy_manager_for(
+                    "http://127.0.0.1:9").pool_classes_by_scheme is kept, name
+            finally:
+                requests.adapters.proxy_from_url = real
+            s.close()
+        assert poolmanager.pool_classes_by_scheme["https"] is connectionpool.HTTPSConnectionPool
+    finally:
+        proxy.close()
+        server.close()
+
+
+def test_a_first_line_that_is_no_status_line_is_not_quoted():
+    """http.client words such an answer with the line itself, and a server
+    can send back what it was sent: the one-time code, a token, the
+    captcha's values. The class stays - a caller tells it by that - and a
+    connection closed with no answer at all is still said as it was. From
+    api.py's _AnswerInTime, the login session's and the Geely EM platform's,
+    and from geetest_solver's copy."""
+    if not _deps():
+        skip("solver deps not installed")
+    import http.client
+    import socket
+    for module in (_api(), load("geetest_solver")):
+        for sent, kind in ((b"GET /verify?w=SECRET HTTP/1.1", http.client.BadStatusLine),
+                           (b"HTTP/1.1 SECRET fine", http.client.BadStatusLine),
+                           (b"HTTP/SECRET 200 fine", http.client.UnknownProtocol),
+                           (None, http.client.RemoteDisconnected)):
+            ours, theirs = socket.socketpair()
+            resp = module._AnswerInTime(ours)
+            try:
+                if sent is not None:
+                    theirs.sendall(sent + CRLF + CRLF)
+                theirs.close()
+                resp.begin()
+                raise AssertionError(f"{module.__name__}: {sent} was read")
+            except http.client.HTTPException as e:
+                assert type(e) is kind, (module.__name__, sent, e)
+                assert "SECRET" not in f"{e} {e!r}", (module.__name__, e)
+                if sent is None:
+                    assert str(e) == "Remote end closed connection without response", e
+                else:
+                    assert str(e) == "a first line that is no status line", e
+                    assert e.__suppress_context__ and e.__cause__ is None
+            finally:
+                resp.close()
+                ours.close()
 
 
 def test_an_answer_s_body_is_read_through_its_own_reader():
@@ -1938,6 +2109,502 @@ def test_no_read_is_begun_once_an_answer_s_time_is_up():
             module._ANSWER_SECONDS = saved
 
 
+# ----------------------------------------------- the captcha and the log ---
+
+# What a captcha's session is made of, as the server below hands it out, and
+# a cookie beside it.
+_CAPTCHA = {"lot_number": "LOT1111" + "a1" * 12, "payload": "PAYLOAD2222" + "b2" * 40,
+            "process_token": "PROCESS3333" + "c3" * 20, "challenge": "CHALLENGE4444-" + "d4" * 8}
+_COOKIE = "COOKIE-5555"
+
+
+def _http(body, status="200 OK", *lines):
+    return CRLF.join([b"HTTP/1.1 " + status.encode(),
+                      b"Content-Length: %d" % len(body), *lines, b"", b""]) + body
+
+
+def _jsonp(path, answer):
+    callback = path.split("callback=")[1].split("&")[0]
+    return f"{callback}({json.dumps(answer)})".encode()
+
+
+# Header lines http.client's parser stops at, the cookie after them.
+_UNREAD = (b"X-Read: yes", b"this line has no colon", b"Set-Cookie: s=" + _COOKIE.encode())
+
+
+@contextlib.contextmanager
+def _everything_logged():
+    """Every line any logger writes while inside, down to DEBUG, as Home
+    Assistant would format it, traceback and all: (level name, logger's
+    name, text)."""
+    import logging
+    lines = []
+
+    class _Lines(logging.Handler):
+        def emit(self, record):
+            lines.append((record.levelname, record.name,
+                          logging.Formatter().format(record)))
+
+    # The loggers a line can come from here, and the root they hand on to.
+    names = ("", "urllib3", "urllib3.connection", "urllib3.connectionpool",
+             "requests", _api()._LOGGER.name)
+    loggers = [logging.getLogger(name) for name in names]
+    saved = [(logger, logger.level, logger.propagate) for logger in loggers]
+    handler = _Lines(level=logging.DEBUG)
+    loggers[0].addHandler(handler)
+    for logger in loggers:
+        logger.setLevel(logging.DEBUG)
+        logger.propagate = True
+    try:
+        yield lines
+    finally:
+        loggers[0].removeHandler(handler)
+        for logger, level, propagate in saved:
+            logger.setLevel(level)
+            logger.propagate = propagate
+
+
+@contextlib.contextmanager
+def _captcha_host(server, through=None):
+    """The solver's own session, calls and errors against `server` in place
+    of the captcha's host - `through` a _Tunnel, if one is given - but for
+    finding the gap in the pictures. Gives the list of what each /verify was
+    sent as its answer (`w`)."""
+    gs = load("geetest_solver")
+    saved = (gs.make_session, gs.GEELY_HOST, gs._FALLBACK_CAPTCHA_HOST,
+             gs.find_gap_x, gs.encrypt_w)
+    sent = []
+
+    def encrypted(text):
+        sent.append(saved[4](text))
+        return sent[-1]
+
+    gs.make_session = lambda: (through.used_by(saved[0](), server) if through
+                               else server.trusted(saved[0]()))
+    gs.GEELY_HOST = server.url
+    gs._FALLBACK_CAPTCHA_HOST = f"127.0.0.1:{server.port}"
+    gs.find_gap_x, gs.encrypt_w = (lambda bg, piece: 100), encrypted
+    try:
+        yield sent
+    finally:
+        (gs.make_session, gs.GEELY_HOST, gs._FALLBACK_CAPTCHA_HOST,
+         gs.find_gap_x, gs.encrypt_w) = saved
+
+
+def test_no_value_of_the_captcha_reaches_the_log():
+    """The captcha's values stood in the log whenever urllib3 warned of
+    header lines it could not read, with the request's whole URL and the
+    lines themselves, a cookie among them; at DEBUG, in the query of every
+    request it wrote; and in the code send's own words for an HTTP error on
+    /load, for an answer /verify did not take and for a first line that was
+    no status line - at DEBUG each time, and in the error the setup flow
+    logs. Each of them here through the real solver, session and send,
+    against a local TLS server, straight and through a proxy, with every
+    logger at DEBUG: not one line or error holds a value, and each still
+    says what happened."""
+    if not _deps():
+        skip("solver deps not installed")
+    api = _api()
+    refused = {"status": "success", "data": {**_CAPTCHA, "result": "fail"}}
+    loaded = {"status": "success", "data": {
+        **_CAPTCHA, "captcha_id": "ID-6666", "bg": "/bg", "slice": "/slice"}}
+    fine = {"/load": lambda path: _http(_jsonp(path, loaded)),
+            "/bg": lambda path: _http(b"a picture"), "/slice": lambda path: _http(b"another"),
+            "/verify": lambda path: _http(_jsonp(path, refused))}
+    cases = (
+        ("header lines that cannot be read",
+         {"/load": lambda path: _http(_jsonp(path, loaded), "200 OK", *_UNREAD)},
+         "rejected by /verify: status='success' result='fail'"),
+        ("/load refused", {"/load": lambda path: _http(b"<html>no</html>", "403 Forbidden")},
+         "threw: /load answered HTTP 403"),
+        ("a picture refused", {"/bg": lambda path: _http(b"", "404 Not Found")},
+         "threw: image fetch failed: 127.0.0.1:%d answered HTTP 404"),
+        ("/verify not JSON",
+         {"/verify": lambda path: _http(b"<!DOCTYPE html>" + json.dumps(refused).encode())},
+         "rejected by /verify: HTTP 200, not the JSON expected, starting '<!DOCTYPE html>{'"),
+        ("/verify an error", {"/verify": lambda path: _http(_jsonp(
+            path, {"status": "error", "msg": "expired", **_CAPTCHA}))},
+         "rejected by /verify: status='error' msg='expired'"),
+        ("/load an error that names a value", {"/load": lambda path: _http(_jsonp(
+            path, {"status": "error", "code": -50002, "error": {"lot": _CAPTCHA["lot_number"]},
+                   "msg": f"no captcha {_CAPTCHA['lot_number']} here", **_CAPTCHA}))},
+         "threw: /load failed: status='error' code='-50002' msg='no captcha ... here'"),
+        ("/load not JSONP", {"/load": lambda path: _http(
+            f"{_CAPTCHA['process_token']} and so on".encode())},
+         "threw: /load did not return the expected JSONP envelope (got 61 bytes starting '...')"),
+        ("a hop to another host, brackets and quotes in its query",
+         {"/verify": lambda path: _http(b"", "302 Found", b"Location: https://localhost:%d/there?a=(it's)&"
+                                        % server.port + path.split("?")[1].encode()),
+          "/there": lambda path: _http(b"[]", "403 Forbidden")},
+         "rejected by /verify: a list, not an object"),
+        ("a hop from /load to another host",
+         {"/load": lambda path: _http(b"", "302 Found", b"Location: https://localhost:%d/there?"
+                                      % server.port + path.split("?")[1].encode()),
+          "/there": lambda path: _http(b"no", "403 Forbidden")},
+         "threw: /load answered HTTP 403"),
+        ("a first line that is no status line",
+         {"/verify": lambda path: path.encode() + CRLF + CRLF}, None),
+    )
+    server = _Dripper()
+    proxy = _Tunnel(server.port)
+    try:
+        for name, says, why in cases:
+            # The two that urllib3 or http.client words for itself, both ways.
+            for through in (None, proxy) if "header lines" in name or "first line" in name else (None,):
+                server.says = {**fine, **says}
+                with _captcha_host(server, through) as sent, _everything_logged() as lines:
+                    try:
+                        api.cidpsso_send_otp("me@example.com", idfa="A", idfv="B", max_attempts=1)
+                        raise AssertionError(f"{name}: the send went through")
+                    except (RuntimeError, api.GeelyCaptchaUnreachableError) as e:
+                        error = str(e)
+                if why is not None:
+                    said = why % server.port if "%d" in why else why
+                    assert error == f"captcha solver failed all 1 attempts: captcha solve {said}", (
+                        name, error)
+                asked = [text for _, logger, text in lines if "HTTP/1.1" in text]
+                assert asked, (name, "urllib3 wrote no request at DEBUG", lines)
+                values = (*_CAPTCHA.values(), _COOKIE, "ID-6666", "captcha_id=", "lot_number=",
+                          *(w[:24] for w in sent))
+                assert len(sent) == (0 if "/load" in name or "picture" in name else 1), (name, sent)
+                for level, logger, text in [*lines, ("the error", "", error)]:
+                    held = [value for value in values if value in text]
+                    assert not held, (name, through, level, logger, held, text[:300])
+                assert not [line for line in lines if line[0] == "WARNING"], (name, lines)
+        assert error == (f"cannot reach {server.url} from this Home Assistant host (ProtocolError: "
+                         "('Connection aborted.', BadStatusLine('a first line that is no "
+                         "status line')))"), error
+    finally:
+        proxy.close()
+        server.close()
+
+
+def test_header_lines_that_cannot_be_read_are_dropped_without_a_word():
+    """On both sign-in sessions - and so on the Geely EM platform's
+    connections, which share the login session's _AnswerInTime - the answer
+    is used as before, by the header lines before the one that cannot be
+    read, and its body is whole; what was not read is not kept, and urllib3
+    has nothing to warn of. A plain session warns of the same answer, cookie
+    and URL included: the line this is about, which urllib3 still writes."""
+    if not _deps():
+        skip("solver deps not installed")
+    import requests
+    api = _api()
+    gs = load("geetest_solver")
+    server = _Dripper()
+    server.says = {"/unread": lambda path: _http(b"the body", "200 OK", *_UNREAD)}
+    url = server.url + "/unread?secret=SECRET-7777"
+    try:
+        with _everything_logged() as lines:
+            plain = requests.Session()
+            plain.verify = server.cert
+            assert plain.get(url, timeout=5).content == b"the body"
+        warned = [text for level, _, text in lines if level == "WARNING"]
+        assert len(warned) == 1 and "SECRET-7777" in warned[0] and _COOKIE in warned[0], lines
+        for name, make in (("login", api._legacy_session), ("captcha", gs.make_session)):
+            s = server.trusted(make())
+            with _everything_logged() as lines:
+                got = s.get(url, timeout=5)
+            assert got.status_code == 200 and got.content == b"the body", (name, got)
+            assert got.headers["X-Read"] == "yes" and "Set-Cookie" not in got.headers, (
+                name, got.headers)
+            message = got.raw._original_response.msg
+            assert message.defects == [] and message.get_payload() is None, name
+            assert not [line for line in lines if line[0] == "WARNING"], (name, lines)
+            assert not [line for line in lines if _COOKIE in line[2]], (name, lines)
+            s.close()
+    finally:
+        server.close()
+
+
+def test_what_the_parser_left_goes_in_each_shape_it_comes_in():
+    """Text left over with no defect noted, and a defect with no text left:
+    http.client's parser can do either, and urllib3 warns of each alone."""
+    if not _deps():
+        skip("solver deps not installed")
+    import http.client
+    for module in (_api(), load("geetest_solver")):
+        for defects, text in (([], "s=COOKIE"), (["a defect"], ""), (["a defect"], "s=COOKIE"), ([], None)):
+            headers = http.client.HTTPMessage()
+            headers["X-Read"] = "yes"
+            headers.defects = defects
+            headers.set_payload(text)
+            module._forget_unread(headers)
+            assert headers.defects == [] and headers.get_payload() is None, (
+                module.__name__, defects, text)
+            assert headers["X-Read"] == "yes"
+        module._forget_unread(None)                       # an answer with no head at all
+
+
+def test_an_error_worded_elsewhere_loses_its_query_too():
+    """requests can word an error with a URL - one a picture's host redirects
+    to and it cannot take, say - and a server's address can carry the
+    captcha's query back. The solver's own error for an HTTP status hangs on
+    nothing that names the URL, and the captcha's names in any answer that
+    is logged are masked by redact()."""
+    if not _deps():
+        skip("solver deps not installed")
+    import requests
+    api = _api()
+    gs = load("geetest_solver")
+    odd = requests.exceptions.InvalidURL(
+        "Invalid URL 'https:///verify?lot_number=LOT-1111&w=2222': No host supplied")
+    with _solver_patch(api, [odd]), _SessionPatch(api, _Session({})), \
+            _everything_logged() as lines:
+        try:
+            api.cidpsso_send_otp("me@example.com", "AU", max_attempts=1)
+            raise AssertionError("the send went through")
+        except RuntimeError as e:
+            error = str(e)
+    said = "Invalid URL 'https:///verify?... No host supplied"
+    assert error == f"captcha solver failed all 1 attempts: captcha solve threw: {said}", error
+    assert [text for _, _, text in lines] == [f"captcha attempt 1 threw: {said}"], lines
+
+    answer = requests.Response()
+    answer.status_code, answer.url = 403, "https://captcha4.geely.com/load?challenge=C-3333"
+    try:
+        gs._check_status(answer, "/load")
+        raise AssertionError("a 403 was taken")
+    except RuntimeError as e:
+        assert str(e) == "/load answered HTTP 403"
+        assert e.__cause__ is None and e.__suppress_context__, "chained, the URL would print"
+    # Named outside a query as well, a field ends the text.
+    assert gs.without_query("no lot_number=LOT-1111 here") == "no ..."
+    assert gs.without_query("what? a query? none") == "what? a query? none"
+    hidden = api.redact({"lotNumber": "LOT-1111", "data": {"process_token": "P", "lot_number": "L"}})
+    assert set(hidden["data"].values()) | {hidden["lotNumber"]} == {"***redacted***"}, hidden
+
+
+def test_the_log_filter_touches_no_line_but_the_captchas():
+    """It sits on urllib3's loggers, which every integration in the process
+    writes to: a line that names no host of Geely's or GeeTest's and no field
+    of the captcha's leaves it as it came, message, arguments and traceback.
+    Added with each session made, it is there once."""
+    if not _deps():
+        skip("solver deps not installed")
+    import logging
+    import sys
+    gs = load("geetest_solver")
+    gs.make_session().close()
+    gs.make_session().close()
+    for name in ("urllib3.connectionpool", "urllib3.connection"):
+        filters = logging.getLogger(name).filters
+        assert filters.count(gs._QUERY_UNLOGGED) == 1, (name, filters)
+
+    def record(host, error=None):
+        return logging.LogRecord(
+            "urllib3.connection", logging.WARNING, __file__, 1,
+            "Failed to parse headers (url=%s): %s",
+            (f"https://{host}:443/load?a=VALUE", "[], unparsed data: 'Cookie: VALUE'"), error)
+
+    try:
+        raise ValueError("VALUE")
+    except ValueError:
+        error = sys.exc_info()
+    other = record("api.example.com", error)
+    args = other.args
+    assert gs._QUERY_UNLOGGED.filter(other) is True
+    assert other.args is args and other.exc_info is error
+    assert other.getMessage().count("VALUE") == 2
+    # A line that cannot be put together is its handler's to report.
+    broken = logging.LogRecord("urllib3.connection", logging.WARNING, __file__, 1,
+                               "%s and %s of captcha4.geely.com", ("one",), None)
+    assert gs._QUERY_UNLOGGED.filter(broken) is True and broken.args == ("one",)
+    # Where urllib3 can still warn of the captcha's own answers, through a
+    # SOCKS proxy: neither the query nor the lines, a picture's either.
+    for path, cut in (("/load?captcha_id=I&w=VALUE", "/load..."), ("/bg.png", "/bg.png...")):
+        ours = logging.LogRecord(
+            "urllib3.connection", logging.WARNING, __file__, 1,
+            "Failed to parse headers (url=%s): %s",
+            (f"https://captcha4.geely.com:443{path}", "[], unparsed data: 'VALUE'"), error)
+        assert gs._QUERY_UNLOGGED.filter(ours) is True
+        assert logging.Formatter().format(ours) == (
+            f"Failed to parse headers (url=https://captcha4.geely.com:443{cut}")
+
+    def asked(host, url):
+        line = logging.LogRecord(
+            "urllib3.connectionpool", logging.DEBUG, __file__, 1, '%s://%s:%s "%s %s %s" %s %s',
+            ("https", host, 443, "GET", url, "HTTP/1.1", 200, 9), None)
+        gs._QUERY_UNLOGGED.filter(line)
+        return line.getMessage()
+
+    for host, url in (
+            ("captcha4.geely.com", "/verify?w=VALUE&ext=%7B%22ua%22%3A%22VALUE%22%7D"),
+            # A quote or a bracket can stand in a hop's address as it is, and
+            # a hop can lead to a host of another name.
+            ("captcha4.geely.com", "/verify?a=(it's)&w=VALUE"),
+            ("other.example.com", "/verify?lot_number=1&w=VALUE"),
+            ("other.example.com", "/verify?captcha_id=1&w=VALUE"),
+            ("other.example.com", "/verify?process_token=1&w=VALUE"),
+            ("static.geetest.com", "/verify?x=VALUE"),
+            ("access-app-global.geely.com", "/verify?token=VALUE")):
+        assert asked(host, url) == f'https://{host}:443 "GET /verify?... HTTP/1.1" 200 9', url
+    kept = "/verify?code_challenge=VALUE&payload=VALUE"
+    assert asked("api.example.com", kept) == f'https://api.example.com:443 "GET {kept} HTTP/1.1" 200 9'
+
+
+def test_a_captcha_answer_that_cannot_be_had_is_not_asked_for_five_times():
+    """An answer whose head does not come in time was a ReadTimeout, which is
+    no ConnectionError; one whose header lines the parser gives up on, a
+    RecursionError; and a picture no host gave in time, whatever its error,
+    "image fetch failed". Each was taken for the solver's inaccuracy and
+    tried five times over - for minutes, where the host was waited for. All
+    of them now end the send at the first: a /load that falls silent, one
+    that goes on a little at a time past the minute, a picture whose host
+    does so while the fallback has none, and a /load whose header lines the
+    parser gives up on. Through the real session; the call's 15 s made one,
+    the minute half a second, and http.client's begin() stood in for in the
+    last."""
+    if not _deps():
+        skip("solver deps not installed")
+    import http.client
+    api = _api()
+    gs = load("geetest_solver")
+    server = _Dripper()
+    tries = []
+
+    def slow(path):
+        tries.append("asked")
+        return b"HTTP/1.1 200 X" + CRLF + b"X-Pad: "          # and nothing more
+
+    server.says = {"/load": slow}
+    real = http.client.HTTPResponse.begin
+
+    def give_up(self, *args, **kwargs):
+        tries.append("given up")
+        raise RecursionError("maximum recursion depth exceeded")
+
+    def reached(want, sign, host=server.url):
+        want = f"cannot reach {host} from this Home Assistant host {want}"
+        del tries[:]
+        with _captcha_host(server):
+            try:
+                api.cidpsso_send_otp("me@example.com", idfa="A", idfv="B")
+                raise AssertionError("the send went through")
+            except api.GeelyCaptchaUnreachableError as e:
+                assert want in str(e), str(e)
+        # The server notes its request in a thread of its own, sooner or
+        # later, so each half is counted by its own sign.
+        assert tries.count(sign) == 1, tries
+
+    solve = gs.fetch_load
+    try:
+        # The call's own 15 s made one: the server sends nothing more.
+        def hasty(s, captcha_id):
+            get = s.get
+            s.get = lambda url, params=None, timeout=None: get(url, params=params, timeout=1)
+            return solve(s, captcha_id)
+
+        gs.fetch_load = hasty
+        silent = "(ReadTimeoutError: HTTPSConnectionPool(host='127.0.0.1', " \
+                 f"port={server.port}): Read timed out."
+        reached(silent + " (read timeout=1))", "asked")
+        gs.fetch_load = solve
+
+        loaded = {"status": "success", "data": {
+            **_CAPTCHA, "captcha_id": "ID-6666", "bg": "/slow", "slice": "/slow",
+            "static_servers": ["static.geely.com"]}}
+        with _answer_seconds(gs, 0.5):
+            gs.fetch_load = lambda s, captcha_id: (tries.append("dripped"), s.get(
+                server.url + "/drip/headers/40", timeout=15))
+            reached(silent + " (read timeout=15))", "dripped")
+            gs.fetch_load = solve
+            # Of two hosts for a picture one never ends its body, the other
+            # has no such picture: the first is what went wrong.
+            server.says = {"/load": lambda path: _http(_jsonp(path, loaded)),
+                           "/none": lambda path: _http(b"", "404 Not Found")}
+            hosts = gs._allowed_captcha_hosts
+            gs._allowed_captcha_hosts = lambda names: [f"localhost:{server.port}"]
+            pictures = gs.fetch_image
+
+            def picture(s, names, path):
+                tries.append("a picture")
+                get = s.get
+                s.get = lambda url, **kw: get(
+                    url.replace("/slow", "/drip/length/40" if "localhost" in url else "/none"), **kw)
+                return pictures(s, names, path)
+
+            gs.fetch_image = picture
+            try:
+                reached(silent.replace("127.0.0.1", "localhost") + ")", "a picture",
+                        server.url.replace("127.0.0.1", "localhost"))
+            finally:
+                gs.fetch_image, gs._allowed_captcha_hosts = pictures, hosts
+        http.client.HTTPResponse.begin = give_up
+        reached("(ProtocolError: ('Connection aborted.', "
+                "HTTPException('could not read the header lines')))", "given up")
+    finally:
+        gs.fetch_load = solve
+        http.client.HTTPResponse.begin = real
+        server.close()
+
+
+def test_header_lines_the_parser_gives_up_on_are_a_refused_answer():
+    """An HTTPException, as for any head that cannot be read, from api.py's
+    _AnswerInTime - the login session's and the Geely EM platform's - and
+    from geetest_solver's copy: a RecursionError is no failed connection to
+    any caller, and it left the answer's reader the counting one. With
+    http.client's begin() stood in for."""
+    if not _deps():
+        skip("solver deps not installed")
+    import http.client
+    import io
+    import socket
+    real = http.client.HTTPResponse.begin
+
+    def give_up(self, *args, **kwargs):
+        raise RecursionError("maximum recursion depth exceeded")
+
+    http.client.HTTPResponse.begin = give_up
+    try:
+        for module in (_api(), load("geetest_solver")):
+            ours, theirs = socket.socketpair()
+            resp = module._AnswerInTime(ours)
+            try:
+                resp.begin()
+                raise AssertionError(f"{module.__name__}: the head was read")
+            except http.client.HTTPException as e:
+                assert type(e) is http.client.HTTPException, (module.__name__, e)
+                assert str(e) == "could not read the header lines", e
+                assert e.__cause__ is None and e.__suppress_context__, module.__name__
+                assert type(resp.fp) is io.BufferedReader, (module.__name__, resp.fp)
+            finally:
+                resp.close()
+                ours.close()
+                theirs.close()
+    finally:
+        http.client.HTTPResponse.begin = real
+
+
+def test_a_refused_verdict_is_worded_for_what_it_is():
+    """geetest_solver.verdict() over the shapes /load and /verify can give."""
+    if not _deps():
+        skip("solver deps not installed")
+    gs = load("geetest_solver")
+    sentence = "\N{CJK UNIFIED IDEOGRAPH-9A8C}" * 30
+    for resp, words in (
+            ({"status": "success", "data": {"result": "fail", **_CAPTCHA}},
+             "status='success' result='fail'"),
+            ({"status": "error", "code": -50002, "error": "e1", "message": "m1"},
+             "status='error' code='-50002' error='e1' msg='m1'"),
+            ({"status": "error", "data": ["x"], "msg": "no " * 99},
+             f"status='error' msg='{('no ' * 99)[:200]}'"),
+            # The server's own words: a value named in them, and an object.
+            ({"status": "error", "error": {"lot": "x"},
+              "msg": f"lot {_CAPTCHA['lot_number']} is over, {_CAPTCHA['challenge']} too"},
+             "status='error' msg='lot ... is over, ... too'"),
+            (dict(_CAPTCHA), "an object that says nothing"),
+            # Words worth keeping: a long name, and a sentence with no spaces.
+            ({"status": "error", "error": "param_decrypt_error", "msg": sentence},
+             f"status='error' error='param_decrypt_error' msg='{sentence}'"),
+            ({"http": 200, "raw": _CAPTCHA["payload"]},
+             "HTTP 200, not the JSON expected, starting '...'"),
+            ({"http": 502, "raw": "<html> and so on, " * 9},
+             "HTTP 502, not the JSON expected, starting '<html> and so on'"),
+            (["a", "list"], "a list, not an object"), (None, "a NoneType, not an object")):
+        assert gs.verdict(resp) == words, (resp, gs.verdict(resp))
+
+
 # ------------------------------------------------------------- otp + login ---
 
 def _solver_patch(api, results):
@@ -2096,6 +2763,29 @@ def test_a_refused_code_send_is_logged_at_debug_without_the_address():
         assert value not in refused[0] and api._mask(value) in refused[0], refused
 
 
+def test_a_refused_code_send_names_no_part_of_the_captcha_s_proof():
+    """redact() masks the proof by its names; a refusal that repeats it in a
+    sentence got past that at DEBUG, and in the answer handed back, which the
+    setup flow logs at WARNING without knowing the captcha at all."""
+    if not _deps():
+        skip("solver deps not installed")
+    api = _api()
+    proof = {"pass_token": "PASS" + "e5" * 14, "lot_number": "LOT1" + "f6" * 14,
+             "captcha_output": "OUTPUT" + "g7/+" * 9}
+    solved = {"status": "success", "data": {**proof, "result": "success", "gen_time": 1}}
+    session = _Session({"code": 500, "message": "no: " + ", ".join(proof.values()),
+                        "data": {"passToken": proof["pass_token"], "lotNumber": proof["lot_number"]}})
+    with _solver_patch(api, [solved]), _SessionPatch(api, session), _everything_logged() as lines:
+        resp = api.cidpsso_send_otp("me@example.com", "AU", max_attempts=1)
+    assert session.calls[0][3]["lotNumber"] == proof["lot_number"], "what is sent stays whole"
+    assert resp["code"] == 500 and resp["message"].startswith("no: "), resp
+    refused = [text for _, _, text in lines if "server-rejected" in text]
+    assert len(refused) == 1 and "***redacted***" in refused[0], lines
+    for value in proof.values():
+        for text in (str(resp), *(text for _, _, text in lines)):
+            assert value not in text, text
+
+
 def test_all_attempts_missing_raises_with_the_last_error():
     if not _deps():
         skip("solver deps not installed")
@@ -2214,17 +2904,22 @@ def test_the_vehicle_list_leaves_a_diagnosable_trail_without_leaking_vins():
 
 def test_a_broken_fallback_still_reports_an_empty_garage():
     """An account that genuinely owns no cars must get the config flow's
-    "no_vehicles" message, not a stack trace out of the fallback."""
+    "no_vehicles" message, not a stack trace out of the fallback. The line
+    it leaves at DEBUG quotes the error without what the call was given."""
     if not _deps():
         skip("requests not installed")
     api = _api()
+    token, user = "token-1234567", "user-7654321"
 
     class _HalfDead(_Session):
         def get(self, url, headers=None, timeout=None):
             if "m-lcmsam-kr" in url:
-                raise RuntimeError("kr host unreachable")
+                raise RuntimeError(f"kr host unreachable for {user} with {token}")
             return super().get(url, headers=headers, timeout=timeout)
 
     session = _HalfDead({"data": []})
-    with _SessionPatch(api, session):
-        assert api.list_vehicles("tok-1", "u-1", "AU") == []
+    with _SessionPatch(api, session), _everything_logged() as lines:
+        assert api.list_vehicles(token, user, "AU") == []
+    said = [text for _, _, text in lines if "fallback failed" in text]
+    assert len(said) == 1 and "kr host unreachable for " in said[0], lines
+    assert not [text for _, _, text in lines if token in text or user in text], lines

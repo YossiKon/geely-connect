@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import logging
 import random
 import re
 import secrets
@@ -54,6 +55,7 @@ import io
 import numpy as np
 import requests
 from urllib3 import connectionpool
+from urllib3.exceptions import ReadTimeoutError
 from PIL import Image, UnidentifiedImageError
 
 from Crypto.Cipher import AES, PKCS1_v1_5
@@ -66,6 +68,25 @@ from Crypto.Util.Padding import pad
 # Assistant process. This captcha session verifies certificates normally
 # (create_urllib3_context() defaults to CERT_REQUIRED + hostname check), so
 # there are no warnings to suppress in the first place.
+
+
+# The captcha's session in a line of text. Its values - the challenge, the
+# lot number, the payload, the process token and, on /verify, the answer
+# itself - travel in the query of /load and /verify, and go into no log line
+# (_QueryUnlogged) and no error (api.cidpsso_send_otp). A query runs to the
+# next white space: a quote or a bracket can stand in one as it is.
+_QUERY = re.compile(r"\?\S+")
+_FIELDS = re.compile(r"(?:captcha_id|lot_number|process_token)=")
+# In the server's words, a run of characters long enough to be such a value.
+_LONG = re.compile(r"[\w+/=-]{24,}", re.ASCII)
+
+
+def without_query(text: str) -> str:
+    """`text` with every query in it cut to "?...". Should it name one of the
+    captcha's fields even then, it ends there."""
+    text = _QUERY.sub("?...", text)
+    named = _FIELDS.search(text)
+    return f"{text[:named.start()]}..." if named else text
 
 
 GEELY_CAPTCHA_ID = "4c1ef89633cbab987d1ee170115a8dd4"
@@ -109,9 +130,10 @@ GEELY_WZ = "7eb32de3afb26299903b0e5bfaee17ab!!3a304286ca668d724d20f4ae2edf4481"
 # timeout, as it takes a read that timed out: before the headers are read,
 # requests' ReadTimeout; after, _read_capped's ConnectionError. The time is
 # each answer's: fetch_image gives each host its own. Through a proxy,
-# requests opens its connections in a manager of its own, which neither the
-# session's context nor this time reaches - the context did not before
-# either.
+# requests opens its connections in a manager of its own, which the adapter
+# gives this module's pool as well, but not the session's context, which it
+# did not have before either. A SOCKS proxy, which needs PySocks, keeps the
+# pools made for it.
 _ANSWER_SECONDS = 60
 
 # The most of an answer's head - its status line, its header lines and any
@@ -119,7 +141,7 @@ _ANSWER_SECONDS = 60
 # all, as in api.py (_HEAD_MAX), whose _HeadCounted the class below copies.
 # A longer head is refused with an HTTPException, which urllib3 words as a
 # connection aborted, as it words http.client's refusal of too many header
-# lines. Not through a proxy, which the answer time does not reach either.
+# lines. It holds wherever the answer time does.
 _HEAD_MAX = 256 * 1024
 
 
@@ -169,9 +191,19 @@ class _HeadCounted:
         return getattr(self._fp, name)
 
 
+def _forget_unread(headers) -> None:
+    """Drop what http.client's parser could not read of an answer's header
+    lines, as in api.py: urllib3 would write it to the log at WARNING,
+    with the request's whole URL."""
+    if headers is not None:
+        headers.defects = []
+        headers.set_payload(None)
+
+
 class _AnswerInTime(http.client.HTTPResponse):
     """http.client's answer with its socket read through _ReadsInTime and
-    its head through _HeadCounted."""
+    its head through _HeadCounted, and nothing kept of header lines that
+    could not be read (_forget_unread)."""
 
     def __init__(self, sock, *args, **kwargs) -> None:
         super().__init__(sock, *args, **kwargs)
@@ -183,12 +215,21 @@ class _AnswerInTime(http.client.HTTPResponse):
         self.fp = counted = _HeadCounted(fp)
         try:
             super().begin(*args, **kwargs)
+        except http.client.RemoteDisconnected:
+            raise
+        except (http.client.BadStatusLine, http.client.UnknownProtocol) as e:
+            # Worded without the line, as in api.py.
+            raise type(e)("a first line that is no status line") from None
+        except RecursionError:
+            # Refused as any head that cannot be read, as in api.py.
+            raise http.client.HTTPException("could not read the header lines") from None
         finally:
             # The body is read through the answer's own reader, unless
             # http.client closed the answer on a status line it could not
             # read, which leaves it none.
             if self.fp is counted:
                 self.fp = fp
+        _forget_unread(self.headers)
 
 
 class HTTPSConnectionPool(connectionpool.HTTPSConnectionPool):
@@ -204,6 +245,15 @@ class HTTPSConnectionPool(connectionpool.HTTPSConnectionPool):
 
 
 class _LegacyRenegAdapter(requests.adapters.HTTPAdapter):
+    def proxy_manager_for(self, *a, **kw):
+        # A proxy's manager is urllib3's own, and so are its pools: ours in
+        # their place, but for a SOCKS proxy's, which are its own kind.
+        manager = super().proxy_manager_for(*a, **kw)
+        pools = manager.pool_classes_by_scheme
+        if pools["https"] is connectionpool.HTTPSConnectionPool:
+            manager.pool_classes_by_scheme = {**pools, "https": HTTPSConnectionPool}
+        return manager
+
     def init_poolmanager(self, *a, **kw):
         import ssl as _ssl
         from urllib3.util.ssl_ import create_urllib3_context
@@ -328,8 +378,7 @@ def _read_capped(r: requests.Response, cap: int, what: str, host: str) -> bytes:
     from requests.exceptions import (
         ChunkedEncodingError, ConnectionError as RequestsConnectionError,
         ContentDecodingError, SSLError as RequestsSSLError)
-    from urllib3.exceptions import (DecodeError, ProtocolError,
-                                    ReadTimeoutError, SSLError)
+    from urllib3.exceptions import DecodeError, ProtocolError, SSLError
 
     coding = (r.raw.headers.get("content-encoding") or "").lower()
     if "," in coding:
@@ -352,9 +401,9 @@ def _read_capped(r: requests.Response, cap: int, what: str, host: str) -> bytes:
     except DecodeError as e:
         raise ContentDecodingError(e)
     except ReadTimeoutError as e:
-        raise RequestsConnectionError(e)
+        raise RequestsConnectionError(e, request=r.request)
     except SSLError as e:
-        raise RequestsSSLError(e)
+        raise RequestsSSLError(e, request=r.request)
     return bytes(got)
 
 
@@ -388,7 +437,47 @@ def _bound_every_answer(r: requests.Response, *args, stream: bool = False,
     return r
 
 
+class _QueryUnlogged(logging.Filter):
+    """Cuts the query out of urllib3's own log lines about the sign-in. At
+    DEBUG - which Home Assistant leaves off for urllib3 unless the owner
+    asks for it by name (`logger: logs: urllib3: debug`) - it writes each
+    request's path, query and all. A line that names neither a host of
+    Geely's or GeeTest's (_CAPTCHA_HOST_SUFFIXES) nor, as a hop to any other
+    host would, one of the captcha's fields passes as it is: another
+    integration's, say.
+
+    The header lines urllib3 could not read go with the URL, where a line
+    quotes them ("Failed to parse headers"): _forget_unread leaves it none
+    to quote, but for a SOCKS proxy, where _AnswerInTime is not used.
+    It must not raise: that would reach whoever wrote the line. One whose
+    arguments do not fit its text is left to its handler, as without this.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            text = record.getMessage()
+        except Exception:  # noqa: BLE001 - see above
+            return True
+        if any(name in text for name in _CAPTCHA_HOST_SUFFIXES) or _FIELDS.search(text):
+            if record.exc_info:
+                text = re.split(r"\?|\): ", text, maxsplit=1)[0] + "..."
+                record.exc_info = record.exc_text = None
+            record.msg, record.args = without_query(text), None
+        return True
+
+
+# One for the process: a logger keeps a filter once, however often it is
+# added. The two loggers a request of requests' has its URL written to:
+# connectionpool in every release of urllib3, and connection for the headers'
+# line since 2.0. (Its retries and its redirects, which requests makes no use
+# of, have lines of their own elsewhere.)
+_QUERY_UNLOGGED = _QueryUnlogged()
+_URL_LOGGERS = ("urllib3.connectionpool", "urllib3.connection")
+
+
 def make_session() -> requests.Session:
+    for name in _URL_LOGGERS:
+        logging.getLogger(name).addFilter(_QUERY_UNLOGGED)
     s = requests.Session()
     s.mount("https://", _LegacyRenegAdapter())
     s.mount("http://", _RefuseOffHttpsAdapter())
@@ -621,6 +710,15 @@ class LoadResponse:
     raw: dict = field(default_factory=dict)
 
 
+def _check_status(r: requests.Response, what: str) -> None:
+    """r.raise_for_status(), worded without the URL: requests words an HTTP
+    error with the whole of it, and this error reaches the log."""
+    try:
+        r.raise_for_status()
+    except requests.exceptions.HTTPError:
+        raise RuntimeError(f"{what} answered HTTP {r.status_code}") from None
+
+
 def fetch_load(s: requests.Session, captcha_id: str, *, client_type: str = "web", encryption: str = "AES_RSA") -> LoadResponse:
     """GET /load (JSONP wrapper). Mirrors iOS app shape exactly:
     `encryption=AES_RSA` URL param, `ext={ua}`, `client_type=ios`.
@@ -639,7 +737,7 @@ def fetch_load(s: requests.Session, captcha_id: str, *, client_type: str = "web"
         "callback": callback,
     }
     r = s.get(f"{GEELY_HOST}/load", params=params, timeout=15)
-    r.raise_for_status()
+    _check_status(r, "/load")
     text = r.text
     # The reply is JSONP: callback({...}). A 200 that is not JSONP - a captive
     # portal, a WAF block page - would make a bare split raise IndexError, which
@@ -648,18 +746,12 @@ def fetch_load(s: requests.Session, captcha_id: str, *, client_type: str = "web"
     if marker not in text:
         raise RuntimeError(
             f"/load did not return the expected JSONP envelope "
-            f"(got {len(text)} bytes starting {text[:40]!r})"
+            f"(got {len(text)} bytes starting {_start(text)})"
         )
     inner = text.split(marker, 1)[1].rsplit(")", 1)[0]
     j = json.loads(inner)
     if not j.get("status") == "success":
-        # Only the diagnostic fields. The full envelope carries the captcha
-        # session material (payload, process_token), and this message reaches
-        # the Home Assistant log.
-        raise RuntimeError(
-            "/load failed: status={!r} error={!r} msg={!r}".format(
-                j.get("status"), j.get("error"), j.get("msg") or j.get("message"))
-        )
+        raise RuntimeError(f"/load failed: {verdict(j)}")
     d = j["data"]
     return LoadResponse(
         lot_number=d["lot_number"],
@@ -711,17 +803,29 @@ _IMAGE_MAX_BYTES = 2 << 20
 def fetch_image(s: requests.Session, static_servers: list[str], path: str) -> bytes:
     """A captcha picture from the first host that gives one of at most
     _IMAGE_MAX_BYTES; a longer one counts as that host's failure. Read for
-    itself (stream=True), to its own cap, by _read_capped."""
-    last_err: Exception | None = None
+    itself (stream=True), to its own cap, by _read_capped. If none gives one
+    and one of them did not answer in time, that is the error raised, for the
+    code send to end on: to try again would be to wait for it again. Any
+    other failure - a connection refused or closed among them - costs no
+    time, and may be gone the next time; the error then names each host's,
+    since it is the first, not the last, that a DNS filter blocks."""
+    failed: list[str] = []
+    silent: Exception | None = None
     for host in _allowed_captcha_hosts(static_servers) + [_FALLBACK_CAPTCHA_HOST]:
         url = f"https://{host}/{path.lstrip('/')}"
         try:
             with s.get(url, timeout=15, stream=True) as r:
-                r.raise_for_status()
+                _check_status(r, host)
                 return _read_capped(r, _IMAGE_MAX_BYTES, "a picture", host)
         except Exception as e:  # noqa: BLE001
-            last_err = e
-    raise RuntimeError(f"image fetch failed: {last_err}")
+            failed.append(str(e) if host in str(e) else f"{host}: {e}")
+            # A body that stopped is _read_capped's ConnectionError.
+            if isinstance(e, requests.exceptions.Timeout) or (
+                    e.args and isinstance(e.args[0], ReadTimeoutError)):
+                silent = e
+    if silent is not None:
+        raise silent
+    raise RuntimeError(f"image fetch failed: {'; '.join(failed)}")
 
 
 def build_inner_payload(load: LoadResponse, set_left: int, passtime_ms: int, *, wz: str | None = None) -> dict:
@@ -797,6 +901,34 @@ def get_verify_jsonp(s: requests.Session, load: LoadResponse, w: str, *, client_
         return r.json()
     except Exception:
         return {"http": r.status_code, "raw": text[:500]}
+
+
+def _start(text: str) -> str:
+    """How an answer that is not what was asked for starts, quoted: enough to
+    tell a block page, too little for a value of the captcha's. One that
+    could be a value from its first character on is not quoted at all."""
+    return repr("..." if re.fullmatch(r"[\w+/=-]{16}", text[:16], re.ASCII) else text[:16])
+
+
+def verdict(resp) -> str:
+    """What an answer of /load or /verify that is no success says, for the
+    log: its status, code, result and error words, each to 200 characters.
+    The rest of it is the captcha's session (lot_number, payload,
+    process_token), and the words are the server's: anything in them as long
+    as one of its values is left out, and anything but text or a number is
+    not quoted. Of one that is not the JSON expected, its status code and how
+    it starts."""
+    if not isinstance(resp, dict):
+        return f"a {type(resp).__name__}, not an object"
+    if "raw" in resp:
+        return (f"HTTP {resp.get('http')}, not the JSON expected, "
+                f"starting {_start(str(resp['raw']))}")
+    data = resp.get("data")
+    said = (("status", resp.get("status")), ("code", resp.get("code")),
+            ("result", data.get("result") if isinstance(data, dict) else None),
+            ("error", resp.get("error")), ("msg", resp.get("msg") or resp.get("message")))
+    return " ".join(f"{name}={_LONG.sub('...', str(word))[:200]!r}" for name, word in said
+                    if isinstance(word, (str, int, float))) or "an object that says nothing"
 
 
 # ---------- top-level driver ----------

@@ -191,11 +191,14 @@ def test_images_come_from_the_allowlisted_host_first():
 
 def test_a_dead_cdn_falls_through_to_the_known_geely_host():
     gs = _solver()
-    s = _FakeSession(images={"captcha4.geely.com": b"FALLBACK"},
-                     image_errors={"static.geetest.com": OSError("timeout")})
-    assert gs.fetch_image(s, ["static.geetest.com"], "/bg.png") == b"FALLBACK"
-    assert [r[0].split("//")[1].split("/")[0] for r in s.requests] == [
-        "static.geetest.com", "captcha4.geely.com"]
+    import requests
+    for error in (OSError("timeout"), requests.exceptions.ConnectionError("reset"),
+                  requests.exceptions.ReadTimeout("silent")):
+        s = _FakeSession(images={"captcha4.geely.com": b"FALLBACK"},
+                         image_errors={"static.geetest.com": error})
+        assert gs.fetch_image(s, ["static.geetest.com"], "/bg.png") == b"FALLBACK", error
+        assert [r[0].split("//")[1].split("/")[0] for r in s.requests] == [
+            "static.geetest.com", "captcha4.geely.com"], error
 
 
 def test_a_server_supplied_host_outside_the_allowlist_is_never_contacted():
@@ -208,16 +211,38 @@ def test_a_server_supplied_host_outside_the_allowlist_is_never_contacted():
     assert hosts == ["captcha4.geely.com"], hosts
 
 
-def test_every_host_failing_raises_with_the_last_error():
+def test_every_host_failing_says_what_went_wrong_at_each():
+    """A RuntimeError, which the code send tries again after - a connection
+    refused, reset or closed may be there the next time - unless one of the
+    hosts was waited for in vain: then that error as it came, whichever host
+    it was, for the send to end on, and of two the last, the captcha's own."""
     gs = _solver()
-    s = _FakeSession(image_errors={"static.geetest.com": OSError("a"),
-                                   "captcha4.geely.com": OSError("b")})
-    try:
-        gs.fetch_image(s, ["static.geetest.com"], "/bg.png")
-    except RuntimeError as e:
-        assert "image fetch failed" in str(e)
-    else:
-        raise AssertionError("a total image failure returned normally")
+    import requests
+    from urllib3.exceptions import NewConnectionError, ReadTimeoutError
+    refused = requests.exceptions.ConnectionError(NewConnectionError(None, "refused"))
+    closed = requests.exceptions.ConnectionError("closed")
+    bare = requests.exceptions.ConnectionError()
+    slow = requests.exceptions.ReadTimeout("slow")
+    gone = requests.exceptions.ConnectTimeout("gone")
+    stopped = requests.exceptions.ConnectionError(ReadTimeoutError(None, None, "stopped"))
+    named = OSError("no route to static.geetest.com")
+    for first, second, raised in (
+            (OSError("a"), OSError("b"), None), (refused, closed, None), (OSError("a"), bare, None),
+            (slow, OSError("b"), slow), (OSError("a"), slow, slow), (gone, refused, gone),
+            (closed, stopped, stopped), (stopped, OSError("b"), stopped),
+            (slow, gone, gone), (stopped, slow, slow), (named, closed, None)):
+        s = _FakeSession(image_errors={"static.geetest.com": first, "captcha4.geely.com": second})
+        try:
+            gs.fetch_image(s, ["static.geetest.com"], "/bg.png")
+            raise AssertionError("a total image failure returned normally")
+        except (RuntimeError, OSError) as e:
+            if raised is None:
+                said = str(first) if first is named else f"static.geetest.com: {first}"
+                assert type(e) is RuntimeError, e
+                assert str(e) == f"image fetch failed: {said}; captcha4.geely.com: {second}", e
+            else:
+                assert e is raised, (e, raised)
+        assert len(s.requests) == 2, s.requests
 
 
 def test_a_picture_over_two_mebibytes_is_refused_and_the_next_host_asked():
@@ -568,8 +593,9 @@ def test_a_picture_is_read_off_the_wire_to_the_cap_and_no_further():
             gs.fetch_image(s, ["static.geetest.com"], "/bg.png")
             raise AssertionError(f"{framing}: a picture of 64 MiB was taken")
         except RuntimeError as e:
-            assert str(e) == ("image fetch failed: a picture over "
-                              f"{cap} bytes from captcha4.geely.com"), (framing, e)
+            assert str(e) == (f"image fetch failed: a picture over {cap} bytes from "
+                              f"static.geetest.com; a picture over {cap} bytes from "
+                              "captcha4.geely.com"), (framing, e)
         assert [(cap < w.taken <= cap + (128 << 10), w.closed)
                 for w in tls.wires] == [(True, True)] * 2, (
             framing, [(w.taken, w.closed) for w in tls.wires])
@@ -735,8 +761,8 @@ def test_a_compressed_picture_is_counted_as_it_is_decoded():
         gs.fetch_image(s, ["static.geetest.com"], "/bg.png")
         raise AssertionError("64 MiB of decoded picture was taken")
     except RuntimeError as e:
-        assert str(e) == ("image fetch failed: a picture over "
-                          f"{gs._IMAGE_MAX_BYTES} bytes from captcha4.geely.com"), e
+        assert str(e).endswith("; a picture over "
+                               f"{gs._IMAGE_MAX_BYTES} bytes from captcha4.geely.com"), e
     assert all(w.closed for w in tls.wires)
     s = gs.make_session()
     s.mount("https://", _Wires(gzipped(b"PICTURE")))
@@ -777,8 +803,8 @@ def test_a_picture_in_more_than_one_coding_is_refused_unread():
         gs.fetch_image(s, ["static.geetest.com"], "/bg.png")
         raise AssertionError("a picture in two codings was taken")
     except RuntimeError as e:
-        assert str(e) == ("image fetch failed: a picture in more than one "
-                          "content coding from captcha4.geely.com"), e
+        assert str(e).endswith("; a picture in more than one "
+                               "content coding from captcha4.geely.com"), e
     assert len(kept) == 2 and [(w.taken <= 8192, w.closed) for w in tls.wires] == [
         (True, True)] * 2, (len(kept), [(w.taken, w.closed) for w in tls.wires])
 
@@ -894,9 +920,9 @@ def test_a_picture_in_br_deflate_or_zstd_is_refused_unread():
             gs.fetch_image(s, ["static.geetest.com"], "/bg.png")
             raise AssertionError(f"a picture in {name} was taken")
         except RuntimeError as e:
-            assert str(e) == ("image fetch failed: a picture in a content "
-                              f"coding not asked for ({name}) from "
-                              "captcha4.geely.com"), e
+            assert str(e).endswith("; a picture in a content "
+                                   f"coding not asked for ({name}) from "
+                                   "captcha4.geely.com"), e
         assert len(kept) == 2 and [(w.taken <= 8192, w.closed)
                                    for w in tls.wires] == [(True, True)] * 2, (
             name, len(kept), [(w.taken, w.closed) for w in tls.wires])
