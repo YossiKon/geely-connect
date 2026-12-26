@@ -32,7 +32,7 @@ import string
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 from urllib.parse import parse_qsl, quote, urlparse
 
@@ -116,6 +116,9 @@ _SECRET_KEYS: set = {
     "token", "accesstoken", "accesscode", "authcode", "refreshtoken",
     "cert", "csr", "privatekey", "password",
     "passtoken", "captchaoutput", "sessionid",
+    # The captcha's session, beside its proof above: /load and /verify name
+    # them so, and the code send calls the first `lotNumber`.
+    "lotnumber", "processtoken",
     "cidpssotoken", "jwt", "secret", "appsecret",
     # The scheduled-charging body sends the VIN in "pin", but the field is a
     # PIN by contract and a future firmware could put a real one there.
@@ -433,6 +436,18 @@ def value_mask(values: Iterable[Any]) -> Callable[[str], str]:
                 text = any_case.sub(_mask_match, text)
         return text
     return hide
+
+
+def masked_strings(obj: Any, hide: Callable[[str], str]) -> Any:
+    """`obj` with `hide` (value_mask) run over every string it holds, a
+    key's included. A number is left as it is."""
+    if isinstance(obj, str):
+        return hide(obj)
+    if isinstance(obj, Mapping):
+        return {masked_strings(k, hide): masked_strings(v, hide) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [masked_strings(v, hide) for v in obj]
+    return obj
 
 
 def _mask_match(match: re.Match) -> str:
@@ -1041,10 +1056,26 @@ class _HeadCounted:
         return getattr(self._fp, name)
 
 
+def _forget_unread(headers: Any) -> None:
+    """Drop what http.client's parser could not read of an answer's header
+    lines. By the line, it notes a defect, keeps the rest as text beside the
+    headers it did read, or does both. Nothing here reads either, but
+    urllib3 writes both to the log at WARNING - "Failed to parse headers",
+    with the request's whole URL: a cookie or a token in one of those lines,
+    and on the captcha's session, which has a copy of this, the captcha's
+    values in the query. The answer is used as before, by the headers that
+    were read."""
+    if headers is not None:
+        headers.defects = []
+        headers.set_payload(None)
+
+
 class _AnswerInTime(http.client.HTTPResponse):
     """http.client's answer with its socket read through _ReadsInTime and
-    its head through _HeadCounted: the response_class of every connection
-    zeekr_client opens and of the login session's (_legacy_session)."""
+    its head through _HeadCounted, and nothing kept of header lines that
+    could not be read (_forget_unread): the response_class of every
+    connection zeekr_client opens and of the login session's
+    (_legacy_session)."""
 
     def __init__(self, sock, *args, **kwargs) -> None:
         super().__init__(sock, *args, **kwargs)
@@ -1059,12 +1090,26 @@ class _AnswerInTime(http.client.HTTPResponse):
         self.fp = counted = _HeadCounted(fp)
         try:
             super().begin(*args, **kwargs)
+        except http.client.RemoteDisconnected:
+            raise                                 # it quotes nothing
+        except (http.client.BadStatusLine, http.client.UnknownProtocol) as e:
+            # http.client words these with the line itself, which can repeat
+            # what the request sent: a token, the one-time code, the
+            # captcha's values. The class says what happened.
+            raise type(e)("a first line that is no status line") from None
+        except RecursionError:
+            # The parser can run out of Python's stack on header lines well
+            # within the budget. Refused as any head that cannot be read:
+            # as a RecursionError it passed for a fault in this code, and
+            # the code send tried the captcha again for it.
+            raise http.client.HTTPException("could not read the header lines") from None
         finally:
             # The body is read through the answer's own reader, unless
             # http.client closed the answer on a status line it could not
             # read, which leaves it none.
             if self.fp is counted:
                 self.fp = fp
+        _forget_unread(self.headers)
 
 
 def _raw_https(host: str, method: str, path: str, headers: dict, body: bytes,
@@ -2330,9 +2375,10 @@ def _legacy_session():
     headers are read, requests' ReadTimeout; after, _read_capped's
     ConnectionError. The time is each answer's: a redirect hop, or a
     call made again, has its own. Through a proxy, requests opens its
-    connections in a manager of its own (proxy_manager_for), which
-    neither this context nor this time reaches - the context did not
-    before either."""
+    connections in a manager of its own (proxy_manager_for), which is
+    given the pool below as well, but not this context, which it did not
+    have before either. A SOCKS proxy, which needs PySocks, keeps the
+    pools made for it."""
     import requests
     from urllib3 import connectionpool
     from urllib3.util.ssl_ import create_urllib3_context
@@ -2365,6 +2411,14 @@ def _legacy_session():
             return conn
 
     class _Adapter(requests.adapters.HTTPAdapter):
+        def proxy_manager_for(self, *a, **kw):
+            # As in geetest_solver's adapter.
+            manager = super().proxy_manager_for(*a, **kw)
+            pools = manager.pool_classes_by_scheme
+            if pools["https"] is connectionpool.HTTPSConnectionPool:
+                manager.pool_classes_by_scheme = {**pools, "https": HTTPSConnectionPool}
+            return manager
+
         def init_poolmanager(self, *a, **kw):
             kw["ssl_context"] = _build_ctx()
             super().init_poolmanager(*a, **kw)
@@ -2413,9 +2467,13 @@ def cidpsso_send_otp(email: str, country_code: str = "GB", *,
     for attempt in range(1, max_attempts + 1):
         try:
             captcha = geetest_solver.solve(verbose=False)
-        except requests.exceptions.ConnectionError as e:
+        except (requests.exceptions.ConnectionError,
+                requests.exceptions.Timeout) as e:
             # Network-level failure, not solver inaccuracy: fail fast with
             # the host name instead of burning every retry on a dead route.
+            # An answer whose head did not come in time is one as well, and
+            # is a Timeout alone: tried five times, it could hold the
+            # sign-in for six minutes.
             # The fault - a name that did not resolve, a connection refused
             # or reset, a handshake - goes into the message as the error
             # requests wrapped: a MaxRetryError's reason, never its text,
@@ -2430,23 +2488,31 @@ def cidpsso_send_otp(email: str, country_code: str = "GB", *,
             cause = e.args[0] if e.args else None
             if isinstance(cause, MaxRetryError):
                 cause = cause.reason
-            why = (f"{type(cause).__name__}: {cause}"
-                   if isinstance(cause, BaseException) else type(e).__name__)
+            why = geetest_solver.without_query(
+                f"{type(cause).__name__}: {cause}"
+                if isinstance(cause, BaseException) else type(e).__name__)
             _LOGGER.debug("captcha attempt %d could not reach the host: %s",
                           attempt, why)
+            # A picture's host can be another than the captcha's own.
+            asked = urlparse(e.request.url if e.request is not None
+                             else geetest_solver.GEELY_HOST)
             raise GeelyCaptchaUnreachableError(
-                f"cannot reach {geetest_solver.GEELY_HOST} from this "
-                f"Home Assistant host ({why})") from e
+                f"cannot reach {asked.scheme}://{asked.netloc.rpartition('@')[2]} "
+                f"from this Home Assistant host ({why})") from e
         except Exception as e:  # noqa: BLE001
-            last_error = f"captcha solve threw: {e}"
-            _LOGGER.debug("captcha attempt %d threw: %s", attempt, e)
+            # The solver words its own errors without the captcha's values;
+            # a query in anybody else's may hold them.
+            said = geetest_solver.without_query(str(e))
+            last_error = f"captcha solve threw: {said}"
+            _LOGGER.debug("captcha attempt %d threw: %s", attempt, said)
             continue
-        if not (captcha.get("status") == "success"
-                and captcha.get("data", {}).get("result") == "success"):
-            last_error = f"captcha solve rejected by /verify: {redact(captcha)}"
-            _LOGGER.debug("captcha attempt %d rejected: %s", attempt, redact(captcha))
+        v = captcha.get("data") if isinstance(captcha, dict) else None
+        if not (isinstance(v, dict) and captcha.get("status") == "success"
+                and v.get("result") == "success"):
+            said = geetest_solver.verdict(captcha)
+            last_error = f"captcha solve rejected by /verify: {said}"
+            _LOGGER.debug("captcha attempt %d rejected: %s", attempt, said)
             continue
-        v = captcha["data"]
         body = {
             "captchaType":   "2",
             "passToken":     v["pass_token"],
@@ -2460,9 +2526,13 @@ def cidpsso_send_otp(email: str, country_code: str = "GB", *,
         r = s.post(f"{LOGIN_HOST}/cidpsso/captcha/v3/getCaptcha",
                    headers=headers, json=body, timeout=20)
         resp = r.json()
-        last_response = resp
         if resp.get("success") or resp.get("code") == 10000000:
             return resp
+        # A refusal can name in its own words what it was sent. The captcha's
+        # proof is known here alone, so it is masked in the answer itself,
+        # which the setup flow logs as well.
+        resp = last_response = masked_strings(resp, value_mask((
+            v["pass_token"], v["lot_number"], v["captcha_output"])))
         # redact() goes by key name: a refusal worded around the address or
         # the install's identifiers it was sent would carry them whole.
         _LOGGER.debug("getCaptcha attempt %d server-rejected: %s", attempt,
@@ -2537,5 +2607,6 @@ def list_vehicles(cidpsso_token: str, user_id: str | None = None,
     except Exception as e:  # noqa: BLE001
         # A dead fallback must not turn "you own no cars" into a stack trace:
         # the caller's empty-list path already says the right thing.
-        _LOGGER.debug("APAC vehicle-list fallback failed: %s", e)
+        _LOGGER.debug("APAC vehicle-list fallback failed: %s", hide_values(
+            str(e), (cidpsso_token, user_id, idfa, idfv)))
         return []

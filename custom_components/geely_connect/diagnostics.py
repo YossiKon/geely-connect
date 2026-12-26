@@ -15,7 +15,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .api import _IDENTIFYING_KEYS, _SECRET_KEYS, AnyCase, _norm_key, hide_values, redact, value_mask
+from .api import _IDENTIFYING_KEYS, _SECRET_KEYS, AnyCase, _norm_key, hide_values, masked_strings, redact, value_mask
 from .const import (
     CONF_PLATFORM,
     CONF_VIN,
@@ -188,18 +188,6 @@ def _under_masked_names(obj: Any, masked: bool = False):
         yield obj
 
 
-def _masked(obj: Any, hide: Callable[[str], str]) -> Any:
-    """`obj` with `hide` (value_mask) run over every string it holds, a
-    key's included. A number is left as it is."""
-    if isinstance(obj, str):
-        return hide(obj)
-    if isinstance(obj, Mapping):
-        return {_masked(k, hide): _masked(v, hide) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple)):
-        return [_masked(v, hide) for v in obj]
-    return obj
-
-
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
@@ -254,7 +242,7 @@ async def async_get_config_entry_diagnostics(
         # not found" but the vehicle itself is fine.
         "cards": _card_status(hass),
     }
-    return _masked(report, value_mask((*seen, *_held(entry, api))))
+    return masked_strings(report, value_mask((*seen, *_held(entry, api))))
 
 
 async def _charge_server(hass: HomeAssistant, entry: ConfigEntry, api: Any,
