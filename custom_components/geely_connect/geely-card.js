@@ -1,10 +1,14 @@
 /* Geely Connect dashboard cards.
  *
- * Two custom Lovelace cards, served and registered automatically by the
+ * Six custom Lovelace cards, served and registered automatically by the
  * integration - no HACS frontend package, no resource to add by hand:
  *
  *   type: custom:geely-card           the full cockpit
  *   type: custom:geely-card-compact   key numbers + key actions
+ *   type: custom:geely-card-top       the car from above
+ *   type: custom:geely-card-3d        the car in 3D (drawn by geely-card-3d.js)
+ *   type: custom:geely-card-mini      a small square
+ *   type: custom:geely-card-strip     one row
  *
  * Zero-config: with a single Geely vehicle the cards find their entities on
  * their own (by the integration's platform). With several cars, point the
@@ -2591,7 +2595,7 @@
     /* The entities a card draws, by domain and suffix, for _signature() and
      * _printsAlike(). ALWAYS_WATCHED is added to whatever the card listed.
      * The driving banner and the action lock are rendered by this base class
-     * for all five cards, so a card that forgot to watch these would freeze
+     * for every card, so a card that forgot to watch these would freeze
      * its banner on screen - exactly how the door count and the charging
      * label froze before. One rule here cannot be forgotten by the sixth
      * card. */
@@ -3962,6 +3966,110 @@
           <span>${esc(label)}</span><b>${esc(value)}</b></div>`;
     }
 
+    /* The charging rows of the full and top cards, which the 3D card shows
+     * at its charge port. */
+    _chargingRows(s) {
+      const sched = this._schedule(this._st("time.scheduled_charging_start"),
+        this._st("time.scheduled_charging_end"), this._st("switch.scheduled_charging"));
+      return `<div class="grid sec">
+            ${this._row(this._t("row.charger", "Charger"), s.conn)}
+            ${this._row(this._t("row.power", "Power"), this._st("sensor.charging_power"),
+              { accent: s.charging })}
+            ${this._row(this._t("row.time_to_full", "Time to full"), this._st("sensor.time_to_full_charge"), {
+              // charge_time_format: "min" (default, e.g. "249 min") or "hm"
+              // (e.g. "4h 9m"). The car reports minutes; "hm" just reshapes it.
+              value: (() => {
+                const st = this._st("sensor.time_to_full_charge");
+                if (!OK(st)) return "—";
+                const fmt = this._config.charge_time_format;
+                if (fmt === "hm" || fmt === "hours" || fmt === "hours_min") {
+                  const mins = Math.round(NUM(st));
+                  if (mins == null || isNaN(mins)) return this._fmt(st);
+                  const h = Math.floor(mins / 60), m = mins % 60;
+                  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+                }
+                return this._fmt(st);
+              })() })}
+            ${this._row(this._t("row.complete_at", "Complete at"), this._st("sensor.charge_complete"), {
+              value: (() => { const st = this._st("sensor.charge_complete");
+                if (!OK(st)) return "—";
+                const d = new Date(st.state);
+                return isNaN(d) ? st.state : this._clock(d);
+              })() })}
+            ${this._row(this._t("row.range_at_full", "Range at 100%"), this._st("sensor.range_at_full_charge"))}
+            ${sched ? this._row(this._t("row.schedule", "Schedule"), null, { value: sched }) : ""}
+            ${this._row(this._t("row.pack_power", "Pack power"), this._st("sensor.pack_power"))}
+          </div>`;
+    }
+
+    /* What the full and top cards have in common below their car: charging
+     * and, on a car with a tank, fuel... */
+    _chargingSection(s) {
+      return `<p class="micro">${icon("charge")} ${esc(this._t("section.charging", "Charging"))}</p>
+          ${this._chargingControls()}
+          ${this._chargingRows(s)}
+
+          ${s.hybrid ? `
+          <hr class="hairline">
+          ${this._fuelSection(s)}` : ""}`;
+    }
+
+    _fuelSection(s) {
+      return `<p class="micro">${icon("fuel")} ${esc(this._t("section.fuel", "Fuel"))}</p>
+          <div class="grid sec">
+            ${this._row(this._t("row.fuel_level", "Fuel level"), this._st("sensor.fuel_level"))}
+            ${this._row(this._t("row.fuel_range", "Fuel range"), this._st("sensor.fuel_range"))}
+            ${/* The headline already IS the combined figure whenever the car
+                  reports one, so repeating it here wastes the row. On a trim
+                  that only reports the two halves it is worth showing. */""}
+            ${s.rangeKind === "combined" ? "" :
+              this._row(this._t("row.combined_range", "Combined range"), this._st("sensor.combined_range"),
+                { accent: true })}
+            ${/* Only a car with an engine has an engine to report, and whether
+                  it is running is the fact a hybrid owner cannot get anywhere
+                  else on these cards. */""}
+            ${this._row(this._t("row.engine", "Engine"), this._st("sensor.engine_state"))}
+          </div>`;
+    }
+
+    // ...and the trip and the car's health...
+    _tripRows() {
+      const days = this._st("sensor.days_to_service");
+      return `<div class="grid sec">
+            ${this._row(this._t("row.odometer", "Odometer"), this._st("sensor.total_mileage"))}
+            ${this._row(this._t("row.trip_meter", "Trip meter"), this._st("sensor.trip_meter"))}
+            ${this._row(this._t("row.lifetime_avg", "Lifetime avg"), this._st("sensor.average_consumption"), { title: this._t("tooltip.lifetime_avg", LIFETIME_HINT) })}
+            ${this._row(this._t("row.efficiency", "Efficiency"), this._st("sensor.efficiency"))}
+            ${this._row(this._t("row.battery_12v", "12 V battery"), this._st("sensor.12v_battery"))}
+            ${this._row(this._t("row.service_in", "Service in"), days, {
+              warn: OK(days) && NUM(days) != null && NUM(days) <= 30,
+              value: this._serviceIn(days) })}
+          </div>`;
+    }
+
+    // ...under their heading, with the foot of the card.
+    _tripSection() {
+      return `<p class="micro">${icon("trip")} ${esc(this._t("section.trip_health", "Trip & health"))}</p>
+          ${this._tripRows()}
+
+          <div class="footer">
+            <span class="micro">Geely Connect</span>
+            <span class="micro" dir="auto">${(() => { const st = this._st("sensor.last_updated");
+              if (!OK(st)) return "";
+              const d = new Date(st.state);
+              // In a right-to-left page "Synced 06:05" drew as one
+              // left-to-right piece and a day period in a right-to-left
+              // script went past it, to the far side of the label. The
+              // time goes in isolated, as on the ready chip, and dir="auto"
+              // lays the line out in its label's direction: the day period
+              // stays beside its digits, and a time such as 06:05 PM or
+              // 18:05 draws as before in a page of either direction.
+              return isNaN(d) ? "" : esc(this._t("label.synced", "Synced {time}",
+                { time: "\u2068" + this._clock(d) + "\u2069" }));
+            })()}</span>
+          </div>`;
+    }
+
     /* The icon buttons on the strip and mini cards, chosen with `buttons:`
      * (#83), and on the compact card when it is set (#87). An owner who
      * unlocks the car and stops the charge every morning had a strip whose
@@ -4436,7 +4544,7 @@
     /* The energy bars: one on a battery-only car, two on a car with a tank.
      * A hybrid driver reading a single bar cannot tell which tank it means, and
      * a plug-in on an empty battery with a full tank is not "nearly out".
-     * Drawn here rather than in each card so all five agree. */
+     * Drawn here rather than in each card so that they all agree. */
     _bars(s, style = "") {
       const clamp = (v) => Math.max(0, Math.min(100, v));
       const bar = (pct, cls) => `<div class="bar ${cls}" style="${style}">
@@ -4694,14 +4802,8 @@
       const vent = this._st("switch.window_ventilation");
       const online = this._st("binary_sensor.connected");
       const power = this._st("sensor.charging_power");
-      const days = this._st("sensor.days_to_service");
       const interior = this._st("sensor.interior_temperature");
       const exterior = this._st("sensor.exterior_temperature");
-      const schedOn = this._st("switch.scheduled_charging");
-      const schedA = this._st("time.scheduled_charging_start");
-      const schedB = this._st("time.scheduled_charging_end");
-      const fuelRange = this._st("sensor.fuel_range");
-      const combined = this._st("sensor.combined_range");
       const speed = NUM(this._st("sensor.speed"));
       // Home Assistant converts the value when an owner sets this entity to
       // mph; the label has to follow it or the card reads "60 km/h" over a
@@ -4729,8 +4831,6 @@
             { count: s.doorsOpen.length, plural: s.doorsOpen.length > 1 ? "s" : "" })
         : s.locked && s.locked.state === "locked" ? this._t("status.parked_locked", "Parked · Locked")
         : this._t("chip.parked", "Parked");
-
-      const sched = this._schedule(schedA, schedB, schedOn);
 
       this.shadowRoot.innerHTML = `<style>${BASE_CSS}
         .head { display:flex; align-items:baseline; justify-content:space-between; }
@@ -4810,53 +4910,7 @@
           ${this._climatePanel()}
 
           <hr class="hairline">
-          <p class="micro">${icon("charge")} ${esc(this._t("section.charging", "Charging"))}</p>
-          ${this._chargingControls()}
-          <div class="grid sec">
-            ${this._row(this._t("row.charger", "Charger"), s.conn)}
-            ${this._row(this._t("row.power", "Power"), power, { accent: s.charging })}
-            ${this._row(this._t("row.time_to_full", "Time to full"), this._st("sensor.time_to_full_charge"), {
-              // charge_time_format: "min" (default, e.g. "249 min") or "hm"
-              // (e.g. "4h 9m"). The car reports minutes; "hm" just reshapes it.
-              value: (() => {
-                const st = this._st("sensor.time_to_full_charge");
-                if (!OK(st)) return "—";
-                const fmt = this._config.charge_time_format;
-                if (fmt === "hm" || fmt === "hours" || fmt === "hours_min") {
-                  const mins = Math.round(NUM(st));
-                  if (mins == null || isNaN(mins)) return this._fmt(st);
-                  const h = Math.floor(mins / 60), m = mins % 60;
-                  return h > 0 ? `${h}h ${m}m` : `${m}m`;
-                }
-                return this._fmt(st);
-              })() })}
-            ${this._row(this._t("row.complete_at", "Complete at"), this._st("sensor.charge_complete"), {
-              value: (() => { const st = this._st("sensor.charge_complete");
-                if (!OK(st)) return "—";
-                const d = new Date(st.state);
-                return isNaN(d) ? st.state : this._clock(d);
-              })() })}
-            ${this._row(this._t("row.range_at_full", "Range at 100%"), this._st("sensor.range_at_full_charge"))}
-            ${sched ? this._row(this._t("row.schedule", "Schedule"), null, { value: sched }) : ""}
-            ${this._row(this._t("row.pack_power", "Pack power"), this._st("sensor.pack_power"))}
-          </div>
-
-          ${s.hybrid ? `
-          <hr class="hairline">
-          <p class="micro">${icon("fuel")} ${esc(this._t("section.fuel", "Fuel"))}</p>
-          <div class="grid sec">
-            ${this._row(this._t("row.fuel_level", "Fuel level"), this._st("sensor.fuel_level"))}
-            ${this._row(this._t("row.fuel_range", "Fuel range"), fuelRange)}
-            ${/* The headline already IS the combined figure whenever the car
-                  reports one, so repeating it here wastes the row. On a trim
-                  that only reports the two halves it is worth showing. */""}
-            ${s.rangeKind === "combined" ? "" :
-              this._row(this._t("row.combined_range", "Combined range"), combined, { accent: true })}
-            ${/* Only a car with an engine has an engine to report, and whether
-                  it is running is the fact a hybrid owner cannot get anywhere
-                  else on these cards. */""}
-            ${this._row(this._t("row.engine", "Engine"), this._st("sensor.engine_state"))}
-          </div>` : ""}
+          ${this._chargingSection(s)}
 
           <hr class="hairline">
           <p class="micro">${icon("tire")} ${esc(this._t("section.tires", "Tires"))}</p>
@@ -4868,34 +4922,7 @@
           </div>
 
           <hr class="hairline">
-          <p class="micro">${icon("trip")} ${esc(this._t("section.trip_health", "Trip & health"))}</p>
-          <div class="grid sec">
-            ${this._row(this._t("row.odometer", "Odometer"), this._st("sensor.total_mileage"))}
-            ${this._row(this._t("row.trip_meter", "Trip meter"), this._st("sensor.trip_meter"))}
-            ${this._row(this._t("row.lifetime_avg", "Lifetime avg"), this._st("sensor.average_consumption"), { title: this._t("tooltip.lifetime_avg", LIFETIME_HINT) })}
-            ${this._row(this._t("row.efficiency", "Efficiency"), this._st("sensor.efficiency"))}
-            ${this._row(this._t("row.battery_12v", "12 V battery"), this._st("sensor.12v_battery"))}
-            ${this._row(this._t("row.service_in", "Service in"), days, {
-              warn: OK(days) && NUM(days) != null && NUM(days) <= 30,
-              value: this._serviceIn(days) })}
-          </div>
-
-          <div class="footer">
-            <span class="micro">Geely Connect</span>
-            <span class="micro" dir="auto">${(() => { const st = this._st("sensor.last_updated");
-              if (!OK(st)) return "";
-              const d = new Date(st.state);
-              // In a right-to-left page "Synced 06:05" drew as one
-              // left-to-right piece and a day period in a right-to-left
-              // script went past it, to the far side of the label. The
-              // time goes in isolated, as on the ready chip, and dir="auto"
-              // lays the line out in its label's direction: the day period
-              // stays beside its digits, and a time such as 06:05 PM or
-              // 18:05 draws as before in a page of either direction.
-              return isNaN(d) ? "" : esc(this._t("label.synced", "Synced {time}",
-                { time: "\u2068" + this._clock(d) + "\u2069" }));
-            })()}</span>
-          </div>
+          ${this._tripSection()}
         </div>`;
       this._wire();
     }
@@ -4904,13 +4931,14 @@
   // As a module there is no document.currentScript, and import.meta is a
   // syntax error in the classic-script fallback - so find this file's own
   // tag in the DOM. The version is what tells a screenshot which build ran.
+  const SRC = (() => {
+    const src = (document.currentScript && document.currentScript.src) || "";
+    if (src) return src;
+    const tag = [...document.querySelectorAll('script[src*="geely-card.js"]')].pop();
+    return (tag && tag.src) || "";
+  })();
   const VERSION = (() => {
-    let src = (document.currentScript && document.currentScript.src) || "";
-    if (!src) {
-      const tag = [...document.querySelectorAll('script[src*="geely-card.js"]')].pop();
-      src = (tag && tag.src) || "";
-    }
-    const m = /[?&]v=([^&]+)/.exec(src);
+    const m = /[?&]v=([^&]+)/.exec(SRC);
     if (!m) return "?";
     // A resource URL written by hand can carry a malformed escape, and a throw
     // here stops the whole file before any card is defined.
@@ -4922,13 +4950,12 @@
     version: VERSION, swaps: 0, losses: 0, defineError: "", firstDefine: null,
     lastLossAt: null, lastFixAt: null,
     line() {
-      const missing = ["geely-card", "geely-card-compact", "geely-card-top",
-        "geely-card-mini", "geely-card-strip"].filter((n) => !window.customElements.get(n));
+      const missing = CARD_TAGS.filter((n) => !window.customElements.get(n));
       const ms = (t) => (t === null ? "?" : `${t}ms`);
       return [
         `v${this.version}`,
         "script ran",
-        missing.length ? `MISSING: ${missing.join(", ")}` : "all 5 cards OK",
+        missing.length ? `MISSING: ${missing.join(", ")}` : `all ${CARD_TAGS.length} cards OK`,
         `first define ${this.firstDefine === false ? "FAILED" : ms(this.firstDefine)}`,
         this.losses ? `lost x${this.losses} (last at ${ms(this.lastLossAt)})` : "never lost",
         this.swaps ? `registry swapped x${this.swaps}` : "no registry swap",
@@ -5297,14 +5324,8 @@
       const vent = this._st("switch.window_ventilation");
       const online = this._st("binary_sensor.connected");
       const power = this._st("sensor.charging_power");
-      const days = this._st("sensor.days_to_service");
       const interior = this._st("sensor.interior_temperature");
       const exterior = this._st("sensor.exterior_temperature");
-      const schedOn = this._st("switch.scheduled_charging");
-      const schedA = this._st("time.scheduled_charging_start");
-      const schedB = this._st("time.scheduled_charging_end");
-      const fuelRange = this._st("sensor.fuel_range");
-      const combined = this._st("sensor.combined_range");
       const speed = NUM(this._st("sensor.speed"));
       // Home Assistant converts the value when an owner sets this entity to
       // mph; the label has to follow it or the card reads "60 km/h" over a
@@ -5346,8 +5367,6 @@
         : this._t("chip.parked", "Parked");
       const statusCls = flats ? "danger" : s.charging ? "charging"
         : !driving && !s.doorsOpen.length && lows ? "warn" : "";
-      const sched = this._schedule(schedA, schedB, schedOn);
-
       // The driver sits left in LHD markets and right in RHD ones; the rear
       // door sensors are side-named already and never swap.
       const rhd = this._isRHD();
@@ -5477,78 +5496,10 @@
           ${this._climatePanel()}
 
           <hr class="hairline">
-          <p class="micro">${icon("charge")} ${esc(this._t("section.charging", "Charging"))}</p>
-          ${this._chargingControls()}
-          <div class="grid sec">
-            ${this._row(this._t("row.charger", "Charger"), s.conn)}
-            ${this._row(this._t("row.power", "Power"), power, { accent: s.charging })}
-            ${this._row(this._t("row.time_to_full", "Time to full"), this._st("sensor.time_to_full_charge"), {
-              // charge_time_format: "min" (default, e.g. "249 min") or "hm"
-              // (e.g. "4h 9m"). The car reports minutes; "hm" just reshapes it.
-              value: (() => {
-                const st = this._st("sensor.time_to_full_charge");
-                if (!OK(st)) return "—";
-                const fmt = this._config.charge_time_format;
-                if (fmt === "hm" || fmt === "hours" || fmt === "hours_min") {
-                  const mins = Math.round(NUM(st));
-                  if (mins == null || isNaN(mins)) return this._fmt(st);
-                  const h = Math.floor(mins / 60), m = mins % 60;
-                  return h > 0 ? `${h}h ${m}m` : `${m}m`;
-                }
-                return this._fmt(st);
-              })() })}
-            ${this._row(this._t("row.complete_at", "Complete at"), this._st("sensor.charge_complete"), {
-              value: (() => { const st = this._st("sensor.charge_complete");
-                if (!OK(st)) return "—";
-                const dte = new Date(st.state);
-                return isNaN(dte) ? st.state : this._clock(dte);
-              })() })}
-            ${this._row(this._t("row.range_at_full", "Range at 100%"), this._st("sensor.range_at_full_charge"))}
-            ${sched ? this._row(this._t("row.schedule", "Schedule"), null, { value: sched }) : ""}
-            ${this._row(this._t("row.pack_power", "Pack power"), this._st("sensor.pack_power"))}
-          </div>
-
-          ${s.hybrid ? `
-          <hr class="hairline">
-          <p class="micro">${icon("fuel")} ${esc(this._t("section.fuel", "Fuel"))}</p>
-          <div class="grid sec">
-            ${this._row(this._t("row.fuel_level", "Fuel level"), this._st("sensor.fuel_level"))}
-            ${this._row(this._t("row.fuel_range", "Fuel range"), fuelRange)}
-            ${/* The headline already IS the combined figure whenever the car
-                  reports one, so repeating it here wastes the row. On a trim
-                  that only reports the two halves it is worth showing. */""}
-            ${s.rangeKind === "combined" ? "" :
-              this._row(this._t("row.combined_range", "Combined range"), combined, { accent: true })}
-            ${/* Only a car with an engine has an engine to report, and whether
-                  it is running is the fact a hybrid owner cannot get anywhere
-                  else on these cards. */""}
-            ${this._row(this._t("row.engine", "Engine"), this._st("sensor.engine_state"))}
-          </div>` : ""}
+          ${this._chargingSection(s)}
 
           <hr class="hairline">
-          <p class="micro">${icon("trip")} ${esc(this._t("section.trip_health", "Trip & health"))}</p>
-          <div class="grid sec">
-            ${this._row(this._t("row.odometer", "Odometer"), this._st("sensor.total_mileage"))}
-            ${this._row(this._t("row.trip_meter", "Trip meter"), this._st("sensor.trip_meter"))}
-            ${this._row(this._t("row.lifetime_avg", "Lifetime avg"), this._st("sensor.average_consumption"), { title: this._t("tooltip.lifetime_avg", LIFETIME_HINT) })}
-            ${this._row(this._t("row.efficiency", "Efficiency"), this._st("sensor.efficiency"))}
-            ${this._row(this._t("row.battery_12v", "12 V battery"), this._st("sensor.12v_battery"))}
-            ${this._row(this._t("row.service_in", "Service in"), days, {
-              warn: OK(days) && NUM(days) != null && NUM(days) <= 30,
-              value: this._serviceIn(days) })}
-          </div>
-
-          <div class="footer">
-            <span class="micro">Geely Connect</span>
-            <span class="micro" dir="auto">${(() => { const st = this._st("sensor.last_updated");
-              if (!OK(st)) return "";
-              const dte = new Date(st.state);
-              // Isolated, in a line laid out in its label's direction, as
-              // on the full card.
-              return isNaN(dte) ? "" : esc(this._t("label.synced", "Synced {time}",
-                { time: "\u2068" + this._clock(dte) + "\u2069" }));
-            })()}</span>
-          </div>
+          ${this._tripSection()}
         </div>`;
       this._wire();
       // The drawing appears as it was, then takes the new state a frame
@@ -5574,15 +5525,129 @@
     }
   }
 
+  /* ------------------------------------------------------------- 3D ----- */
+
+  /* The car in 3D is drawn by a file of its own, geely-card-3d.js: a model of
+   * the car, a WebGL view and their words, more than half as much again as
+   * this file. Nobody pays for it who does not use it: it is asked for the
+   * first time that card is about to be seen, and until then all there is of
+   * it is this block. It comes from beside this file and with the same
+   * version, so that the two match, and hands over a function that makes the
+   * card's class out of what the two share. */
+  let Car3D = null;                      // the class, once its file has run
+  let car3DFile = null;                  // the file on its way
+  // Whether this browser can draw it, as far as is known: a context is not
+  // asked for here, as the first one of a page can take it a while. Asked
+  // when a card is put up, not as this file runs: the first mention of
+  // WebGL's interface has the browser build it, which is most of a
+  // millisecond for a page that has no use for it.
+  let drawsCar3D = true;
+  const canDraw = () => drawsCar3D
+    && !!(window.WebGLRenderingContext && window.IntersectionObserver && window.ResizeObserver);
+  window.addEventListener("geely-car-3d", (ev) => {
+    if (Car3D || typeof ev.detail !== "function") return;
+    Car3D = ev.detail({ GeelyCardTop, BASE_CSS, NOT_SENT, CONFIRM_GAP_MS, STR, ICONS,
+      ACCENT, AMBER, ON_TEXT, WARN_TEXT, NUM, OK, UNIT, esc, icon });
+  });
+  const loadCar3D = () => {
+    if (Car3D) return Promise.resolve();
+    if (!car3DFile) {
+      car3DFile = new Promise((done, fail) => {
+        const at = new URL(SRC || "/geely_connect/geely-card.js", location.href);
+        const tag = document.createElement("script");
+        tag.src = new URL(`geely-card-3d.js${at.search}`, at).href;
+        tag.onload = () => (Car3D ? done() : fail(new Error(`${tag.src} did not run`)));
+        tag.onerror = () => fail(new Error(`${tag.src} could not be loaded`));
+        document.head.appendChild(tag);
+      });
+      car3DFile.catch(() => { car3DFile = null; });          // the next card asks again
+    }
+    return car3DFile;
+  };
+
+  /* What the dashboards and the card picker know as the 3D card. It loads the
+   * file above when it is about to be seen and holds the card that comes with
+   * it. Where the browser cannot draw it, or the file cannot be had, it holds
+   * the card from above instead, and says why in the console: for good on
+   * this page in the first case, and until the card is next put on it in the
+   * second. */
+  class GeelyCard3D extends HTMLElement {
+    static getStubConfig() { return {}; }
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      this.shadowRoot.innerHTML = `<style>${BASE_CSS}</style>
+        <div class="shell" style="min-height:360px"></div>`;
+      this._config = {};
+      this._hass = null;
+      this._card = null;
+      this._near = null;                 // sees the card coming into sight
+    }
+
+    getCardSize() { return 11; }
+
+    connectedCallback() {
+      if (this._card && this._card.localName === "geely-car-3d") return;
+      if (!canDraw()) {
+        this._put("geely-card-top");
+        return;
+      }
+      this._near = new IntersectionObserver((seen) => {
+        if (!seen.some((s) => s.isIntersecting)) return;
+        this._leave();                   // once near, no more to watch for
+        loadCar3D().then(() => this._put("geely-car-3d"), (err) => this._instead(err.message));
+      }, { rootMargin: "100%" });
+      this._near.observe(this);
+    }
+
+    disconnectedCallback() { this._leave(); }
+
+    _leave() {
+      if (this._near) this._near.disconnect();
+      this._near = null;
+    }
+
+    setConfig(config) {
+      this._config = config || {};
+      if (this._card) this._card.setConfig(this._config);
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      if (this._card) this._card.hass = hass;
+    }
+
+    _instead(why) {
+      console.warn(`geely-card-3d: showing the car from above instead: ${why}`);
+      this._put("geely-card-top");
+    }
+
+    _put(tag) {
+      if (this._card && this._card.localName === tag) return;
+      if (tag === "geely-car-3d") defineOnce(tag, Car3D);
+      const card = this._card = document.createElement(tag);
+      card.addEventListener("geely-no-3d", (ev) => {
+        drawsCar3D = false;
+        this._instead(ev.detail);
+      });
+      card.setConfig(this._config);
+      if (this._hass) card.hass = this._hass;
+      this.shadowRoot.innerHTML = "<style>:host { display: block; }</style>";
+      this.shadowRoot.appendChild(card);
+    }
+  }
+
   // The elements this file owns, named once. The watchdog, the banner and the
   // status line all count them, and a list that disagrees with reality is how
   // #12 was misdiagnosed from a console banner claiming two cards.
   const CARD_TAGS = ["geely-card", "geely-card-compact", "geely-card-top",
-                     "geely-card-mini", "geely-card-strip"];
+                     "geely-card-3d", "geely-card-mini", "geely-card-strip"];
 
   const registerElements = () => {
     defineOnce("geely-card-compact", GeelyCardCompact);
     defineOnce("geely-card-top", GeelyCardTop);
+    defineOnce("geely-card-3d", GeelyCard3D);
     defineOnce("geely-card-mini", GeelyCardMini);
     defineOnce("geely-card-strip", GeelyCardStrip);
     defineOnce("geely-card", GeelyCard);
@@ -5616,11 +5681,7 @@
   const ensureRegistered = () => {
     const swapped = window.customElements !== knownRegistry ||
       window.customElements.define !== knownDefine;
-    const lost = !window.customElements.get("geely-card") ||
-      !window.customElements.get("geely-card-compact") ||
-      !window.customElements.get("geely-card-top") ||
-      !window.customElements.get("geely-card-mini") ||
-      !window.customElements.get("geely-card-strip");
+    const lost = CARD_TAGS.some((tag) => !window.customElements.get(tag));
     if (swapped || lost) {
       if (lost) {
         STATUS.losses += 1;
@@ -5694,7 +5755,7 @@
    * a newer one - which is how a fixed card keeps behaving like the broken
    * one. Whoever is newer wins: drop the other copy's picker entries instead
    * of skipping ours. */
-  const OURS = ["geely-card", "geely-card-compact", "geely-card-top", "geely-card-mini", "geely-card-strip", "geely-card-status"];
+  const OURS = [...CARD_TAGS, "geely-card-status"];
   const rank = (v) => String(v || "0").split(".").reduce(
     (acc, part) => acc * 1000 + (parseInt(part, 10) || 0), 0);
   const previous = window.__geelyCardVersion;
@@ -5730,6 +5791,14 @@
         name: "Geely Card (top view)",
         description: "The car from above: tire pressures at each wheel, and live status on every door, the hood, the sunroof and the trunk.",
         preview: true,
+      },
+      {
+        type: "geely-card-3d",
+        name: "Geely Card (3D)",
+        description: "The car itself, to turn and zoom: every opening, tire, seat and the climate shown on it. Tap a part for its state, hold it for its actions.",
+        // No live preview: the picker draws one for whoever opens it, and
+        // this one would load the 3D file and a graphics context for them.
+        preview: false,
       },
       {
         type: "geely-card-mini",

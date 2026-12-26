@@ -1,8 +1,11 @@
 """Serve and auto-register the dashboard cards that ship with the integration.
 
 The cards live in geely-card.js, beside this file, and appear in the Lovelace card
-picker as `custom:geely-card` and `custom:geely-card-compact` the moment the
-integration is set up - no HACS frontend package, no manual resource entry.
+picker as `custom:geely-card`, `custom:geely-card-compact` and the others the
+moment the integration is set up - no HACS frontend package, no manual resource
+entry. The 3D card is drawn by a file of its own, geely-card-3d.js, which
+geely-card.js asks for the first time that card is about to be seen; it is
+served the same way, and needs no resource.
 
 Delivery is a Lovelace *resource* wherever possible, and only falls back to
 `add_extra_js_url`. The distinction matters: Lovelace awaits its resources
@@ -31,7 +34,10 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-CARD_URL = f"/{DOMAIN}/geely-card.js"
+CARD_FILE = "geely-card.js"
+CARD_3D_FILE = "geely-card-3d.js"
+CARD_URL = f"/{DOMAIN}/{CARD_FILE}"
+CARD_3D_URL = f"/{DOMAIN}/{CARD_3D_FILE}"
 _REGISTERED = f"{DOMAIN}_cards_registered"
 
 
@@ -72,14 +78,24 @@ async def async_register_cards(hass: HomeAssistant) -> None:
         # present. The view resolves the file on every request, and no-cache
         # means an updated card reaches browsers without any cache dance.
         hass.http.register_view(GeelyCardView())
+        hass.http.register_view(GeelyCard3DView())
+        path_3d = _card_path(CARD_3D_FILE)
+        if not await hass.async_add_executor_job(os.path.isfile, path_3d):
+            _LOGGER.warning(
+                "The 3D card's file is missing from this installation (%s), so "
+                "that card shows the car from above instead. Re-download the "
+                "integration in HACS and restart Home Assistant.", path_3d,
+            )
         integration = await async_get_integration(hass, DOMAIN)
         # Version AND file timestamp. Home Assistant's service worker keeps a
         # CacheFirst "file-cache" over every unmatched path for 24 hours, so it
         # answers from its own copy without asking the server at all - no-cache
         # headers never get a say. Only a URL the worker has not seen forces a
         # fetch, and the timestamp changes on every download, including the
-        # re-downloads of one version while a fix is being tested.
-        stamp = await hass.async_add_executor_job(_card_mtime, path)
+        # re-downloads of one version while a fix is being tested. It is the
+        # newer of the two files', as geely-card.js asks for the 3D card's
+        # file with the query it was loaded with itself.
+        stamp = await hass.async_add_executor_job(_cards_stamp)
         url = f"{CARD_URL}?v={integration.version}&m={stamp}"
         # Both paths, deliberately: the resource is what Lovelace awaits, the
         # extra-module URL covers panels that never read the resource list.
@@ -207,8 +223,8 @@ async def _async_verify_served(hass: HomeAssistant, url: str) -> None:
         _LOGGER.debug("Card self-check could not run (%s)", e)
 
 
-def _card_path() -> str:
-    return os.path.join(os.path.dirname(__file__), "geely-card.js")
+def _card_path(name: str = CARD_FILE) -> str:
+    return os.path.join(os.path.dirname(__file__), name)
 
 
 def _card_mtime(path: str) -> int:
@@ -216,6 +232,10 @@ def _card_mtime(path: str) -> int:
         return int(os.path.getmtime(path))
     except OSError:
         return 0
+
+
+def _cards_stamp() -> int:
+    return max(_card_mtime(_card_path()), _card_mtime(_card_path(CARD_3D_FILE)))
 
 
 class GeelyCardView(HomeAssistantView):
@@ -228,18 +248,19 @@ class GeelyCardView(HomeAssistantView):
     url = CARD_URL
     name = f"{DOMAIN}:card"
     requires_auth = False
+    file = CARD_FILE
 
     async def get(self, request: web.Request) -> web.Response:
         def _read() -> bytes | None:
             try:
-                with open(_card_path(), "rb") as fh:
+                with open(_card_path(self.file), "rb") as fh:
                     return fh.read()
             except OSError:
                 return None
 
         body = await request.app["hass"].async_add_executor_job(_read)
         if body is None:
-            return web.Response(status=404, text="geely-card.js is missing "
+            return web.Response(status=404, text=f"{self.file} is missing "
                                 "from the integration directory")
         return web.Response(
             body=body,
@@ -247,3 +268,11 @@ class GeelyCardView(HomeAssistantView):
             charset="utf-8",
             headers={"Cache-Control": "no-cache"},
         )
+
+
+class GeelyCard3DView(GeelyCardView):
+    """Serve geely-card-3d.js, the 3D card's own file, the same way."""
+
+    url = CARD_3D_URL
+    name = f"{DOMAIN}:card3d"
+    file = CARD_3D_FILE
