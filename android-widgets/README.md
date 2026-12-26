@@ -78,12 +78,14 @@ showing the old state. The toggle refuses to act when the lock state is unknown
 rather than guessing - an unlock you did not mean is the worse mistake.
 
 On Android, the Action button widget has a **Require authentication**
-checkbox. Tick it on the widgets for `script.geely_unlock` and
-`script.geely_lock_toggle`, and on any other that unlocks or opens the car:
-the app then asks for the phone's screen lock (PIN, pattern or password) or
-biometrics before it runs the action, and sends nothing when that is cancelled
-or fails. It guards that widget's tap only - the action itself, run from a
-dashboard or an automation, does not ask.
+checkbox. Tick it on the widgets for `script.geely_unlock`,
+`script.geely_lock_toggle` and `script.geely_rapid_cool` (rapid cooling can
+ask the car to open the windows a crack), and on any other that unlocks or
+opens the car (the list in the iOS part below): the app then asks for the
+phone's screen lock (PIN, pattern or password) or biometrics before it runs
+the action, and sends nothing when that is cancelled or fails. It guards that
+widget's tap only - the action itself, run from a dashboard or an automation,
+does not ask.
 
 The Android app's Quick Settings tiles and device controls can also run a
 script, lock or unlock a lock, press a button, open or close a cover and

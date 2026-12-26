@@ -1007,13 +1007,13 @@ class _ReadsInTime(io.RawIOBase):
 # keeps fewer than 100 header lines (100 from Python 3.15), and parsing
 # those can take many times their size, in time that _ANSWER_SECONDS does
 # not cut short, as the parse reads nothing: about 6 MB of them took from
-# 51 MB to about 700 MB of memory and about 25 s in the measure here, where
-# within 256 KiB the heaviest of seven contents tried took about 32 MB and
-# 2 s. A longer head is refused at the line that takes it past, as soon as
-# that line is read and before its header lines are parsed, with an
-# HTTPException - the class http.client refuses too many header lines
-# with, and the parent of its LineTooLong - so each caller words it as it
-# words those.
+# tens of MB of memory to about 700 MB, by what they held, the heaviest in
+# about 25 s, in the measure here, where within 256 KiB the heaviest of
+# seven contents tried took about 32 MB and 2 s. A longer head is refused
+# at the line that takes it past, as soon as that line is read and before
+# its header lines are parsed, with an HTTPException - the class
+# http.client refuses too many header lines with, and the parent of its
+# LineTooLong - so each caller words it as it words those.
 _HEAD_MAX = 256 * 1024
 
 
