@@ -396,7 +396,7 @@ def _logging() -> dict[str, Any]:
 def _card_status(hass: HomeAssistant) -> dict[str, Any]:
     from . import cards
 
-    path = os.path.join(os.path.dirname(__file__), "geely-card.js")
+    here = os.path.dirname(__file__)
     # Both shapes Lovelace has stored itself in, as cards.py reads it: on a
     # release that keeps a dict here the list came back empty, which reads
     # as "not registered" in exactly the report this block exists for.
@@ -412,7 +412,8 @@ def _card_status(hass: HomeAssistant) -> dict[str, Any]:
         except Exception:  # noqa: BLE001 - diagnostics must never raise
             listed = ["<unreadable>"]
     return {
-        "file_present": os.path.isfile(path),
+        "file_present": os.path.isfile(os.path.join(here, cards.CARD_FILE)),
+        "file_3d_present": os.path.isfile(os.path.join(here, cards.CARD_3D_FILE)),
         "url": cards.CARD_URL,
         "registered": bool(hass.data.get(f"{DOMAIN}_cards_registered")),
         "lovelace_resources": listed,

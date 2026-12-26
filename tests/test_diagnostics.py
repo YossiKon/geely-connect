@@ -289,6 +289,7 @@ def test_the_report_says_whether_the_cards_can_load():
         skip("homeassistant not installed")
     cards = _report()["cards"]
     assert cards["file_present"] is True, "the shipped card file is missing"
+    assert cards["file_3d_present"] is True, "the 3D card's file is missing"
     assert cards["url"] == "/geely_connect/geely-card.js"
     assert "registered" in cards and "lovelace_resources" in cards
 

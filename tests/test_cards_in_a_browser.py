@@ -24,8 +24,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CARD = os.path.join(PKG, "geely-card.js").replace("\\", "/")
 POLYFILL = os.path.join(HERE, "fixtures",
                         "scoped-custom-element-registry.js").replace("\\", "/")
+# The five cards this file draws. The sixth, in 3D, is drawn by a file of its
+# own and has its cases in test_card_3d.py; here it counts where every card
+# must be registered.
 CARD_TAGS = ("geely-card", "geely-card-compact", "geely-card-top",
              "geely-card-mini", "geely-card-strip")
+ALL_TAGS = CARD_TAGS + ("geely-card-3d",)
 # The mini card deliberately shows no BAR on any car - it is a range, a status
 # and three buttons, with one head-row line for the readings. Cards with bars:
 BAR_TAGS = ("geely-card", "geely-card-compact", "geely-card-top",
@@ -269,9 +273,9 @@ def test_the_card_binds_to_the_pack_not_the_12v_battery():
 
 # --------------------------------------------- #8: the scoped-registry wipe
 
-def test_all_five_cards_register_on_load():
+def test_all_six_cards_register_on_load():
     got = _evaluate("() => %s.filter((n) => !customElements.get(n))"
-                    % json.dumps(list(CARD_TAGS)))
+                    % json.dumps(list(ALL_TAGS)))
     assert got == [], f"never registered: {got}"
 
 
@@ -308,7 +312,7 @@ def test_the_watchdog_puts_every_card_back_after_the_wipe():
     stay spinners for ever while window.customCards still lists them."""
     got = _evaluate(
         "() => new Promise((r) => setTimeout(() => r(%s.filter("
-        "(n) => !customElements.get(n))), 200))" % json.dumps(list(CARD_TAGS)),
+        "(n) => !customElements.get(n))), 200))" % json.dumps(list(ALL_TAGS)),
         with_polyfill=True, wait_for_cards=False, timeout=2000)
     assert got == [], f"still missing 200ms after the wipe: {got}"
 
@@ -5075,10 +5079,10 @@ def test_the_card_works_when_loaded_as_a_module():
         got = page.evaluate("""(tags) => ({
             missing: tags.filter((n) => !customElements.get(n)),
             picker: (window.customCards || []).map((c) => c.type),
-        })""", list(CARD_TAGS) + ["geely-card-status"])
+        })""", list(ALL_TAGS) + ["geely-card-status"])
         assert not errors, f"the module threw: {errors}"
         assert got["missing"] == [], f"never defined as a module: {got['missing']}"
-        for tag in CARD_TAGS:
+        for tag in ALL_TAGS:
             assert tag in got["picker"], (tag, got["picker"])
     finally:
         browser.close()

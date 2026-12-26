@@ -132,10 +132,10 @@ def test_the_cards_register_once_with_a_version_busted_url():
     assert len(urls) == 1, "a second entry must not re-register"
     assert urls[0].startswith(_expected_url(c)), \
         "without the version query the old card survives every upgrade"
-    (view,) = hass.http.views
-    assert view.url == c.CARD_URL
-    assert view.requires_auth is False,         "script tags carry no auth token - the view must be public"
-    assert os.path.isfile(c._card_path()), "the served file must actually exist"
+    assert [v.url for v in hass.http.views] == [c.CARD_URL, c.CARD_3D_URL]
+    for view in hass.http.views:
+        assert view.requires_auth is False,             "script tags carry no auth token - the view must be public"
+        assert os.path.isfile(c._card_path(view.file)), "the served file must actually exist"
 
 
 def test_a_broken_frontend_never_blocks_the_vehicle_setup():
@@ -253,7 +253,7 @@ def test_duplicate_resources_are_collapsed_to_one():
 
 def test_an_already_current_resource_is_left_alone():
     c = _cards()
-    current = f"{c.CARD_URL}?v=9.9.9&m={c._card_mtime(c._card_path())}"
+    current = f"{c.CARD_URL}?v=9.9.9&m={c._cards_stamp()}"
     res = _Resources([{"id": "1", "url": current, "type": "module"}])
     hass = _Hass(resources=res)
     with _patched(c):
@@ -438,6 +438,7 @@ def test_the_card_file_sits_beside_the_python_not_in_a_subdirectory():
     if not have_homeassistant():
         skip("homeassistant not installed")
     assert os.path.isfile(os.path.join(PKG, "geely-card.js"))
+    assert os.path.isfile(os.path.join(PKG, "geely-card-3d.js"))
     assert not os.path.isdir(os.path.join(PKG, "frontend")),         "the card moved to the package root - drop the empty subdirectory"
 
 
@@ -581,7 +582,7 @@ def test_the_view_reports_a_vanished_file_as_404_not_a_crash():
     c = _cards()
     hass = _Hass()
     orig = c._card_path
-    c._card_path = lambda: orig() + ".definitely-not-there"
+    c._card_path = lambda name: orig(name) + ".definitely-not-there"
     try:
         resp = asyncio.run(c.GeelyCardView().get(_Req(hass)))
     finally:
@@ -645,9 +646,10 @@ def _card_class_body(src, name):
 
 
 def test_every_card_class_leaves_the_driving_lock_to_the_base():
-    """The banner and the lock are applied in one place for all five cards. A
-    card that built its own wiring instead of calling _wire() would draw the
-    banner and leave working buttons underneath it."""
+    """The banner and the lock are applied in one place for the five cards
+    of this file. A card that built its own wiring instead of calling _wire()
+    would draw the banner and leave working buttons underneath it. (The sixth,
+    in 3D, is held to it in test_card_3d.py.)"""
     import io
 
     src = io.open(os.path.join(PKG, "geely-card.js"), encoding="utf-8").read()
@@ -726,7 +728,7 @@ def test_a_missing_file_gives_an_honest_404_rather_than_a_500():
     import asyncio
     view = cards.GeelyCardView()
     orig = cards._card_path
-    cards._card_path = lambda: "/nowhere/geely-card.js"
+    cards._card_path = lambda name: "/nowhere/" + name
     try:
         resp = asyncio.run(view.get(_FakeRequest(_ExecutorHass())))
     finally:
@@ -739,3 +741,72 @@ def test_the_route_is_public_because_a_script_tag_carries_no_token():
     cards = _cards()
     assert cards.GeelyCardView.requires_auth is False
     assert cards.GeelyCardView.url == cards.CARD_URL
+
+
+# ------------------------------------------------------- the 3D card's own file ---
+# geely-card-3d.js is asked for by geely-card.js, and only for a page that shows
+# that card. Its route is the other file's, one name apart.
+
+def test_the_3d_file_has_a_route_of_its_own():
+    cards = _cards()
+    resp = asyncio.run(cards.GeelyCard3DView().get(_FakeRequest(_ExecutorHass())))
+    on_disk = open(os.path.join(PKG, "geely-card-3d.js"), "rb").read()
+    assert resp.status == 200 and resp.body == on_disk
+    assert "javascript" in resp.content_type
+    assert resp.headers.get("Cache-Control") == "no-cache"
+    assert cards.CARD_3D_URL == "/geely_connect/geely-card-3d.js", (
+        "geely-card.js asks for it by this name, beside itself")
+
+
+def test_home_assistant_takes_both_routes():
+    """The stand-in for Home Assistant's http server above takes any view. The
+    real one is stricter: aiohttp refuses a route it has already, or a name it
+    cannot use, and a refusal here would cost all six cards their route."""
+    from aiohttp import web
+    cards = _cards()
+    app = web.Application()
+    for view in (cards.GeelyCardView(), cards.GeelyCard3DView()):
+        app.router.add_route("get", view.url, view.get, name=view.name)
+    urls = {r.canonical for r in app.router.resources()}
+    assert urls == {cards.CARD_URL, cards.CARD_3D_URL}, urls
+
+
+def test_a_missing_3d_file_is_said_and_costs_only_that_card():
+    """The five other cards do not need it, so they are registered as ever;
+    the 3D card shows the car from above, and the log says why."""
+    import logging
+    c = _cards()
+    hass = _Hass()
+    seen = []
+
+    class _Grab(logging.Handler):
+        def emit(self, record):
+            if record.levelno >= logging.WARNING:
+                seen.append(record.getMessage())
+
+    handler = _Grab()
+    c._LOGGER.addHandler(handler)
+    real, c.os.path.isfile = c.os.path.isfile, lambda p: not str(p).endswith("-3d.js")
+    try:
+        with _patched(c) as urls:
+            asyncio.run(c.async_register_cards(hass))
+    finally:
+        c.os.path.isfile = real
+        c._LOGGER.removeHandler(handler)
+    assert len(urls) == 1 and urls[0].startswith(_expected_url(c)), urls
+    assert any("3D card's file is missing" in s for s in seen), seen
+
+
+def test_a_new_3d_file_alone_moves_the_address():
+    """geely-card.js hands its own query on to the 3D file, and the service
+    worker answers for a day from an address it has seen: a change to either
+    file has to change the one stamp there is."""
+    c = _cards()
+    times = {}
+    orig, c._card_mtime = c._card_mtime, lambda path: times[os.path.basename(path)]
+    try:
+        for main, three, want in ((100, 50, 100), (100, 200, 200), (0, 0, 0)):
+            times.update({"geely-card.js": main, "geely-card-3d.js": three})
+            assert c._cards_stamp() == want, (main, three)
+    finally:
+        c._card_mtime = orig

@@ -48,9 +48,9 @@ a tank gets the fuel and engine ones on top.
   at any time.
 - 🌍 **EU, North-American and APAC** backends, detected from the vehicle, plus
   the new Geely EM platform as an experimental option.
-- 🖥️ **Five built-in dashboard cards**, registered automatically. The top view
-  opens each door, window, the hood, the tailgate and the sunroof as the car
-  reports them, and flags a low or flat tire.
+- 🖥️ **Six built-in dashboard cards**, registered automatically. The top view
+  and the 3D car open each door, window, the hood, the tailgate and the sunroof
+  as the car reports them, and flag a low or flat tire.
 - 🚗 **Cards that know the car** - they stand down while you drive, space
   commands out because the car drops one that arrives while it is busy, and link
   to the car in Google Maps, Waze, Apple Maps or HERE WeGo.
@@ -191,7 +191,7 @@ automations and blueprints are under [Automations, dashboards & widgets](#-autom
 
 ### 🚙 The built-in cards - zero setup
 
-The integration ships **five cards** and registers them by itself - no HACS
+The integration ships **six cards** and registers them by itself - no HACS
 frontend package, no resource to add, nothing to copy. Open any dashboard, **Add
 card**, and search "Geely". A page that was already open when you set the
 integration up needs one hard refresh first (Ctrl+F5, Cmd+Shift+R in Chrome or Firefox on a Mac, or
@@ -203,6 +203,7 @@ resources only when it loads
 |---|---|
 | **Geely Card** (`custom:geely-card`) | The full cockpit: range and battery up top, the car that glows while charging and flags every opening, one-tap Lock / Unlock / Climate / Defrost / Vent / Trunk / Find / Sync (and Frunk, on a car with an **Unlock Frunk** button), a full climate panel, charging and schedule controls, links to the car in your map app, then charging, tires, trip and service health. Each block hides itself when the car doesn't report it |
 | **Geely Card (top view)** (`custom:geely-card-top`) | The car from above, drawn as it stands. Each door swings open on its own side, an open window is outlined in amber, the hood and the tailgate lift, and the sunroof slides back. The lamps light while driving, the charging cable shows while the car is plugged in, the mirrors fold while it is parked and locked, and Find flashes the indicators. Tire pressure sits beside each wheel: a low tire (under 190 kPa) turns amber and a puncture (under 100 kPa) red. A puncture also leads the status line, and a low tire is named there whenever nothing more pressing is. Changes move rather than jump (`animations: false` keeps it still). It has the same header, actions and climate panel as the full card. The driver's door follows your market automatically (right-hand-drive countries show it on the right; `rhd: true/false` in the card config overrides) |
+| **Geely Card (3D)** (`custom:geely-card-3d`) | The car itself, to turn, tilt and zoom, with each part's state on it. Doors, windows, the hood, the tailgate, the sunroof and its shade move as the car's do; the charging cable, a low or flat tire, the climate's warm or cool air and each front seat's level show as well, and the lamps are lit while it drives. Tap a part for its readings, hold it for its actions, each asked before it is sent. More under [The 3D card](#the-3d-card) |
 | **Geely Card (compact)** (`custom:geely-card-compact`) | The essentials in one tile: battery and cabin temperature, range, status chips, and Lock, Unlock, rapid Heat / Cool, Defrost and Trunk, or the buttons you pick with `buttons:`. Tapping the car opens the full card in a pop-up |
 | **Geely Card (mini)** (`custom:geely-card-mini`) | A small square: range, battery and cabin temperature, status, a lock button that follows the car (locked offers Unlock, unlocked offers Lock), and one-tap quick heat / quick cool |
 | **Geely Card (strip)** (`custom:geely-card-strip`) | One row: range, battery and lock state, with lock, rapid heat / cool, trunk and find as icon buttons - for the top of a dashboard or a narrow column |
@@ -216,6 +217,46 @@ resources only when it loads
 | ![Geely Card compact](docs/images/card-compact.png) | ![Geely Card mini](docs/images/card-mini.png) |
 
 ![Geely Card strip](docs/images/card-strip.png)
+
+### The 3D card
+
+![The 3D card at rest, and with a door's actions open](docs/images/card-3d.png)
+
+- **Turning it.** Drag to turn and tilt the car, and pinch to come closer. Once
+  closer, two fingers move it too. With a mouse, Ctrl and the wheel zoom, and
+  once closer Shift and a drag move it. A plain wheel and a swipe up or down
+  scroll the page, as anywhere on it. The arrow keys, `+`, `-` and `0` work
+  once the car has the focus.
+- **A tap informs.** Tap a part, its marker or its tile under the car: the car
+  turns to it, and its readings and controls show below, with the same two
+  taps to open the car as on the other cards.
+- **A long press acts.** Hold a part, or right-click it, for what it can be
+  told: Lock, Unlock and the windows on a door; the tailgate; the front trunk;
+  the sunroof and its shade; charging and its schedule at the port; climate,
+  rapid heat and cool, and defrost in the cabin; Find on the lamps. Nothing
+  goes out before you confirm it. The part then pulses for 12 seconds and
+  stays lit after that, until its state changes or for 45 seconds in all.
+- **Asked is not done.** The doors, the lids, the glass and the mirrors move
+  when the car reports it, not when you ask. The climate, the seats, the
+  wheel and the defrost show what you set for up to 45 seconds before the car
+  has reported it, as on every card.
+- **What it does not know, it does not claim.** A part with no reading, as in
+  an outage, is grey and striped, with a dash for its state. A sunroof your
+  car never reports, such as an E2's, is left off the card.
+- **The rest of the car.** The odometer, the trip, the efficiency, the 12 V
+  battery and the next service open under the actions with **Trip & health**,
+  and the fuel with them on a car with a tank.
+- **A Geely, not your exact model.** The body is drawn for this card, between an
+  EX2, an EX5 and a Starray. `color:` sets its paint and `charge_port:` the
+  corner its cable goes in.
+- **It costs nothing where it is not used.** The model, its drawing and its
+  words are in a file of their own, about 190 KB, that a page asks for only when
+  a 3D card is about to be seen. Without one, no page loads it - the card picker
+  lists the card without a live preview for that reason - and Home Assistant
+  itself only gains an address to serve the file from. Where the card is used,
+  the model is built once, off the page's own thread, and a frame is drawn only
+  when something moves or changes: at rest it draws none.
+- **No WebGL?** Where the browser cannot draw it, the top view takes its place.
 
 ### How the cards behave
 
@@ -264,7 +305,7 @@ resources only when it loads
   (*"256 EV · 480 fuel"*), a second bar for the tank and a Fuel section. Nothing
   to configure: the cards go by whether the fuel entities exist.
 - **Two taps to open the car.** Unlock, Trunk and Frunk, and Open for the
-  windows and the sunroof (on the full and top cards, and in the compact
+  windows and the sunroof (on the full, top and 3D cards, and in the compact
   card's windows menu), arm on the first tap ("sure?") and fire on the
   second, so a stray touch on a wall tablet can't open the car. The second tap
   counts only if it comes 0.5 s or more after the first, timed between the
@@ -312,8 +353,9 @@ resources only when it loads
   Portuguese from Portugal gets the Brazilian wording too) and falls back to
   English wherever a translation has a gap. A Lovelace card cannot read the
   integration's `translations/` files, so the cards carry their own table:
-  adding a language is one `STR` block in `geely-card.js`, and a PR for yours
-  is welcome.
+  adding a language is one `STR` block in `geely-card.js` and, for the 3D card's
+  own words, one `WORDS` block in `geely-card-3d.js`, and a PR for yours is
+  welcome.
 - **Your clock.** The compact card's ready time and the Complete at,
   Synced and charging schedule times of the full and top cards follow the
   12- or 24-hour clock set in your Home Assistant profile, and its server
@@ -330,8 +372,9 @@ resources only when it loads
   the unit picked in its settings, such as W, with its display precision and
   your profile's number format (7.68 kW, or 7,68 kW in German), and decides
   whether the car is charging the same way in any unit. While the page is
-  still loading, the compact, strip and mini cards show kW with one decimal.
-- **A narrow card.** When a row of buttons in the full, top or compact card
+  still loading, the compact, strip and mini cards show kW with one decimal,
+  and so do the 3D card's marker and tile.
+- **A narrow card.** When a row of buttons in the full, top, 3D or compact card
   no longer fits the card's width - long words in some languages, or a
   narrow phone - its labels first set their letters closer. If the row
   still does not fit, its buttons share the width equally and a label too
@@ -371,11 +414,13 @@ Everything else is optional:
 | `nav_travel:` | *the app's own default* | `walking`, `driving`, `transit` or `bicycling`. Google Maps gets it as given; Apple Maps gets walking or transit, and driving for anything else; HERE gets walking, and driving otherwise; Waze takes no mode |
 | `nav_mode:` | `navigate` | `locate` shows the car as a pin instead of a route to it. Apple Maps does this from iOS 18.4 |
 | `cooldown:` | `3` | Seconds to hold the controls after a command. `0` turns the wait off |
-| `driving_lock:` | `true` | `false` keeps the controls live while the car reports itself moving - the way to get the buttons back if the engine flag ever sticks on. The top view then draws no lamps either |
+| `driving_lock:` | `true` | `false` keeps the controls live while the car reports itself moving - the way to get the buttons back if the engine flag ever sticks on. The top view and the 3D card then draw no lamps either |
 | `boot:` | by country | `true` labels the tailgate *Boot*, `false` *Trunk* |
-| `rhd:` | by country | `true` draws the driver on the right in the top view, `false` on the left |
-| `animations:` | `true` | `false` keeps the top view still: doors, hood, tailgate and roof show their state without moving, and nothing blinks or flows. A system set to reduce motion gets the same |
-| `tire_low:` / `tire_flat:` | `190` / `100` | The pressures in kPa under which the top view marks a tire low (amber) or flat (red). They are compared in kPa whatever unit the tire sensors show, and a reading of 0 is never a puncture. `0` turns that alarm off |
+| `rhd:` | by country | `true` draws the driver on the right in the top view and the 3D card, `false` on the left |
+| `animations:` | `true` | `false` keeps the top view still: doors, hood, tailgate and roof show their state without moving, and nothing blinks or flows. The 3D card shows each change at once as well, and turns only by your hand. A system set to reduce motion gets the same |
+| `tire_low:` / `tire_flat:` | `190` / `100` | The pressures in kPa under which the top view and the 3D card mark a tire low (amber) or flat (red). They are compared in kPa whatever unit the tire sensors show, and a reading of 0 is never a puncture. `0` turns that alarm off |
+| `color:` | silver | 3D card only. The car's paint: a CSS colour name such as `darkred`, a code in quotes such as `"#2f5f8f"`, or `rgb()` or `hsl()` |
+| `charge_port:` | by the car's name | 3D card only. The corner the charging cable goes in: `fl`, `fr`, `rl` or `rr` - front or rear, left or right. Without it, a car with EX2 or E2 in its name has it at the rear left, a Starray at the rear right, and any other at the front right, as an EX5 |
 | `name:` | the device name | A different title for this card |
 | `hide_name:` | `false` | `true` removes the vehicle name **and the status dot** from the header (the mini card hides the name only) |
 | `battery_size:` | *unset* | Compact card only. A pixel size (e.g. `26`) shows the battery **percentage as a headline above the range** at that size, instead of small in the top-right |
@@ -384,7 +429,7 @@ Everything else is optional:
 | `show_parked:` | `false` | Compact card only. `true` adds a **Parked** chip next to Locked while the car is stationary |
 | `charging_countdown:` | `false` | Compact card only. `true` moves the charging power to a status line under the title and turns the charging chip into a **ready-by time and countdown** (e.g. `Ready 10:22 · 2h 15m left`) |
 | `buttons:` | strip `[lock, heat, cool, trunk, find]`, mini `[lock, heat, cool]`, compact Lock, Unlock, heat, cool, defrost, trunk | Strip, mini and compact cards. Which buttons to draw, in order: any of **`lock`** (follows the car - Lock or Unlock), **`heat`**, **`cool`**, **`defrost`**, **`trunk`**, **`frunk`** (on a car with an Unlock Frunk button), **`find`**, **`charging`** (Stop / Start charging, on a car that has the Charging switch), **`climate`**, **`refresh`**, and the map apps **`maps`**, **`waze`**, **`apple`**, **`here`**. `defrost`, `frunk`, `charging` and `climate` are skipped on a car that has no such entity, rather than drawn dead, and a map link until the car has reported where it is; an unknown name is skipped too. `buttons: [lock, charging]` is the morning strip from [#83](https://github.com/YossiKon/geely-connect/issues/83) |
-| `hide:` | *none* | Full and top cards. What to leave off: any of the action row's **`lock`**, **`unlock`**, **`climate`**, **`defrost`**, **`vent`**, **`trunk`**, **`frunk`** (drawn only on a car with an Unlock Frunk button, [#135](https://github.com/YossiKon/geely-connect/issues/135)), **`find`**, **`refresh`**, and the climate panel's **`seat_heating`** and **`seat_cooling`** rows. `hide: [trunk, seat_heating]` suits a car without heated seats ([#92](https://github.com/YossiKon/geely-connect/issues/92)). The entities stay in Home Assistant |
+| `hide:` | *none* | Full, top and 3D cards. What to leave off: any of the action row's **`lock`**, **`unlock`**, **`climate`**, **`defrost`**, **`vent`**, **`trunk`**, **`frunk`** (drawn only on a car with an Unlock Frunk button, [#135](https://github.com/YossiKon/geely-connect/issues/135)), **`find`**, **`refresh`**, and the climate panel's **`seat_heating`** and **`seat_cooling`** rows. `hide: [trunk, seat_heating]` suits a car without heated seats ([#92](https://github.com/YossiKon/geely-connect/issues/92)). The entities stay in Home Assistant |
 | `car_image:` | *none* | Path or URL to your own photo of the car (e.g. `/local/geely/mycar.png` for a file in `config/www/geely/`). It replaces the drawn car on the side-view cards and keeps the live overlay: headlights, tail lights, charge port and the open-panel markers. Use a transparent PNG/WebP, side-on, cropped at the tyres |
 | `car_image_facing:` | `left` | Which way the car in your image points. Set `right` for an image facing the other way, and the overlay is mirrored to match. Positions you set in `car_image_hotspots` are used as given |
 | `car_image_hotspots:` | *sensible defaults* | Fine-tune where the overlay lights sit on your image, as percentages - e.g. `{headlight: [8, 46], taillight: [94, 37], port: [86, 40]}`. `ground` (default `[50, 100]`, the bottom edge) is where the shadow sits |
@@ -398,7 +443,8 @@ nav: [apple, here]                   # an iPhone with HERE WeGo on it
 
 ### The climate panel
 
-The full and top-view cards carry a complete **Climate** section:
+The full and top-view cards carry a complete **Climate** section, and the 3D
+card shows the same one when its cabin is picked:
 
 - **Temperature stepper** - bound to the climate entity's own min / max / step
   (15.5-28.5 °C in 0.5° steps on the EX5), so it can never send a value the car
@@ -1284,7 +1330,8 @@ everything else, so a parked car's cabin reading ages with the rest of the data.
 custom_components/geely_connect/   the integration itself (what HACS installs)
 ├── brand/                         icon.png / logo.png shown in the HA UI
 ├── translations/                  UI translations (en, he, ar, fr, ru, th, bg, pt-BR)
-├── geely-card.js                  the five built-in dashboard cards
+├── geely-card.js                  the built-in dashboard cards
+├── geely-card-3d.js               the 3D card's model, drawing and words
 ├── manifest.json                  integration metadata
 └── *.py                           platforms, API client, config flow, …
 automations/                       ready-to-paste automations
