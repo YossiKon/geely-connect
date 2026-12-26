@@ -417,11 +417,19 @@ def _safe_detail(raw: bytes | str, limit: int = 200,
         return "<non-JSON body omitted>"
 
 
-# The most of an answer the transports in this module read: 1 MiB. The
-# largest answers in the diagnostics files reporters have attached are the
-# capability lists, under 30,000 bytes as compact JSON. Before this cap an
-# answer was read whole into Home Assistant's memory, however long - from a
-# gateway that passed its TLS check, but at whatever length it sent.
+# The most of an answer's body the transports in this module read: 1 MiB.
+# The largest answers in the diagnostics files reporters have attached are
+# the capability lists, under 30,000 bytes as compact JSON. Before this cap
+# a body was read whole into Home Assistant's memory, however long - from a
+# gateway that passed its TLS check, but at whatever length it sent. What
+# comes around the body is not counted: http.client keeps the header lines,
+# reads chunk-size lines and a trailer a line at a time and drops each,
+# and holds an interim answer's lines to its blank line, then drops them -
+# each line to 64 KiB and the header lines to fewer than 100 (as read in
+# Python 3.14.4). Parsing the kept header lines can take many times their
+# size in memory, and a parse under way is not cut short: no read of an
+# answer is begun once _ANSWER_SECONDS have passed since its request
+# (_AnswerInTime), and the parse reads nothing.
 _ANSWER_MAX = 1 << 20
 
 
