@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
-from conftest import FAKE_VIN, load
+from conftest import CRLF, FAKE_VIN, load
 
 zc = load("zeekr_client")
 # api.py keeps the answer time and the class every connection here reads
@@ -121,6 +121,10 @@ class _MockGW(BaseHTTPRequestHandler):
         if pth.startswith("/drip/"):
             _, _, part, count = pth.split("/")
             self._answer_dripped(part, int(count))
+            return
+        if pth.startswith("/head/"):
+            _, _, kind, size = pth.split("/")
+            self._answer_headed(kind, int(size))
             return
         if pth == "/user-service/device/http500":
             self.send_response(500)
@@ -332,6 +336,30 @@ class _MockGW(BaseHTTPRequestHandler):
             self.wfile.write(rest)
         except OSError:
             pass  # the client let the connection go
+        self.close_connection = True
+
+    def _answer_headed(self, kind, size):
+        """A working answer whose head is `size` bytes in all
+        (_padded_head): "lines" and "interim" with _sized_answer(200),
+        "large" in header lines with _sized_answer of the client's whole
+        cap, sent with its head in one write; "longline" a short head with
+        one header line of `size` bytes, past http.client's 64 KiB; "both"
+        that line after three of 64 KiB, so that reading it takes the head
+        past 256 KiB as well (_both_limits_head)."""
+        if kind == "longline":
+            body = _sized_answer(200)
+            answer = CRLF.join([b"HTTP/1.1 200 X", b"Content-Length: %d" % len(body),
+                                b"X-Pad: " + b"p" * size, b"", b""]) + body
+        elif kind == "both":
+            body = _sized_answer(200)
+            answer = _both_limits_head(size, len(body)) + body
+        else:
+            body = _sized_answer(zc._ANSWER_MAX if kind == "large" else 200)
+            answer = _padded_head(size, len(body), interim=kind == "interim") + body
+        try:
+            self.wfile.write(answer)
+        except OSError:
+            pass  # the client refused the head and let the connection go
         self.close_connection = True
 
     do_GET = _serve
@@ -935,6 +963,41 @@ def _sized_answer(size):
     return head + b"x" * (size - len(head) - len(tail)) + tail
 
 
+def _padded_head(size, length, interim=False):
+    """An answer's head of `size` bytes in all, its blank lines included:
+    its status line, its Content-Length (`length`) and Connection: close,
+    padded with X-Pad header lines of up to 64 KiB each - or, with
+    `interim`, preceded by interim answers (100 Continue) of one such line
+    each."""
+    final = [b"HTTP/1.1 200 X", b"Content-Length: %d" % length, b"Connection: close"]
+    left = size - len(CRLF.join(final + [b"", b""]))
+    pieces = []
+    while left > 0:
+        extra = len(b"HTTP/1.1 100 Continue") + 4 if interim else 0
+        line = min(left - extra, 65536)
+        assert line > len(b"X-Pad: ") + 2, left
+        pad = b"X-Pad: " + b"p" * (line - 9) + CRLF
+        pieces.append(b"HTTP/1.1 100 Continue" + CRLF + pad + CRLF if interim else pad)
+        left -= len(pieces[-1])
+    if interim:
+        head = b"".join(pieces) + CRLF.join(final + [b"", b""])
+    else:
+        head = CRLF.join(final) + CRLF + b"".join(pieces) + CRLF
+    assert len(head) == size, (len(head), size)
+    return head
+
+
+def _both_limits_head(size, length):
+    """A head whose last header line is `size` bytes long, past
+    http.client's 64 KiB, and comes after three of 64 KiB: the read of it
+    that http.client asks for - 64 KiB and a byte - takes the head past 256
+    KiB as well."""
+    first = CRLF.join([b"HTTP/1.1 200 X", b"Content-Length: %d" % length]) + CRLF
+    first += (b"X-Pad: " + b"p" * (65536 - 9) + CRLF) * 3
+    assert size > 65536 and len(first) <= 256 * 1024 < len(first) + 65537, len(first)
+    return first + b"X-Pad: " + b"p" * size + CRLF + CRLF
+
+
 def _refused(call, path):
     try:
         call(path)
@@ -1039,6 +1102,55 @@ def test_an_answer_is_read_for_a_minute_at_most():
             assert got == json.loads(_sized_answer(200)), (name, got)
     finally:
         _API._ANSWER_SECONDS = saved
+        _EXPECTED_SIGS.clear()
+        _stop_mock(srv, tmp)
+
+
+def test_an_answer_s_head_is_read_to_256_kib():
+    """An answer's head - its status line, its header lines and any interim
+    answers (100 Continue) before them - is read to 256 KiB in all on each
+    of the four transports (api._HEAD_MAX): one exactly that long is read
+    whole, and so is one sent in the same write as a body of the client's
+    whole 1 MiB, which is not counted; one a byte longer - in header lines,
+    or in interim answers each well within it - is refused with an
+    HTTPException, the class http.client refuses too many header lines
+    with. http.client's own refusal of a header line past 64 KiB stands
+    beside it, though that line is longer than the whole head may be: each
+    read asks for what http.client asks. A line past 64 KiB is refused as
+    past 256 KiB when the 64 KiB and a byte that http.client reads of it
+    take the head past 256 KiB: the count comes first, as the line is read.
+    Through the real client and http.client, against the TLS mock."""
+    import http.client
+
+    budget = _API._HEAD_MAX
+    assert budget == 256 * 1024, budget
+    srv, url, tmp = _start_mock()
+    try:
+        client = zc.ZeekrClient("user@example.com", "pw", gateway=url)
+        hdrs = zc.idaas_headers("GET", "/head", b"")
+        calls = {
+            "_hf_request": lambda p: zc._hf_request("GET", p),
+            "_get_json": lambda p: zc._get_json(url + p, hdrs),
+            "_post_raw_json": lambda p: zc._post_raw_json(url + p, b"{}", hdrs),
+            "_request": lambda p: client._request("GET", p),
+        }
+        for name, call in calls.items():
+            for kind in ("lines", "interim", "large"):
+                got = call(f"/head/{kind}/{budget}")
+                size = zc._ANSWER_MAX if kind == "large" else 200
+                assert got == json.loads(_sized_answer(size)), (name, kind)
+            for kind in ("lines", "interim"):
+                err = _refused(call, f"/head/{kind}/{budget + 1}")
+                assert type(err) is http.client.HTTPException, (name, kind, err)
+                assert str(err) == (f"got more than {budget} bytes when reading "
+                                    "status and header lines"), (name, kind, err)
+            err = _refused(call, "/head/longline/300000")
+            assert type(err) is http.client.LineTooLong, (name, err)
+            err = _refused(call, "/head/both/70000")
+            assert type(err) is http.client.HTTPException, (name, err)
+            assert str(err) == (f"got more than {budget} bytes when reading "
+                                "status and header lines"), (name, err)
+    finally:
         _EXPECTED_SIGS.clear()
         _stop_mock(srv, tmp)
 

@@ -114,6 +114,14 @@ GEELY_WZ = "7eb32de3afb26299903b0e5bfaee17ab!!3a304286ca668d724d20f4ae2edf4481"
 # either.
 _ANSWER_SECONDS = 60
 
+# The most of an answer's head - its status line, its header lines and any
+# interim answers (100 Continue) before them - the session reads: 256 KiB in
+# all, as in api.py (_HEAD_MAX), whose _HeadCounted the class below copies.
+# A longer head is refused with an HTTPException, which urllib3 words as a
+# connection aborted, as it words http.client's refusal of too many header
+# lines. Not through a proxy, which the answer time does not reach either.
+_HEAD_MAX = 256 * 1024
+
 
 class _ReadsInTime(io.RawIOBase):
     """The socket reads of one answer, none begun once _ANSWER_SECONDS have
@@ -140,12 +148,47 @@ class _ReadsInTime(io.RawIOBase):
         super().close()
 
 
+class _HeadCounted:
+    """An answer's reader while _AnswerInTime.begin() reads its head: each
+    line handed to http.client is counted, and the one that takes them past
+    _HEAD_MAX bytes is refused instead, with an HTTPException."""
+
+    def __init__(self, fp) -> None:
+        self._fp = fp
+        self._left = _HEAD_MAX
+
+    def readline(self, limit: int = -1) -> bytes:
+        line = self._fp.readline(limit)
+        self._left -= len(line)
+        if self._left < 0:
+            raise http.client.HTTPException(
+                f"got more than {_HEAD_MAX} bytes when reading status and header lines")
+        return line
+
+    def __getattr__(self, name: str):
+        return getattr(self._fp, name)
+
+
 class _AnswerInTime(http.client.HTTPResponse):
-    """http.client's answer with its socket read through _ReadsInTime."""
+    """http.client's answer with its socket read through _ReadsInTime and
+    its head through _HeadCounted."""
 
     def __init__(self, sock, *args, **kwargs) -> None:
         super().__init__(sock, *args, **kwargs)
         self.fp = io.BufferedReader(_ReadsInTime(self.fp.detach()))
+
+    def begin(self, *args, **kwargs) -> None:
+        # What begin() is given goes on to http.client's, as in api.py.
+        fp = self.fp
+        self.fp = counted = _HeadCounted(fp)
+        try:
+            super().begin(*args, **kwargs)
+        finally:
+            # The body is read through the answer's own reader, unless
+            # http.client closed the answer on a status line it could not
+            # read, which leaves it none.
+            if self.fp is counted:
+                self.fp = fp
 
 
 class HTTPSConnectionPool(connectionpool.HTTPSConnectionPool):

@@ -1000,14 +1000,71 @@ class _ReadsInTime(io.RawIOBase):
         super().close()
 
 
+# The most of an answer's head - its status line, its header lines and any
+# interim answers (100 Continue) before them - that _AnswerInTime reads: 256
+# KiB in all, the size of the header limit in Chromium (kMaxHeaderBufSize)
+# and in OkHttp (HEADER_LIMIT). http.client reads each line to 64 KiB and
+# keeps fewer than 100 header lines (100 from Python 3.15), and parsing
+# those can take many times their size, in time that _ANSWER_SECONDS does
+# not cut short, as the parse reads nothing: about 6 MB of them took from
+# 51 MB to about 700 MB of memory and about 25 s in the measure here, where
+# within 256 KiB the heaviest of seven contents tried took about 32 MB and
+# 2 s. A longer head is refused at the line that takes it past, as soon as
+# that line is read and before its header lines are parsed, with an
+# HTTPException - the class http.client refuses too many header lines
+# with, and the parent of its LineTooLong - so each caller words it as it
+# words those.
+_HEAD_MAX = 256 * 1024
+
+
+class _HeadCounted:
+    """An answer's reader while _AnswerInTime.begin() reads its head: each
+    line handed to http.client is counted, and the one that takes them past
+    _HEAD_MAX bytes is refused instead, with an HTTPException. Each read
+    asks for what http.client asks, so within the budget its own refusals -
+    a line past 64 KiB, too many header lines - come as before.
+    Anything else asked of it is the reader's own."""
+
+    def __init__(self, fp) -> None:
+        self._fp = fp
+        self._left = _HEAD_MAX
+
+    def readline(self, limit: int = -1) -> bytes:
+        line = self._fp.readline(limit)
+        self._left -= len(line)
+        if self._left < 0:
+            raise http.client.HTTPException(
+                f"got more than {_HEAD_MAX} bytes when reading status and header lines")
+        return line
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._fp, name)
+
+
 class _AnswerInTime(http.client.HTTPResponse):
-    """http.client's answer with its socket read through _ReadsInTime: the
-    response_class of every connection zeekr_client opens and of the login
-    session's (_legacy_session)."""
+    """http.client's answer with its socket read through _ReadsInTime and
+    its head through _HeadCounted: the response_class of every connection
+    zeekr_client opens and of the login session's (_legacy_session)."""
 
     def __init__(self, sock, *args, **kwargs) -> None:
         super().__init__(sock, *args, **kwargs)
         self.fp = io.BufferedReader(_ReadsInTime(self.fp.detach()))
+
+    def begin(self, *args: Any, **kwargs: Any) -> None:
+        # What begin() is given goes on to http.client's: CPython 3.15
+        # passes it _max_headers when a connection sets
+        # max_response_headers, and CPython's main branch, as read when
+        # this was written, passes support_continue to every answer.
+        fp = self.fp
+        self.fp = counted = _HeadCounted(fp)
+        try:
+            super().begin(*args, **kwargs)
+        finally:
+            # The body is read through the answer's own reader, unless
+            # http.client closed the answer on a status line it could not
+            # read, which leaves it none.
+            if self.fp is counted:
+                self.fp = fp
 
 
 def _raw_https(host: str, method: str, path: str, headers: dict, body: bytes,

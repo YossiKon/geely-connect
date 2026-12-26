@@ -1312,6 +1312,50 @@ def test_the_code_send_still_fails_fast_on_a_captcha_host_that_stops_answering()
 # ------------------------------------------------------- an answer's time ---
 
 _DRIP_BODY = json.dumps({"code": "1000", "pad": "p" * 100}).encode()
+_LARGE_BODY = b"x" * (512 * 1024)
+
+
+def _padded_head(size, length, interim=False):
+    """An answer's head of `size` bytes in all, its blank lines included:
+    its status line and its Content-Length (`length`), padded with X-Pad
+    header lines of up to 64 KiB each - or, with `interim`, preceded by
+    interim answers (100 Continue) of one such line each. It leaves its
+    connection open, as an answer may."""
+    final = [b"HTTP/1.1 200 X", b"Content-Length: %d" % length]
+    left = size - len(CRLF.join(final + [b"", b""]))
+    pieces = []
+    while left > 0:
+        extra = len(b"HTTP/1.1 100 Continue") + 4 if interim else 0
+        line = min(left - extra, 65536)
+        assert line > len(b"X-Pad: ") + 2, left
+        pad = b"X-Pad: " + b"p" * (line - 9) + CRLF
+        pieces.append(b"HTTP/1.1 100 Continue" + CRLF + pad + CRLF if interim else pad)
+        left -= len(pieces[-1])
+    if interim:
+        head = b"".join(pieces) + CRLF.join(final + [b"", b""])
+    else:
+        head = CRLF.join(final) + CRLF + b"".join(pieces) + CRLF
+    assert len(head) == size, (len(head), size)
+    return head
+
+
+def _headed(kind, size):
+    """An answer whose head is `size` bytes in all (_padded_head): "lines"
+    and "interim" with _DRIP_BODY, "large" in header lines with _LARGE_BODY,
+    sent with its head in one write; "longline" a short head with one
+    header line of `size` bytes, past http.client's 64 KiB; "both" that
+    line after three of 64 KiB, so that reading it takes the head past 256
+    KiB as well."""
+    if kind == "longline":
+        return CRLF.join([b"HTTP/1.1 200 X", b"Content-Length: %d" % len(_DRIP_BODY),
+                          b"X-Pad: " + b"p" * size, b"", b""]) + _DRIP_BODY
+    if kind == "both":
+        first = CRLF.join([b"HTTP/1.1 200 X", b"Content-Length: %d" % len(_DRIP_BODY)]) + CRLF
+        first += (b"X-Pad: " + b"p" * (65536 - 9) + CRLF) * 3
+        assert size > 65536 and len(first) <= 256 * 1024 < len(first) + 65537, len(first)
+        return first + b"X-Pad: " + b"p" * size + CRLF + CRLF + _DRIP_BODY
+    body = _LARGE_BODY if kind == "large" else _DRIP_BODY
+    return _padded_head(size, len(body), interim=kind == "interim") + body
 
 
 class _Dripper:
@@ -1325,7 +1369,8 @@ class _Dripper:
     "trailer" as `count` lines of a chunked answer's trailer. With "/keep"
     after it, the answer leaves out "Connection: close" and the connection
     is read on, as after /ok. It stops once a write fails, as one does soon
-    after the client lets the connection go. `accepted` counts the
+    after the client lets the connection go. /head/<kind>/<size> sends
+    _headed(kind, size) and reads on, as after /ok. `accepted` counts the
     connections it took."""
 
     def __init__(self):
@@ -1421,6 +1466,9 @@ class _Dripper:
                 if bits[0] == "ok":
                     conn.sendall(CRLF.join([b"HTTP/1.1 200 X", b"Content-Length: %d"
                                             % len(_DRIP_BODY), b"", b""]) + _DRIP_BODY)
+                    continue
+                if bits[0] == "head":
+                    conn.sendall(_headed(bits[1], int(bits[2])))
                     continue
                 keep = bits[3:] == ["keep"]
                 first, pieces, rest = self._dripped(bits[1], int(bits[2]), keep)
@@ -1625,6 +1673,213 @@ def test_a_refused_connection_is_worded_as_through_a_plain_session():
             assert got == plain, (make.__name__, got, plain)
     finally:
         probe.close()
+
+
+def test_a_sign_in_answer_s_head_is_read_to_256_kib():
+    """On both sign-in sessions an answer's head - its status line, its
+    header lines and any interim answers (100 Continue) before them - is
+    read to 256 KiB in all (api._HEAD_MAX and geetest_solver's copy): one
+    exactly that long is read whole, and so is one sent in the same write
+    as a 512 KiB body, which is not counted, and each leaves its connection
+    to the next call; one a byte longer - in header lines, or in interim
+    answers each well within it - fails as http.client's refusal of too
+    many header lines fails through urllib3, a connection aborted, and
+    takes its connection with it - each answer here leaves its connection
+    open, as an answer may, so only the refusal ends it. http.client's own
+    refusal of a header line past 64 KiB stands beside it, and such a line
+    is refused as past 256 KiB when the 64 KiB and a byte that http.client
+    reads of it take the head past 256 KiB.
+    Through the real sessions and adapters, urllib3 and http.client, against
+    a local TLS server."""
+    if not _deps():
+        skip("solver deps not installed")
+    import requests
+    api = _api()
+    gs = load("geetest_solver")
+    budget = api._HEAD_MAX
+    assert budget == gs._HEAD_MAX == 256 * 1024
+    refused = ("('Connection aborted.', HTTPException('got more than "
+               f"{budget} bytes when reading status and header lines'))")
+    too_long = ("('Connection aborted.', LineTooLong('got more than 65536 bytes "
+                "when reading header line'))")
+    server = _Dripper()
+    try:
+        for make in (api._legacy_session, gs.make_session):
+            s = server.trusted(make())
+            assert s.get(server.url + "/ok", timeout=10).content == _DRIP_BODY
+            before = server.accepted
+            for kind in ("lines", "interim", "large"):
+                got = s.get(f"{server.url}/head/{kind}/{budget}", timeout=10)
+                assert got.status_code == 200, (make.__name__, kind, got)
+                assert got.content == (_LARGE_BODY if kind == "large" else _DRIP_BODY), (
+                    make.__name__, kind)
+            # Read whole, each left its connection to the next call.
+            assert s.get(server.url + "/ok", timeout=10).content == _DRIP_BODY
+            assert server.accepted == before, (make.__name__, server.accepted - before)
+            for path, words in ((f"head/lines/{budget + 1}", refused),
+                                (f"head/interim/{budget + 1}", refused),
+                                ("head/both/70000", refused),
+                                ("head/longline/300000", too_long)):
+                # An open connection first: the refused answer takes it.
+                assert s.get(server.url + "/ok", timeout=10).content == _DRIP_BODY
+                before = server.accepted
+                try:
+                    s.get(f"{server.url}/{path}", timeout=10)
+                    raise AssertionError(f"{make.__name__}: /{path} was read")
+                except requests.exceptions.ConnectionError as e:
+                    assert type(e) is requests.exceptions.ConnectionError, (path, e)
+                    assert str(e) == words, (make.__name__, path, str(e))
+                assert s.get(server.url + "/ok", timeout=10).content == _DRIP_BODY
+                assert server.accepted == before + 1, (make.__name__, path)
+            s.close()
+    finally:
+        server.close()
+
+
+def test_an_answer_s_body_is_read_through_its_own_reader():
+    """_AnswerInTime - api.py's and geetest_solver's copy - reads an
+    answer's head through _HeadCounted and gives the answer its own reader
+    back once the head is read, a refused head too; a status line
+    http.client cannot read closes the answer, which leaves it no reader at
+    all, as without the count. Over a socket pair."""
+    if not _deps():
+        skip("solver deps not installed")
+    import http.client
+    import io
+    import socket
+    import threading
+
+    budget = _api()._HEAD_MAX
+    cases = ((_padded_head(300, 5) + b"hello", None),
+             (_padded_head(budget + 1, 5) + b"hello", http.client.HTTPException),
+             (b"XTTP/1.1 200 X" + CRLF + CRLF, http.client.BadStatusLine))
+    for module in (_api(), load("geetest_solver")):
+        for sent, error in cases:
+            ours, theirs = socket.socketpair()
+
+            def send(data=sent, peer=theirs):
+                try:
+                    peer.sendall(data)
+                except OSError:
+                    pass  # the answer was let go before all of it was read
+
+            writer = threading.Thread(target=send, daemon=True)
+            writer.start()
+            resp = module._AnswerInTime(ours)
+            try:
+                resp.begin()
+                assert error is None, (module.__name__, error)
+                assert type(resp.fp) is io.BufferedReader, module.__name__
+                assert resp.read() == b"hello", module.__name__
+            except http.client.HTTPException as e:
+                assert type(e) is error, (module.__name__, e)
+                if error is http.client.BadStatusLine:
+                    assert resp.fp is None, (module.__name__, resp.fp)
+                else:
+                    assert str(e) == (f"got more than {budget} bytes when reading "
+                                      "status and header lines"), e
+                    assert type(resp.fp) is io.BufferedReader, (module.__name__, resp.fp)
+            finally:
+                resp.close()
+                ours.close()
+                theirs.close()
+                writer.join(5)
+
+
+def test_a_head_is_refused_as_the_line_that_takes_it_past_comes():
+    """_AnswerInTime - api.py's and geetest_solver's copy - refuses a head
+    as the line that takes it past _HEAD_MAX is read: a server that sends
+    more than that in whole header lines and then holds its connection
+    open, the head not ended, is answered at once, not when the rest of
+    the head comes or the connection closes - nothing waits for it, and
+    none of its header lines is parsed. Over a socket pair whose reads
+    give up after 5 s; the line that takes the head past is the last one
+    sent, so a refusal one read late would wait too."""
+    if not _deps():
+        skip("solver deps not installed")
+    import http.client
+    import socket
+    import threading
+    import time
+
+    budget = _api()._HEAD_MAX
+    line = b"X-Pad: " + b"p" * (65536 - 9) + CRLF
+    head = b"HTTP/1.1 200 X" + CRLF + line * 4
+    assert len(line) == 65536 and len(head) > budget >= len(head) - len(line), len(head)
+    for module in (_api(), load("geetest_solver")):
+        ours, theirs = socket.socketpair()
+        ours.settimeout(5)
+        held = threading.Event()
+
+        def send(peer=theirs, done=held):
+            try:
+                peer.sendall(head)
+            except OSError:
+                pass  # the answer was let go before all of it was read
+            done.wait(10)  # the head never ends; the connection stays open
+
+        writer = threading.Thread(target=send, daemon=True)
+        writer.start()
+        resp = module._AnswerInTime(ours)
+        started = time.monotonic()
+        try:
+            resp.begin()
+            raise AssertionError(f"{module.__name__}: the head was read")
+        except http.client.HTTPException as e:
+            took = time.monotonic() - started
+            assert type(e) is http.client.HTTPException, (module.__name__, e)
+            assert str(e) == (f"got more than {budget} bytes when reading "
+                              "status and header lines"), e
+            assert took < 4, (module.__name__, took)
+        finally:
+            held.set()
+            resp.close()
+            ours.close()
+            theirs.close()
+            writer.join(5)
+
+
+def test_an_answer_s_begin_passes_on_what_it_is_given():
+    """_AnswerInTime.begin() - api.py's and geetest_solver's copy - hands
+    http.client's begin() what it is given, its head read through
+    _HeadCounted all the same: CPython 3.15 passes it _max_headers when a
+    connection sets max_response_headers, and CPython's main branch passes
+    support_continue to every answer. With http.client's begin() stood in
+    for."""
+    if not _deps():
+        skip("solver deps not installed")
+    import http.client
+    import io
+    import socket
+
+    seen = []
+    real = http.client.HTTPResponse.begin
+
+    def stand_in(self, *args, **kwargs):
+        seen.append((type(self.fp).__name__, args, kwargs))
+
+    http.client.HTTPResponse.begin = stand_in
+    try:
+        for module in (_api(), load("geetest_solver")):
+            ours, theirs = socket.socketpair()
+            resp = module._AnswerInTime(ours)
+            try:
+                del seen[:]
+                resp.begin()
+                resp.begin(_max_headers=7)
+                resp.begin(support_continue=True, _max_headers=None)
+                assert seen == [("_HeadCounted", (), {}),
+                                ("_HeadCounted", (), {"_max_headers": 7}),
+                                ("_HeadCounted", (), {"support_continue": True,
+                                                      "_max_headers": None})], (
+                    module.__name__, seen)
+                assert type(resp.fp) is io.BufferedReader, (module.__name__, resp.fp)
+            finally:
+                resp.close()
+                ours.close()
+                theirs.close()
+    finally:
+        http.client.HTTPResponse.begin = real
 
 
 def test_no_read_is_begun_once_an_answer_s_time_is_up():
