@@ -377,6 +377,41 @@ def test_setup_derives_a_missing_x_vin_and_stores_it_before_the_first_refresh():
     assert "_skip_reload_once" not in hass.data["geely_connect"]["e1"]
 
 
+def test_the_notice_on_a_car_the_existing_backend_lost_is_not_for_this_platform():
+    """It points to Reconfigure and to this platform. An entry that moved here
+    keeps its id, so its setup takes the notice down - also where the first
+    read here fails, and setup is tried again and again - and no answer here
+    raises one."""
+    m = _mod()
+    notice = ("geely_connect", "car_unknown_e1")
+
+    def fails(api):
+        api.vehicle_status = lambda: (_ for _ in ()).throw(OSError("no route"))
+
+    ir = _ir_module()
+    try:
+        _setup_zeekr(m, api_tweak=fails, ir=ir)
+    except m.UpdateFailed:
+        pass
+    else:
+        raise AssertionError("set up without a read")
+    assert ir.cleared == [notice], ir.cleared
+
+    ir = _ir_module()
+    ok, hass, entry, api = _setup_zeekr(m, ir=ir)
+    assert ok is True and notice in ir.cleared, ir.cleared
+    raised, cleared = len(ir.created), len(ir.cleared)
+    api.vehicle_status = lambda: {"code": "8060", "message": "no such car"}
+    try:
+        with _Patched(m, ir=ir):
+            asyncio.run(hass.data["geely_connect"]["e1"]["coordinator"].refresh())
+    except m.UpdateFailed as e:
+        assert "code='8060'" in str(e) and "no such car" in str(e), e
+    else:
+        raise AssertionError("a refused read was taken as data")
+    assert (len(ir.created), len(ir.cleared)) == (raised, cleared), (ir.created, ir.cleared)
+
+
 def test_a_probe_that_matches_no_build_raises_the_repairs_issue():
     """The new gateway lists the car and no known build's token was accepted:
     a token can be missing, so setup warns where to paste it, once, naming

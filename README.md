@@ -1062,7 +1062,10 @@ platform, the old backend stops knowing the car, and every read answers
 `x-vin` header value into the advanced **Vehicle token** field (`zeekr_enc_vin`)
 at setup, or later under **Configure**, and the vehicle read and the commands
 above run against the new gateway directly. The token is redacted from logs and
-from the diagnostics report like every other credential.
+from the diagnostics report like every other credential. An entry still set up on
+the existing backend gets a Repairs notice for such a car, which points to
+**Reconfigure** and this platform; a European account also needs
+[app keys of its own](docs/LOCAL-EU-KEYS.md) there.
 
 **A car the new gateway does not hold.** An account can sign in on the new app
 while the new gateway lists no car for it, or turns its car away (`079001`).

@@ -99,6 +99,10 @@
     "x_vin_missing": {
       "title": "{name}: the new-platform vehicle token could not be derived",
       "description": "This entry uses the new Geely EM platform, and no app build this integration knows produced a vehicle token (the x-vin) that the gateway accepted for this car. Until it has one, the new-gateway status read stays off.\n\nOpen **Configure** on the Geely Connect entry and paste the token from your phone into **Vehicle token for the new platform (x-vin)**. The derivation is retried at every start, so a release that adds your app build clears this by itself."
+    },
+    "car_unknown": {
+      "title": "{name}: Geely's existing backend no longer knows this car",
+      "description": "Asked for this car's data, Geely's existing backend answered with code 8060: the car does not exist there.\n\nThat is the answer once a car's account has moved to the new Geely app. If the new Geely app shows your vehicle, open **Reconfigure** in the menu of its Geely Connect entry, pick **New Geely EM app platform** and sign in with your Geely email and password. A European account also needs app keys of its own, and **Europe** picked as the server region: see docs/LOCAL-EU-KEYS.md.\n\nIf the car was sold or taken off your account, remove the entry instead. This notice goes away by itself once the car's data comes in again."
     }
   },
   "services": {

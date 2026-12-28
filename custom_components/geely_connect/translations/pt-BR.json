@@ -99,6 +99,10 @@
     "x_vin_missing": {
       "title": "{name}: não foi possível derivar o token do veículo da nova plataforma",
       "description": "Esta entrada utiliza a nova plataforma Geely EM e nenhuma versão (build) do aplicativo conhecida por esta integração produziu um token de veículo (x-vin) aceito pelo gateway para este carro. Até que se tenha um, a leitura de status do novo gateway ficará inativa.\n\nAbra **Configurar** na entrada do Geely Connect e cole o token do seu celular em **Token do veículo para a nova plataforma (x-vin)**. A derivação é tentada a cada inicialização, então uma atualização que adicione a versão do seu aplicativo resolverá isso automaticamente."
+    },
+    "car_unknown": {
+      "title": "{name}: a plataforma existente da Geely não conhece mais este veículo",
+      "description": "Consultada sobre os dados deste veículo, a plataforma existente da Geely respondeu com o código 8060: este veículo não existe nela.\n\nEssa é a resposta quando a conta do veículo passou para o novo aplicativo da Geely. Se o novo aplicativo da Geely mostra o seu veículo, abra **Reconfigurar** no menu da entrada dele no Geely Connect, escolha **New Geely EM app platform** e entre com o e-mail e a senha da sua conta Geely. Para uma conta europeia, também é preciso ter chaves de aplicativo próprias e escolher **Europe** como região do servidor: consulte docs/LOCAL-EU-KEYS.md.\n\nSe o veículo foi vendido ou removido da sua conta, remova a entrada. Este aviso desaparece sozinho assim que os dados do veículo forem lidos novamente."
     }
   },
   "services": {

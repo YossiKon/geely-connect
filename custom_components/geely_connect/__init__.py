@@ -521,6 +521,35 @@ def _x_vin_repair(hass: HomeAssistant, entry: ConfigEntry, *, missing: bool) -> 
         ir.async_delete_issue(hass, DOMAIN, _x_vin_issue_id(entry))
 
 
+# "The vehicle corresponding to the VIN does not exist": what the existing
+# backend answers of a car that moved to the new Geely app (#53).
+_CAR_UNKNOWN = "8060"
+
+
+def _car_unknown_issue_id(entry: ConfigEntry) -> str:
+    return f"car_unknown_{entry.entry_id}"
+
+
+def _car_unknown_repair(hass: HomeAssistant, entry: ConfigEntry, *, unknown: bool) -> None:
+    """Raise, or clear, the Repairs issue for a car the existing backend no
+    longer knows. Its entities go unavailable and the log gives a code; what
+    brings them back, Reconfigure and the other platform, is said here."""
+    if unknown:
+        ir.async_create_issue(
+            hass, DOMAIN, _car_unknown_issue_id(entry),
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="car_unknown",
+            translation_placeholders={"name": _resolve_device_name(entry.data)},
+            # The README's answer to the same car at the sign-in, which links
+            # what a European account needs.
+            learn_more_url="https://github.com/YossiKon/geely-connect"
+                           "#the-code-is-accepted-but-the-vehicle-is-not-found",
+        )
+    else:
+        ir.async_delete_issue(hass, DOMAIN, _car_unknown_issue_id(entry))
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Geely (international) from a config entry."""
     await cards.async_register_cards(hass)
@@ -540,6 +569,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
 
     if d.get(CONF_PLATFORM, DEFAULT_PLATFORM) == PLATFORM_ZEEKR:
+        # The entry is where this notice sends its owner, so it comes down
+        # here, whatever the first read on this platform answers.
+        _car_unknown_repair(hass, entry, unknown=False)
         # New Geely EM platform: token auth, no per-device mTLS cert. The
         # adapter presents the same api surface the coordinator and entity
         # platforms call; endpoints the new backend has not been verified on
@@ -754,7 +786,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # first refresh like the two above, and read by _charging_verdict.
     poll_state = {"cycle": 0, "idle": 0, "sig": None, "fix_odo": None,
                   "charge_slot": "6", "read_trip": True,
-                  "code_3_is_plugged": False}
+                  "code_3_is_plugged": False, "car_unknown": None}
     # Chosen polling profile (Eco / Normal / Live) from setup.
     profile = POLL_PROFILES.get(
         # Options win over data: the polling mode can be changed after setup.
@@ -850,12 +882,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             raise UpdateFailed(f"vehicle_status: {api.without_secrets(e)}") from None
         code = resp.get("code")
         data = resp.get("data")
+        # Said once per change. The first good read after a start takes down
+        # one that an earlier start left.
+        unknown = (str(code) == _CAR_UNKNOWN
+                   and entry.data.get(CONF_PLATFORM, DEFAULT_PLATFORM) != PLATFORM_ZEEKR)
+        if poll_state["car_unknown"] is not unknown and (
+                unknown or code in _SUCCESS_CODES):
+            _car_unknown_repair(hass, entry, unknown=unknown)
+            poll_state["car_unknown"] = unknown
         if code not in _SUCCESS_CODES:
             # The gateway's own words, handed back as data: no client scrubbed
-            # them on the way, nor cut them short. The sentence is masked as
-            # it came: quoted in the line, what it holds escaped is escaped
-            # once more, which the masking does not match.
-            msg = resp.get("msg")
+            # them on the way, nor cut them short. The existing one calls them
+            # `message`, the new one `msg`. They are masked as they came:
+            # quoted in the line, what they hold escaped is escaped once more,
+            # which the masking does not match.
+            msg = resp.get("message") or resp.get("msg")
             if msg is not None:
                 msg = api.without_secrets(msg if isinstance(msg, str) else redact(msg))
             raise UpdateFailed("vehicle_status " + api.without_secrets(
@@ -1532,6 +1573,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     # A Repairs issue outliving the entry it was about would point at a
     # Configure page that no longer exists.
     ir.async_delete_issue(hass, DOMAIN, _x_vin_issue_id(entry))
+    ir.async_delete_issue(hass, DOMAIN, _car_unknown_issue_id(entry))
     directories = await hass.async_add_executor_job(legacy_material_dirs, hass, entry.data)
     # Never another entry's active material. Two entries on one car - which a
     # re-authentication in an earlier version could leave behind - share the

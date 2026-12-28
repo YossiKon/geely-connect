@@ -152,18 +152,22 @@ def _er_module(registry, per_entry=None):
 
 class _IssueRegistry:
     """Stands in for homeassistant.helpers.issue_registry: records the Repairs
-    issues the integration raises and clears (#84)."""
+    issues the integration raises and clears (#84). The first good read after
+    each start clears a car_unknown one, there or not: kept in a list of its
+    own."""
 
     def __init__(self):
         self.created = []
         self.deleted = []
+        self.cleared = []
         self.IssueSeverity = types.SimpleNamespace(WARNING="warning", ERROR="error")
 
     def async_create_issue(self, hass, domain, issue_id, **kw):
         self.created.append((domain, issue_id, kw))
 
     def async_delete_issue(self, hass, domain, issue_id):
-        self.deleted.append((domain, issue_id))
+        (self.cleared if issue_id.startswith("car_unknown") else self.deleted).append(
+            (domain, issue_id))
 
 
 def _ir_module():
@@ -909,6 +913,62 @@ def test_a_legacy_entry_clears_the_new_platforms_token_issue():
     else:
         raise AssertionError("an entry without its device id set up anyway")
     assert ir.deleted == [("geely_connect", "x_vin_missing_e1")], ir.deleted
+
+
+def test_a_car_the_existing_backend_no_longer_knows_gets_a_repairs_issue():
+    """What a car answers once its account moved to the new Geely app: 8060,
+    on every read. Its entities went unavailable, and the way back, through
+    Reconfigure, was said nowhere. The issue is raised by the first such
+    answer, once, and cleared by the next good read; another refusal changes
+    nothing. The poll's own line quotes the gateway's words, which it calls
+    `message`: it read msg=None."""
+    m = _mod()
+    gone = {"code": "8060", "success": False, "data": None, "httpStatus": "OK",
+            "message": "The vehicle corresponding to the VIN does not exist"}
+    good = {"code": "1000", "data": {}}
+    issue = ("geely_connect", "car_unknown_e1")
+
+    def poll(answer):
+        api.status_results = [answer]
+        try:
+            with _Patched(m, ir=ir):
+                asyncio.run(coord.refresh())
+        except m.UpdateFailed as e:
+            return str(e)
+
+    ir = _ir_module()
+    ok, _, _, api, coord, _ = _setup(m, ir=ir)
+    assert ok and ir.cleared == [issue] and ir.created == [], (ir.cleared, ir.created)
+    said = poll(gone)
+    assert "code='8060'" in said and gone["message"] in said, said
+    (made,) = ir.created
+    assert made[:2] == issue and made[2] == {
+        "is_fixable": False, "severity": "warning", "translation_key": "car_unknown",
+        "translation_placeholders": {"name": m._resolve_device_name(_entry().data)},
+        "learn_more_url": "https://github.com/YossiKon/geely-connect"
+                          "#the-code-is-accepted-but-the-vehicle-is-not-found"}, made
+    # The heading that link opens.
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+        assert "\n### The code is accepted, but the vehicle is not found?\n" in f.read()
+    assert "msg='sad'" in poll({"code": 500, "message": "", "msg": "sad"})
+    poll(gone)
+    assert len(ir.created) == 1 and ir.cleared == [issue], (ir.created, ir.cleared)
+    assert poll(good) is None and poll(good) is None
+    assert ir.cleared == [issue] * 2, ir.cleared
+    poll({**gone, "code": 8060})             # either way it writes the number
+    assert len(ir.created) == 2, ir.created
+
+    # And where the car was gone before Home Assistant started: setup is
+    # tried again and again, and the issue stands meanwhile.
+    ir = _ir_module()
+    try:
+        _setup(m, api_tweak=lambda api: setattr(api, "status_results", [gone]), ir=ir)
+    except m.UpdateFailed:
+        pass
+    else:
+        raise AssertionError("a car nobody knows was set up")
+    assert [made[:2] for made in ir.created] == [issue] and ir.cleared == [], ir.created
 
 
 def test_an_expired_session_starts_reauth_not_a_retry_loop():
@@ -1805,8 +1865,10 @@ def test_removal_shreds_the_key_directory_but_only_inside_our_storage():
             asyncio.run(m.async_remove_entry(hass, entry))
         assert not os.path.exists(vin_dir), "the key must not outlive the entry"
         # Nor may the x-vin Repairs issue, which would point at a Configure
-        # page that no longer exists (#84).
+        # page that no longer exists (#84), nor the one that asks for a
+        # Reconfigure.
         assert ir.deleted == [("geely_connect", "x_vin_missing_e1")], ir.deleted
+        assert ir.cleared == [("geely_connect", "car_unknown_e1")], ir.cleared
 
         outside = os.path.join(root, "not-ours")
         os.makedirs(outside)

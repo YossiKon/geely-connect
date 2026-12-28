@@ -99,6 +99,10 @@
     "x_vin_missing": {
       "title": "{name} : impossible de dériver le jeton du véhicule pour la nouvelle plateforme",
       "description": "Cette entrée utilise la nouvelle plateforme Geely EM, et aucune version de l'application connue de cette intégration n'a produit de jeton du véhicule (le x-vin) que la passerelle accepte pour cette voiture. Tant qu'il n'en a pas, la lecture d'état par la nouvelle passerelle reste désactivée.\n\nOuvrez **Configurer** sur l'entrée Geely Connect et collez le jeton de votre téléphone dans **Jeton du véhicule pour la nouvelle plateforme (x-vin)**. La dérivation est retentée à chaque démarrage, donc une version qui ajoute votre version de l'application fera disparaître ce problème d'elle-même."
+    },
+    "car_unknown": {
+      "title": "{name} : le backend Geely existant ne connaît plus ce véhicule",
+      "description": "Interrogé sur les données de ce véhicule, le backend Geely existant a répondu par le code 8060 : ce véhicule n'y existe pas.\n\nC'est la réponse donnée lorsque le compte du véhicule est passé à la nouvelle application Geely. Si la nouvelle application Geely affiche votre véhicule, ouvrez **Reconfigurer** dans le menu de son entrée Geely Connect, choisissez **New Geely EM app platform** et connectez-vous avec l'e-mail et le mot de passe de votre compte Geely. Pour un compte européen, il faut aussi avoir ses propres clés d'application et choisir **Europe** comme région des serveurs : voir docs/LOCAL-EU-KEYS.md.\n\nSi le véhicule a été vendu ou retiré de votre compte, supprimez plutôt l'entrée. Cet avis disparaît de lui-même dès que les données du véhicule sont de nouveau lues."
     }
   },
   "services": {
