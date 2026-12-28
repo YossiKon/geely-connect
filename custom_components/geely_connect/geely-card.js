@@ -913,6 +913,15 @@
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
     }[c]));
 
+  /* A line of a card's own, in the direction of its own words. The words are
+   * in left-to-right languages (STR) in every page, and a page that reads
+   * right to left - a Hebrew, an Arabic or a Persian profile's - drew a line
+   * that starts with a number in pieces, with the number past the words it
+   * goes with: "256 EV · 480 fuel" as EV · 480 fuel 256, a cabin at -5° as
+   * 5°-. The element takes its direction from the first letter in it, and
+   * the line's place on the card stays the page's. */
+  const bdi = (text) => `<bdi>${esc(text)}</bdi>`;
+
   /* The 12- or 24-hour clock the frontend reads for a language
    * (use_am_pm.ts): ten in the evening, written in that language, shows a
    * 10 only on a 12-hour clock - so a language the browser writes in its
@@ -1207,7 +1216,10 @@
         `<text class="tv-lab ${st || ""}" x="${x}" y="${y + 16}" text-anchor="middle">${esc(tag)}</text>`;
     };
     // An open door says so by standing open, so only a shut or unread one is
-    // worded - the words would sit where the open door swings.
+    // worded - the words would sit where the open door swings. Each is set by
+    // its end next to the car, and which end that is goes by the direction:
+    // the drawing has its own (.cartop), or a right-to-left page would lay the
+    // words on the car.
     const doorWord = (k) => {
       if (d.doors[k] === true) return "";
       const [x, y, anchor] = TOP_DOOR[k].word;
@@ -1766,7 +1778,7 @@
       border-color: ${AMBER};
       background: color-mix(in srgb, ${AMBER} 18%, transparent);
     }
-    .cartop { display: block; width: 100%; overflow: visible; }
+    .cartop { display: block; width: 100%; overflow: visible; direction: ltr; }
     .cartop .paint { fill: var(--geely-car-paint, url(#tp)); }
     .cartop .fall { fill: url(#tpv); }
     .cartop .panel { stroke: rgba(0,0,0,.22); stroke-width: 1.2; }
@@ -2771,12 +2783,16 @@
      * period beside its digits: without them a right-to-left page would
      * draw an English range as PM-06:00 AM 10:00, the start's PM on the far
      * side of the end, and a left-to-right page a Persian range's day
-     * periods away from their digits. The start reads first in the page's
-     * direction. */
+     * periods away from their digits. The start is on the left in every
+     * page and language, as the English words round it read (_chargingRows
+     * gives the row that direction). Who reads from the right may take a
+     * range from either end, so in a right-to-left page - Home Assistant
+     * sets the document's direction - an arrow says which way it goes. */
     _schedule(start, end, on) {
       if (!start || !end || !OK(start) || !OK(end)) return null;
       const time = (st) => "\u2068" + this._clockOf(st.state) + "\u2069";
-      return `${time(start)}\u2013${time(end)}${on && on.state === "on" ? "" : " (off)"}`;
+      const to = document.dir === "rtl" ? " \u2192 " : "\u2013";
+      return `${time(start)}${to}${time(end)}${on && on.state === "on" ? "" : " (off)"}`;
     }
 
     /* How long to hold the controls after a command, in milliseconds.
@@ -3820,7 +3836,7 @@
         const closeWord = this._t("action.close", "Close");
         return `<div class="cpair ${isOpen ? "on" : ""}">
             ${icon(ic)}<span>${esc(label)}${pct}</span>
-            <button class="cmini${armed ? " armed" : ""}" data-act="${openKey}" title="${esc(this._t("tooltip.cover_open", "Open {label}", { label }))}">${esc(openWord)}</button>
+            <button class="cmini${armed ? " armed" : ""}" data-act="${openKey}" title="${esc(this._t("tooltip.cover_open", "Open {label}", { label }))}">${bdi(openWord)}</button>
             <button class="cmini" data-act="${closeKey}" title="${esc(this._t("tooltip.cover_close", "Close {label}", { label }))}">${esc(closeWord)}</button>
           </div>`;
       };
@@ -3865,13 +3881,13 @@
         <div class="crow wrap temprow">
           <div class="temp ${on ? "on" : ""}">
             <button class="cstep" data-act="tempdown" title="${esc(this._t("tooltip.cooler", "Cooler"))}">${icon("minus")}</button>
-            <span class="tval">${isFinite(target) ? String(target).replace(/\.0$/, "") : "—"}°</span>
+            <span class="tval" dir="auto">${isFinite(target) ? String(target).replace(/\.0$/, "") : "—"}°</span>
             <button class="cstep" data-act="tempup" title="${esc(this._t("tooltip.warmer", "Warmer"))}">${icon("plus")}</button>
           </div>
           <button class="cbtn ${preset === "Rapid Warming" ? "on" : ""}" data-act="rapidheat"
-            title="${esc(this._t("tooltip.rapid_heat", RAPID_HEAT_HINT))}">${icon("heat")}<span>${esc(this._t("action.rapid_heat", "Rapid heat"))}</span></button>
+            title="${esc(this._t("tooltip.rapid_heat", RAPID_HEAT_HINT))}">${icon("heat")}<span dir="auto">${esc(this._t("action.rapid_heat", "Rapid heat"))}</span></button>
           <button class="cbtn ${preset === "Rapid Cooling" ? "on" : ""}" data-act="rapidcool"
-            title="${esc(this._t("tooltip.rapid_cool", RAPID_COOL_HINT))}">${icon("cool")}<span>${esc(this._t("action.rapid_cool", "Rapid cool"))}</span></button>
+            title="${esc(this._t("tooltip.rapid_cool", RAPID_COOL_HINT))}">${icon("cool")}<span dir="auto">${esc(this._t("action.rapid_cool", "Rapid cool"))}</span></button>
         </div>
         ${heatRow ? `<p class="micro csub">${icon("seatheat")} ${esc(this._t("section.seat_heating", "Seat heating"))}</p>
         <div class="crow wrap">${heatRow}</div>` : ""}
@@ -3957,13 +3973,17 @@
       return `${OK(days) ? this._fmt(days) : "—"} / ${OK(dist) ? this._fmt(dist) : "—"}`;
     }
 
+    /* A reading's label and its value, each in the direction of its own text
+     * (see bdi), or the value in the one `opts.dir` names: on the elements
+     * themselves here, so that one too long for its place is cut short at
+     * its end, not at its beginning. */
     _row(label, st, opts = {}) {
       if (!st && !opts.value) return "";
       const value = opts.value != null ? opts.value
         : OK(st) ? this._fmt(st) : "—";
       const title = opts.title ? ` title="${esc(opts.title)}"` : "";
       return `<div class="row ${opts.accent ? "accent" : ""} ${opts.warn ? "warn" : ""}"${title}>
-          <span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+          <span dir="auto">${esc(label)}</span><b dir="${opts.dir || "auto"}">${esc(value)}</b></div>`;
     }
 
     /* The charging rows of the full and top cards, which the 3D card shows
@@ -3997,7 +4017,7 @@
                 return isNaN(d) ? st.state : this._clock(d);
               })() })}
             ${this._row(this._t("row.range_at_full", "Range at 100%"), this._st("sensor.range_at_full_charge"))}
-            ${sched ? this._row(this._t("row.schedule", "Schedule"), null, { value: sched }) : ""}
+            ${sched ? this._row(this._t("row.schedule", "Schedule"), null, { value: sched, dir: "ltr" }) : ""}
             ${this._row(this._t("row.pack_power", "Pack power"), this._st("sensor.pack_power"))}
           </div>`;
     }
@@ -4200,7 +4220,7 @@
       ].join(" ").trim();
       const text = this._armed === key ? this._t("action.confirm_tap", "sure?") : label;
       return `<button class="${cls}" data-act="${key}" ${opts.disabled ? "disabled" : ""}
-                title="${esc(opts.title || label)}">${icon(ic)}<span>${esc(text)}</span></button>`;
+                title="${esc(opts.title || label)}">${icon(ic)}<span dir="auto">${esc(text)}</span></button>`;
     }
 
     /* The car drawing, or the owner's own photo of it when `car_image` is set.
@@ -4322,6 +4342,7 @@
       // the "sure?" would have gone to a card button that is not on screen.
       const add = (label, act, twoTaps) => {
         const b = document.createElement("button");
+        b.dir = "auto";
         b.textContent = label;
         let armedAt = null;   // when the arming tap happened (see _guarded)
         let disarm = null;
@@ -4578,9 +4599,9 @@
       this.shadowRoot.innerHTML = `<style>${BASE_CSS}</style>
         <div class="shell"><p class="micro">${esc(this._t("status.no_vehicle_title", "Geely Connect"))}</p>
         ${early ? "" : `<p style="margin-top:8px;font-size:13px">
-          ${this._t("status.no_vehicle_body",
+          <bdi>${this._t("status.no_vehicle_body",
             "No Geely vehicle found. Set <code>prefix:</code> to your entity slug, "
-            + "e.g. <code>my_geely_ex5</code> for <code>sensor.my_geely_ex5_battery</code>.")}
+            + "e.g. <code>my_geely_ex5</code> for <code>sensor.my_geely_ex5_battery</code>.")}</bdi>
         </p>`}</div>`;
     }
   }
@@ -4692,10 +4713,10 @@
             ${esc(s.locked.state === "locked" ? this._t("chip.locked", "Locked")
               : s.locked.state === "unlocked" ? this._t("chip.unlocked", "Unlocked")
               : this._fmt(s.locked))}</span>`,
-        s.charging && `<span class="chip on">${iconFilled("bolt")} ${countdown ? esc(readyChip) : (power != null ? esc(power) : esc(chargingWord))}</span>`,
+        s.charging && `<span class="chip on">${iconFilled("bolt")} ${bdi(countdown ? readyChip : power != null ? power : chargingWord)}</span>`,
         !s.charging && s.conn && s.conn.state === "Plugged in" && `<span class="chip">${esc(this._t("chip.plugged_in", "Plugged in"))}</span>`,
         climateOn && `<span class="chip on">${esc(this._t("chip.climate_on", "Climate on"))}</span>`,
-        s.doorsOpen.length > 0 && `<span class="chip warn">${esc(this._t("chip.n_open", "{count} open", { count: s.doorsOpen.length }))}</span>`,
+        s.doorsOpen.length > 0 && `<span class="chip warn">${bdi(this._t("chip.n_open", "{count} open", { count: s.doorsOpen.length }))}</span>`,
         // Windows: only while open, the lit fraction shows how far, and a tap
         // opens a small Open / Close menu (blocked while driving like any action).
         windowsOpen && `<button type="button" class="chip lvl" style="--lvl:${winFrac}" data-act="windows_menu" title="${esc(this._t("tooltip.windows_menu", "Open or close the windows"))}">${icon("window")} ${esc(windowsWord)}${typeof winPos === "number" ? ` ${winPos}%` : ""}</button>`,
@@ -4734,20 +4755,20 @@
           ${this._drivingNotice()}
           <div class="head">
             <div class="title">
-              ${hideName ? "" : `<i class="dot ${online && (online.state === "off" || !OK(online)) ? "off" : ""}"></i>${esc(this._title())}`}
+              ${hideName ? "" : `<i class="dot ${online && (online.state === "off" || !OK(online)) ? "off" : ""}"></i>${bdi(this._title())}`}
             </div>
-            <span class="micro">${[
-              battSize ? "" : esc(this._levels(s, batt)),
-              (battSize || inTemp == null) ? "" : esc(this._t("label.temp_in", "{temp}° in", { temp: Math.round(inTemp) })),
-            ].filter(Boolean).join(" · ")}</span>
+            <span class="micro">${bdi([
+              battSize ? "" : this._levels(s, batt),
+              (battSize || inTemp == null) ? "" : this._t("label.temp_in", "{temp}° in", { temp: Math.round(inTemp) }),
+            ].filter(Boolean).join(" · "))}</span>
           </div>
           ${chargingLine ? `<div class="status charging">${esc(chargingLine)}</div>` : ""}
           <div class="hero">
             <div>
-              ${battSize ? `<div class="battpct num" style="font-size:${battSize}px;font-weight:${battBold ? 700 : 400}">${batt}%${inTemp == null ? "" : ` · ${Math.round(inTemp)}°`}</div>` : ""}
-              <div class="num n ${OK(s.range) ? "" : "unavail"}">${range}<span class="u">${esc(UNIT(s.range) || "km")}</span></div>
+              ${battSize ? `<div class="battpct num" style="font-size:${battSize}px;font-weight:${battBold ? 700 : 400}">${bdi(`${batt}%${inTemp == null ? "" : ` · ${Math.round(inTemp)}°`}`)}</div>` : ""}
+              <div class="num n ${OK(s.range) ? "" : "unavail"}"><bdi>${range}<span class="u">${esc(UNIT(s.range) || "km")}</span></bdi></div>
               <div class="micro sub">${esc(this._rangeLabel(s))}</div>
-              ${split ? `<div class="micro sub">${esc(split)}</div>` : ""}
+              ${split ? `<div class="micro sub">${bdi(split)}</div>` : ""}
             </div>
             <div class="carwrap expandable" role="button" tabindex="0"
                  title="${esc(this._t("tooltip.open_the_full_card", "Open the full card"))}">${this._carBody(s.charging ? "charging" : "")}</div>
@@ -4881,21 +4902,21 @@
           <div class="head">
             <div>
               <div class="title">
-                ${this._config.hide_name ? "" : `<i class="dot ${online && (online.state === "off" || !OK(online)) ? "off" : ""}"></i>${esc(this._title())}`}
+                ${this._config.hide_name ? "" : `<i class="dot ${online && (online.state === "off" || !OK(online)) ? "off" : ""}"></i>${bdi(this._title())}`}
               </div>
-              <div class="status ${s.charging ? "charging" : ""}">${esc(statusLine)}</div>
+              <div class="status ${s.charging ? "charging" : ""}">${bdi(statusLine)}</div>
             </div>
-            <span class="micro">${esc(this._levels(s, batt))}</span>
+            <span class="micro">${bdi(this._levels(s, batt))}</span>
           </div>
 
           <div class="hero">
             <div>
-              <div class="num n ${OK(s.range) ? "" : "unavail"}">${range}<span class="u">${esc(UNIT(s.range) || "km")}</span></div>
+              <div class="num n ${OK(s.range) ? "" : "unavail"}"><bdi>${range}<span class="u">${esc(UNIT(s.range) || "km")}</span></bdi></div>
               <div class="micro" style="margin-top:5px">${esc(this._rangeLabel(s))}</div>
-              ${split ? `<div class="micro" style="margin-top:3px">${esc(split)}</div>` : ""}
+              ${split ? `<div class="micro" style="margin-top:3px">${bdi(split)}</div>` : ""}
             </div>
             <div class="side">
-              ${OK(interior) ? `<div class="num">${Math.round(NUM(interior))}°</div>
+              ${OK(interior) ? `<div class="num">${bdi(`${Math.round(NUM(interior))}°`)}</div>
                 <div class="u2">${esc(this._t("label.inside", "inside"))}${OK(exterior) ? ` · ${esc(this._t("label.temp_out", "{temp}° out", { temp: Math.round(NUM(exterior)) }))}` : ""}</div>` : ""}
             </div>
           </div>
@@ -5030,6 +5051,9 @@
                font-variant-numeric: tabular-nums; white-space:nowrap; }
         .status { font-size:11px; color: var(--secondary-text-color); margin-top:1px;
                   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        /* Cut short at the line's own end, not at the page's. */
+        .status > bdi { display:block; width:fit-content; max-width:100%;
+                        overflow:hidden; text-overflow:ellipsis; }
         .status.charging { color:${ACCENT}; }
         .status.warn { color:${AMBER}; }
         .actions { display:flex; gap:6px; flex:none; }
@@ -5064,10 +5088,10 @@
             <div class="left">
               <div class="topline">
                 <i class="dot ${online && (online.state === "off" || !OK(online)) ? "off" : ""}"></i>
-                <span class="num rng ${OK(s.range) ? "" : "unavail"}">${range}<span class="u">${esc(UNIT(s.range) || "km")}</span></span>
-                <span class="pct">${esc(this._levels(s, batt))}</span>
+                <span class="num rng ${OK(s.range) ? "" : "unavail"}"><bdi>${range}<span class="u">${esc(UNIT(s.range) || "km")}</span></bdi></span>
+                <span class="pct">${bdi(this._levels(s, batt))}</span>
               </div>
-              <div class="status ${driving ? "warn" : s.charging ? "charging" : s.doorsOpen.length ? "warn" : ""}">${esc(statusLine)}</div>
+              <div class="status ${driving ? "warn" : s.charging ? "charging" : s.doorsOpen.length ? "warn" : ""}">${bdi(statusLine)}</div>
             </div>
             <div class="actions">
               ${this._iconButtons(s, ["lock", "heat", "cool", "trunk", "find"])}
@@ -5167,16 +5191,16 @@
           <div class="head">
             <div class="title">
               <i class="dot ${online && (online.state === "off" || !OK(online)) ? "off" : ""}"></i>
-              <em>${this._config.hide_name ? "" : esc(this._title())}</em>
+              <em dir="auto">${this._config.hide_name ? "" : esc(this._title())}</em>
             </div>
-            <span class="temp">${[
+            <span class="temp">${bdi([
               s.battery == null ? "" : Math.round(s.battery) + "%",
-              temp == null ? "" : esc(this._t("label.temp_in", "{temp}° in", { temp: Math.round(temp) })),
-            ].filter(Boolean).join(" · ")}</span>
+              temp == null ? "" : this._t("label.temp_in", "{temp}° in", { temp: Math.round(temp) }),
+            ].filter(Boolean).join(" · "))}</span>
           </div>
           <div class="mid">
-            <span class="num n ${OK(s.range) ? "" : "unavail"}">${range}</span><span class="u">${esc(UNIT(s.range) || "km")}</span>
-            <div class="status ${driving ? "warn" : s.charging ? "charging" : s.doorsOpen.length ? "warn" : ""}">${esc(statusLine)}</div>
+            <bdi><span class="num n ${OK(s.range) ? "" : "unavail"}">${range}</span><span class="u">${esc(UNIT(s.range) || "km")}</span></bdi>
+            <div class="status ${driving ? "warn" : s.charging ? "charging" : s.doorsOpen.length ? "warn" : ""}">${bdi(statusLine)}</div>
           </div>
           <div class="actions">
             ${this._iconButtons(s, ["lock", "heat", "cool"])}
@@ -5467,21 +5491,21 @@
           <div class="head">
             <div>
               <div class="title">
-                ${this._config.hide_name ? "" : `<i class="dot ${online && (online.state === "off" || !OK(online)) ? "off" : ""}"></i>${esc(this._title())}`}
+                ${this._config.hide_name ? "" : `<i class="dot ${online && (online.state === "off" || !OK(online)) ? "off" : ""}"></i>${bdi(this._title())}`}
               </div>
-              <div class="status ${statusCls}">${esc(statusLine)}</div>
+              <div class="status ${statusCls}">${bdi(statusLine)}</div>
             </div>
-            <span class="micro">${esc(this._levels(s, batt))}</span>
+            <span class="micro">${bdi(this._levels(s, batt))}</span>
           </div>
 
           <div class="hero">
             <div>
-              <div class="num n ${OK(s.range) ? "" : "unavail"}">${range}<span class="u">${esc(UNIT(s.range) || "km")}</span></div>
+              <div class="num n ${OK(s.range) ? "" : "unavail"}"><bdi>${range}<span class="u">${esc(UNIT(s.range) || "km")}</span></bdi></div>
               <div class="micro" style="margin-top:5px">${esc(this._rangeLabel(s))}</div>
-              ${split ? `<div class="micro" style="margin-top:3px">${esc(split)}</div>` : ""}
+              ${split ? `<div class="micro" style="margin-top:3px">${bdi(split)}</div>` : ""}
             </div>
             <div class="side">
-              ${OK(interior) ? `<div class="num">${Math.round(NUM(interior))}°</div>
+              ${OK(interior) ? `<div class="num">${bdi(`${Math.round(NUM(interior))}°`)}</div>
                 <div class="u2">${esc(this._t("label.inside", "inside"))}${OK(exterior) ? ` · ${esc(this._t("label.temp_out", "{temp}° out", { temp: Math.round(NUM(exterior)) }))}` : ""}</div>` : ""}
             </div>
           </div>

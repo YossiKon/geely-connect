@@ -14,7 +14,8 @@ import re
 
 from conftest import PKG
 from run import skip
-from test_cards_in_a_browser import _HASS_FACTORY, _source
+from test_cards_in_a_browser import (ARROW, DASH, DEG_C, DEGREE, MID, _CUT_LINES,
+                                     _DRAWN_LINES, _HASS_FACTORY, _source)
 
 MAIN = os.path.join(PKG, "geely-card.js")
 FILE = os.path.join(PKG, "geely-card-3d.js")
@@ -1002,6 +1003,93 @@ def test_a_language_change_rewrites_the_whole_card():
             it.root().querySelector(".view").getAttribute("aria-label").slice(0, 11)]""")
 
     assert _browse(run) == [True, True, "Tutta l'auto", "Bloccata", "L'auto in 3D"[:11]]
+
+
+def test_a_line_of_the_3d_card_reads_in_order_in_a_right_to_left_page():
+    """As on the other cards (test_cards_in_a_browser): in the page of a
+    Hebrew profile the tile of a cabin at 25 degrees that is being cooled to
+    21.5 drew the two the other way round, 21.5 then the arrow then 25, and
+    the lines that start with a number came out in pieces. Every line of the
+    card, of each part's panel and of its questions reads as it is written,
+    and a part's word or name too long for its place is cut at its end:
+    "Unplugged" lost its first letters on a small phone, and read "plugged".
+    A word that has room stands where the page's lines begin, on the
+    right."""
+    unit = lambda value, of: [value, {"unit_of_measurement": of}]
+    car = {"sensor.interior_temperature": unit("25", DEG_C),
+           "sensor.exterior_temperature": unit("-3", DEG_C),
+           "climate.climate": ["heat_cool", {"temperature": 21.5, "min_temp": 15.5,
+                                             "max_temp": 28.5, "preset_mode": "none"}],
+           "sensor.tire_rear_left": unit("176", "kPa"),
+           "sensor.charger_connection": "Charging", "sensor.charging_power": unit("7.4", "kW"),
+           "sensor.time_to_full_charge": unit("249", "min"),
+           "sensor.pack_power": unit("-3.2", "kW"), "sensor.total_mileage": unit("18240", "km"),
+           "time.scheduled_charging_start": "22:00:00", "time.scheduled_charging_end": "06:00:00",
+           "cover.all_windows": ["open", {"open_windows": ["rear_left"], "current_position": 8}]}
+
+    def run(page, asked):
+        page.evaluate("""([lines, he]) => {
+            document.dir = "rtl";
+            const tag = document.createElement("script");
+            tag.textContent = lines;
+            document.head.append(tag);
+            window.he = he;
+        }""", [_DRAWN_LINES + _CUT_LINES,
+              {"language": "he", "time_format": "24", "time_zone": "local"}])
+        _open(page, car=car, cfg={"name": "2026 EX5 (blue)!"},
+              fuel={}, seats={}, service={"days": "21", "km": "820"})
+        return page.evaluate("""() => {
+            const out = {}, panel = () => drawnLines(it.root().querySelector(".panel"));
+            it.set({}, { language: "he", locale: he });
+            out.card = drawnLines(it.root());
+            for (const part of ["doors", "tires", "hood", "trunk", "roof", "port", "cabin", "lights"]) {
+                it.card._select3(part);
+                out[part] = panel();
+            }
+            it.card._select3("doors");
+            it.card._onAction("windows_open");
+            out["the windows, asked twice"] = panel();
+            it.card._select3(null);
+            it.root().querySelector("[data-more]").click();
+            out["the readings"] = panel();
+            it.card._hold3("trunk");
+            out["the trunk's actions"] = drawnLines(it.root().querySelector(".sheet"));
+            it.set({ "binary_sensor.trunk": "on", "binary_sensor.hood": "on",
+                     "sensor.charger_connection": "Unplugged", "sensor.charging_power": "0",
+                     "sensor.combined_range": "unavailable", "sensor.electric_range": "unavailable",
+                     "sensor.fuel_range": "unavailable", "sensor.distance_to_service": "unavailable" });
+            it.card._select3(null);
+            out["two open, no range"] = drawnLines(it.root());
+            const end = (el) => {
+                const r = document.createRange();
+                r.selectNodeContents(el.querySelector("bdi"));          // the letters, not their box
+                return el.getBoundingClientRect().right - r.getBoundingClientRect().right;
+            };
+            out.short = [...it.root().querySelectorAll(".tile span, .tile b")].map((el) => [el.textContent, end(el)]);
+            it.el.style.cssText = "display:block;width:328px;font-family:Arial,sans-serif";
+            out.cut = cutLines(it.root().querySelector(".tiles"));
+            it.el.style.width = "220px";
+            it.card._select3("doors");
+            Object.assign(out.cut, cutLines(it.root().querySelector(".tiles")),
+                          cutLines(it.root().querySelector(".mates")));
+            return out;
+        }""")
+
+    got = _browse(run)
+    cut, short = got.pop("cut"), got.pop("short")
+    assert {"Unplugged", "Charging", "Sunroof", "Passenger door"} <= set(cut), cut
+    assert all(seen == {"first": True, "last": False, "dots": True} for seen in cut.values()), cut
+    assert len(short) == 16 and all(abs(gap) < 1.5 for _, gap in short), short
+    faults = [(where, text, drawn) for where, lines in got.items()
+              for text, drawn in lines if drawn != text]
+    assert faults == [], faults
+    seen = {text for lines in got.values() for text, _ in lines}
+    for text in ("25%s%s21.5%s" % (DEGREE, ARROW, DEGREE), "7.4kW", "1low",
+                 "61%%%s62%%fuel" % MID, "256EV%s480fuel" % MID, "2openingsopen",
+                 "12Vbattery", "21d/820km", "-3.2kW", "22:00%s06:00(off)" % ARROW,
+                 "Pressuresasthecarlastreportedthem.", "sure?", DASH + "km",
+                 "2026EX5(blue)!", "Fuel%sTrip&health%sServicein21d/%s" % (MID, MID, DASH)):
+        assert text in seen, (text, sorted(seen))
 
 
 def test_a_name_and_a_colour_are_never_markup():

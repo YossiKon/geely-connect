@@ -2040,6 +2040,10 @@
     const { GeelyCardTop, BASE_CSS, NOT_SENT, CONFIRM_GAP_MS, STR, ICONS } = kit;
     const { ACCENT, AMBER, ON_TEXT, WARN_TEXT, NUM, OK, UNIT, esc, icon } = kit;
     for (const lang in WORDS) Object.assign(STR[lang] || (STR[lang] = {}), WORDS[lang]);
+    // A line in the direction of its own words, whatever the page's, as
+    // geely-card.js has it. Of this file's own: a page still running an older
+    // geely-card.js, open since before an update, hands over none.
+    const bdi = (text) => `<bdi>${esc(text)}</bdi>`;
     ICONS.door = `<path d="M5 20v-9l5.2-6.5H19V20z"/><path d="M5.4 11.2H19M15.4 14.4h1.8"/>`;
     ICONS.lamp = `<path d="M11.2 6.4C7 6.4 4.8 9 4.8 12s2.2 5.6 6.4 5.6c.9-3.6.9-7.6 0-11.2z"/>
       <path d="M14.6 8.2l4.8-.9M15 12h4.8M14.6 15.8l4.8.9"/>`;
@@ -2162,6 +2166,9 @@
         text-overflow:ellipsis; white-space:nowrap; }
       .tile b { grid-column:1 / -1; font-size:13px; font-weight:600; font-variant-numeric:tabular-nums;
         overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      /* Cut short at the word's own end, not at the page's. */
+      .tile span > bdi, .tile b > bdi, .mate span > bdi { display:block; width:fit-content; max-width:100%;
+        overflow:hidden; text-overflow:ellipsis; }
       .tile.warn b, .mate.warn b, .ph p.warn { color:${WARN_TEXT}; }
       .tile.bad b, .mate.bad b, .ph p.bad { color:#ff5a60; }
       .tile.good b, .ph p.good { color:${ON_TEXT}; }
@@ -2555,7 +2562,7 @@
           const el = this._r(name);
           if (el.was === text) return;
           el.was = text;
-          if (raw) el.innerHTML = text; else el.textContent = text;
+          el.innerHTML = raw || !text ? text : bdi(text);
         };
         const power = this._st("sensor.charging_power"), online = this._st("binary_sensor.connected");
         const flats = DOORS.some((k) => d.tireState[k] === "flat"), lows = DOORS.some((k) => d.tireState[k] === "low");
@@ -2573,9 +2580,9 @@
         this._r("status").className = `status ${tone}`;
         put("notice", this._drivingNotice(), true);
         const off = online && (online.state === "off" || !OK(online));
-        put("title", this._config.hide_name ? "" : `<i class="dot${off ? " off" : ""}"></i>${esc(this._title())}`, true);
+        put("title", this._config.hide_name ? "" : `<i class="dot${off ? " off" : ""}"></i>${bdi(this._title())}`, true);
         const range = OK(s.range) ? Math.round(NUM(s.range)) : "—";
-        put("range", `${range}<span class="u">${esc(UNIT(s.range) || "km")}</span>`, true);
+        put("range", `<bdi>${range}<span class="u">${esc(UNIT(s.range) || "km")}</span></bdi>`, true);
         put("level", this._levels(s, s.battery == null ? "—" : Math.round(s.battery)));
         // With a tank, a number alone does not say which range it is.
         put("kind", s.hybrid ? this._rangeLabel(s) : "");
@@ -2594,7 +2601,7 @@
         if (key !== this._tileKey) {
           this._tileKey = key;
           box.innerHTML = list.map(([k, ic]) =>
-            `<button class="tile" data-part="${k}">${icon(ic)}<span></span><b></b></button>`).join("");
+            `<button class="tile" data-part="${k}">${icon(ic)}<span><bdi></bdi></span><b><bdi></bdi></b></button>`).join("");
           box.dataset.n = list.length;
         }
         const group = DOORS.includes(this._sel) ? "doors" : TIRES.includes(this._sel) ? "tires" : this._sel;
@@ -2602,8 +2609,8 @@
           const el = box.children[i], w = W[k];
           el.className = `tile ${w.tone}${group === k ? " sel" : ""}`;
           el.setAttribute("aria-pressed", group === k ? "true" : "false");
-          el.children[1].textContent = w.short || w.name;
-          el.children[2].textContent = w.word;
+          el.children[1].firstChild.textContent = w.short || w.name;
+          el.children[2].firstChild.textContent = w.word;
         });
       }
 
@@ -2682,20 +2689,20 @@
         return `<div class="actions">${this._actionRow(s, on, this._st("switch.defrost"),
           this._st("switch.window_ventilation"))}</div>${this._navRow()}
           <button class="more${due ? " warn" : ""}" data-more="1" aria-expanded="${this._more3}">${icon("trip")}
-            <span>${esc(words.join(" · "))}</span>${icon("more")}</button>
+            <span>${bdi(words.join(" · "))}</span>${icon("more")}</button>
           ${!this._more3 ? "" : this._tripRows() + (s.hybrid ? `<hr class="hairline">${this._fuelSection(s)}` : "")}`;
       }
 
       _part3(sel, d, W) {
         const w = W[sel], whole = esc(this._t("card3d.whole", "Whole car"));
-        const head = `<div class="ph"><div><h3>${esc(w.name)}</h3><p class="${w.tone}">${esc(w.word)}</p></div>
+        const head = `<div class="ph"><div><h3>${esc(w.name)}</h3><p class="${w.tone}">${bdi(w.word)}</p></div>
           <button class="back" data-whole="1">${icon("whole")}<span>${whole}</span></button></div>`;
-        const note = (text) => `<p class="note">${esc(text)}</p>`;
+        const note = (text) => `<p class="note">${bdi(text)}</p>`;
         const row = (html) => (html ? `<div class="actions">${html}</div>` : "");
         const btn = (key, label, ic, opts) => (this._hidden(key) ? "" : this._actBtn(key, label, ic, opts));
         const mates = (keys) => `<div class="mates">${keys.filter((k) => W[k]).map((k) => `<button data-part="${k}"
-          class="mate ${W[k].tone}${sel === k ? " sel" : ""}" aria-pressed="${sel === k}"><span>${esc(W[k].name)}</span>
-          <b>${esc(W[k].word)}</b></button>`).join("")}</div>`;
+          class="mate ${W[k].tone}${sel === k ? " sel" : ""}" aria-pressed="${sel === k}"><span>${bdi(W[k].name)}</span>
+          <b>${bdi(W[k].word)}</b></button>`).join("")}</div>`;
         // A cover's Open and Close, as in the climate panel: Open asks twice.
         const pair = (suffix, openKey, closeKey, label, ic) => {
           const st = this._st(`cover.${suffix}`);
@@ -2704,7 +2711,7 @@
           const pos = st.attributes && st.attributes.current_position;
           const pct = up && typeof pos === "number" && pos > 0 && pos < 100 ? ` ${pos}%` : "";
           return `<div class="cpair ${up ? "on" : ""}">${icon(ic)}<span>${esc(label)}${pct}</span>
-            <button class="cmini${armed ? " armed" : ""}" data-act="${openKey}">${esc(armed
+            <button class="cmini${armed ? " armed" : ""}" data-act="${openKey}">${bdi(armed
               ? this._t("action.confirm_tap", "sure?") : this._t("action.open", "Open"))}</button>
             <button class="cmini" data-act="${closeKey}">${esc(this._t("action.close", "Close"))}</button></div>`;
         };

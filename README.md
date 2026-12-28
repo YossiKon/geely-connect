@@ -357,7 +357,9 @@ resources only when it loads
   integration's `translations/` files, so the cards carry their own table:
   adding a language is one `STR` block in `geely-card.js` and, for the 3D card's
   own words, one `WORDS` block in `geely-card-3d.js`, and a PR for yours is
-  welcome.
+  welcome. In a page that reads right to left, such as a Hebrew or an Arabic
+  one, the cards are laid out from the right, and each line of them keeps the
+  order of its own words.
 - **Your clock.** The compact card's ready time and the Complete at,
   Synced and charging schedule times of the full and top cards follow the
   12- or 24-hour clock set in your Home Assistant profile, and its server

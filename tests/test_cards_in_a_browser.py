@@ -35,6 +35,11 @@ ALL_TAGS = CARD_TAGS + ("geely-card-3d",)
 BAR_TAGS = ("geely-card", "geely-card-compact", "geely-card-top",
             "geely-card-strip")
 
+# As the cards write them: degrees, and the dot between two readings.
+DEGREE, DEG_C, MID = chr(0xb0), chr(0xb0) + "C", chr(0xb7)
+# A reading that is not there, and what stands between a start and an end.
+DASH, ARROW = chr(0x2014), chr(0x2192)
+
 # Builds a fake `hass` inside the page. Tire pressures differ per corner on
 # purpose, so a mirrored pair is visible in the rendered numbers.
 _HASS_FACTORY = """
@@ -2359,9 +2364,10 @@ def test_a_time_of_day_is_written_in_the_profiles_language():
     assert {len(c["seen"]) for c in (*ko.values(), *us.values())} == {8}, (ko, us)
 
 
-# Where the Synced line's label, digits and day period draw, left to right,
-# in each big card in a page of the given direction (Range rectangles).
-_SYNCED_DRAWN = r"""(arg) => {
+# Where a time's digits and its day period draw, left to right, in each big
+# card in a page of the given direction (Range rectangles): the Synced line's,
+# with its label, and Complete at's.
+_TIMES_DRAWN = r"""(arg) => {
     const wrap = document.createElement("div");
     wrap.dir = arg.dir;
     document.body.appendChild(wrap);
@@ -2373,29 +2379,35 @@ _SYNCED_DRAWN = r"""(arg) => {
         const h = window.mkHass({});
         h.locale = arg.locale;
         h.config.time_zone = "Australia/Sydney";
-        h.states["sensor.car_last_updated"] = { entity_id: "sensor.car_last_updated",
-            state: "2026-12-22T23:05:00Z", attributes: { device_class: "timestamp" } };
+        for (const id of ["sensor.car_last_updated", "sensor.car_charge_complete"]) {
+            h.states[id] = { entity_id: id, state: "2026-12-22T23:05:00Z",
+                             attributes: { device_class: "timestamp" } };
+        }
         el.hass = h;
-        const span = el.shadowRoot.querySelectorAll(".footer .micro")[1];
-        const node = span.firstChild;
-        const s = node.data;
-        const box = (a, b) => {
-            const r = document.createRange();
-            r.setStart(node, a);
-            r.setEnd(node, b);
-            const q = r.getBoundingClientRect();
-            return [Math.round(q.left), Math.round(q.right)];
-        };
-        const m = s.match(/[0-9\u0660-\u0669\u06f0-\u06f9]+[:.][0-9\u0660-\u0669\u06f0-\u06f9]+/);
-        const d0 = m.index, d1 = m.index + m[0].length;
-        let p0 = d1;
-        while (p0 < s.length && /\s/.test(s[p0])) p0++;
-        let p1 = s.indexOf("\u2069", p0);
-        if (p1 < 0) p1 = s.length;
-        while (p1 > p0 && /\s/.test(s[p1 - 1])) p1--;
-        out[tag] = { label: box(0, s.indexOf(" ")), digits: box(d0, d1),
+        const drawn = (node) => {
+            const s = node.data;
+            const box = (a, b) => {
+                const r = document.createRange();
+                r.setStart(node, a);
+                r.setEnd(node, b);
+                const q = r.getBoundingClientRect();
+                return [Math.round(q.left), Math.round(q.right)];
+            };
+            const m = s.match(/[0-9\u0660-\u0669\u06f0-\u06f9]+[:.][0-9\u0660-\u0669\u06f0-\u06f9]+/);
+            const d0 = m.index, d1 = m.index + m[0].length;
+            let p0 = d1;
+            while (p0 < s.length && /\s/.test(s[p0])) p0++;
+            let p1 = s.indexOf("\u2069", p0);
+            if (p1 < 0) p1 = s.length;
+            while (p1 > p0 && /\s/.test(s[p1 - 1])) p1--;
+            return { label: d0 > 1 ? box(0, s.indexOf(" ")) : null, digits: box(d0, d1),
                      period: p1 > p0 ? box(p0, p1) : null,
                      periodText: s.slice(p0, p1) };
+        };
+        const row = [...el.shadowRoot.querySelectorAll(".row")].find(
+            (r) => r.querySelector("span").textContent.trim() === "Complete at");
+        out[tag] = { synced: drawn(el.shadowRoot.querySelectorAll(".footer .micro")[1].firstChild),
+                     complete: drawn(row.querySelector("b").firstChild) };
         el.remove();
     }
     wrap.remove();
@@ -2420,9 +2432,10 @@ def test_the_synced_time_keeps_its_day_period_beside_its_digits():
     faults = []
     for page in ("rtl", "ltr"):
         for name, locale in cases.items():
-            got = _evaluate(_SYNCED_DRAWN, context=_US,
+            got = _evaluate(_TIMES_DRAWN, context=_US,
                             arg={"dir": page, "locale": locale})
-            for tag, g in got.items():
+            for tag, lines in got.items():
+                g = lines["synced"]
                 where = (page, name, tag, g)
                 if g["label"][1] > g["digits"][0]:
                     faults.append(("label not first",) + where)
@@ -2438,6 +2451,29 @@ def test_the_synced_time_keeps_its_day_period_beside_its_digits():
                         faults.append(("PM not right of the digits",) + where)
                 elif g["period"] is not None:
                     faults.append(("a day period on 24 hours",) + where)
+    assert faults == [], faults
+
+
+def test_complete_at_keeps_its_day_period_beside_its_digits():
+    """Complete at was laid out by the page: a right-to-left one drew
+    06:05 PM as PM 06:05, and a left-to-right one put a Persian day period
+    on the right of its digits, where the ready chip and the Synced line
+    have it on the left. The row's value now goes by its own text: in a
+    page of either direction PM is right of its digits and a Persian day
+    period left of them."""
+    faults = []
+    for page in ("rtl", "ltr"):
+        for lang in ("en", "fa"):
+            got = _evaluate(_TIMES_DRAWN, context=_US, arg={"dir": page, "locale": {
+                "language": lang, "time_format": "12", "time_zone": "local"}})
+            for tag, lines in got.items():
+                g = lines["complete"]
+                if g["periodText"].isascii() != (lang == "en") or not g["periodText"]:
+                    faults.append(("not the day period meant", page, lang, tag, g))
+                elif lang == "en" and g["period"][0] < g["digits"][1]:
+                    faults.append(("PM not right of the digits", page, tag, g))
+                elif lang == "fa" and g["period"][1] > g["digits"][0]:
+                    faults.append(("day period not left of the digits", page, tag, g))
     assert faults == [], faults
 
 
@@ -2590,10 +2626,10 @@ def test_the_charging_schedule_is_written_with_the_profiles_clock():
 # Where the schedule's two times draw in a page of the given direction, in
 # each big card: for each time, its digits and the words beside them
 # (Range rectangles, left and right), found by the text the browser writes
-# for it.
+# for it; and what the row has between the two.
 _SCHEDULE_DRAWN = r"""(arg) => {
+    document.dir = arg.dir;                 // as Home Assistant sets it
     const wrap = document.createElement("div");
-    wrap.dir = arg.dir;
     document.body.appendChild(wrap);
     const out = {};
     const write = (hh) => new Intl.DateTimeFormat(arg.locale.language, {
@@ -2624,7 +2660,7 @@ _SCHEDULE_DRAWN = r"""(arg) => {
             const q = r.getBoundingClientRect();
             return [Math.round(q.left), Math.round(q.right)];
         };
-        out[tag] = [22, 6].map((hh) => {
+        const times = [22, 6].map((hh) => {
             const t = write(hh), at = s.indexOf(t), m = t.match(digits);
             if (at < 0) return { found: false, text: s };
             const words = (t.slice(0, m.index) + " " + t.slice(m.index + m[0].length)).trim();
@@ -2632,6 +2668,7 @@ _SCHEDULE_DRAWN = r"""(arg) => {
             return { found: at >= 0, digits: box(at + m.index, at + m.index + m[0].length),
                      words, period: words ? box(w, w + words.length) : null };
         });
+        out[tag] = { times, between: s.slice(s.indexOf("\u2069") + 1, s.lastIndexOf("\u2068")) };
         el.remove();
     }
     wrap.remove();
@@ -2646,9 +2683,10 @@ def test_the_schedule_keeps_each_day_period_beside_its_digits():
     page draws a Persian range's day periods away from their digits. Each
     time is isolated, as on the ready chip and the Synced line: in a page of
     either direction PM stays right of its digits and a Persian day period
-    left of its own, and the start reads first in the page's direction -
-    left in a left-to-right page, right in a right-to-left one, where
-    22:00-06:00 drew with 22:00 right before too."""
+    left of its own. The start is on the left in both, like the words round
+    it, whatever the language and the clock; a right-to-left page drew
+    22:00-06:00 (off) as (off) 06:00-22:00. Its reader may take a range from
+    either end, so an arrow stands for the dash there."""
     cases = {
         "en 12": ({"language": "en", "time_format": "12", "time_zone": "local"}, "h12"),
         "fa 12": ({"language": "fa", "time_format": "12", "time_zone": "local"}, "h12"),
@@ -2659,15 +2697,16 @@ def test_the_schedule_keeps_each_day_period_beside_its_digits():
         for name, (locale, cycle) in cases.items():
             got = _evaluate(_SCHEDULE_DRAWN, context=_US,
                             arg={"dir": page, "locale": locale, "cycle": cycle})
-            for tag, (start, end) in got.items():
+            for tag, row in got.items():
+                start, end = row["times"]
                 where = (page, name, tag, start, end)
                 if not (start["found"] and end["found"]):
                     faults.append(("a time not found",) + where)
                     continue
-                first = (start["digits"][1] <= end["digits"][0] if page == "ltr"
-                         else start["digits"][0] >= end["digits"][1])
-                if not first:
-                    faults.append(("start not first",) + where)
+                if start["digits"][1] > end["digits"][0]:
+                    faults.append(("the start is not on the left",) + where)
+                if row["between"] != (" %s " % ARROW if page == "rtl" else chr(0x2013)):
+                    faults.append(("between the two", ascii(row["between"])) + where)
                 for t in (start, end):
                     if name == "en 12":
                         if t["words"] not in ("PM", "AM") or t["period"][0] < t["digits"][1]:
@@ -2678,6 +2717,296 @@ def test_the_schedule_keeps_each_day_period_beside_its_digits():
                     elif t["period"] is not None:
                         faults.append(("a day period on 24 hours",) + where)
     assert faults == [], faults
+
+
+# drawnLines(root): for all that is laid out as one run of text - a text and
+# its inline neighbours, or a flex row's own text - that text and the same
+# characters in the order they are seen in: line by line from the top, each
+# line from its left edge (Range rectangles). Spaces and direction marks are
+# left out of both, and so are drawings.
+_DRAWN_LINES = r"""
+window.drawnLines = (root) => {
+    const out = [];
+    const texts = (n) => (n.nodeType === 3 ? [n]
+        : /^(style|svg)$/.test(n.localName) ? [] : [...n.childNodes].flatMap(texts));
+    const read = (run) => {
+        const lines = [];
+        let text = "";
+        for (const node of run.flatMap(texts)) {
+            for (let i = 0; i < node.data.length; i++) {
+                if (/[\s\u200e\u200f\u2066-\u2069]/.test(node.data[i])) continue;
+                const r = document.createRange();
+                r.setStart(node, i);
+                r.setEnd(node, i + 1);
+                const q = r.getBoundingClientRect();
+                if (!q.width) continue;
+                // Two letters are on one line when they share half the smaller
+                // one's height, as a small unit does with its large number.
+                let line = lines.find((l) => Math.min(l.b, q.bottom) - Math.max(l.t, q.top)
+                    > Math.min(l.b - l.t, q.height) / 2);
+                if (!line) lines.push(line = { t: q.top, b: q.bottom, chars: [] });
+                line.chars.push([q.left, node.data[i]]);
+                text += node.data[i];
+            }
+        }
+        lines.sort((a, b) => a.t - b.t);
+        if (text) {
+            out.push([text, lines.map((l) => l.chars.sort((a, b) => a[0] - b[0])
+                .map((c) => c[1]).join("")).join("")]);
+        }
+    };
+    const walk = (el) => {
+        if (/^(style|svg)$/.test(el.localName)) return;
+        const row = /flex|grid/.test(getComputedStyle(el).display);
+        let run = [];
+        for (const n of el.childNodes) {
+            const inline = n.nodeType === 3
+                || (n.nodeType === 1 && getComputedStyle(n).display === "inline");
+            if (inline && !row) { run.push(n); continue; }
+            read(run);
+            run = [];
+            if (n.nodeType === 3) read([n]); else if (n.nodeType === 1) walk(n);
+        }
+        read(run);
+    };
+    [...root.children].forEach(walk);
+    return out;
+};
+"""
+
+# Each card in a page of the given direction and in each state of the car,
+# as drawnLines reads it; `plain`, a bare line put into the same page.
+_LINES_OF_ALL = "(arg) => {" + _DRAWN_LINES + r"""
+    document.dir = arg.dir;
+    const wrap = document.createElement("div");
+    wrap.style.width = "520px";
+    document.body.appendChild(wrap);
+    const plain = document.createElement("div");
+    plain.innerHTML = "<p>256 EV \u00b7 480 fuel</p>";
+    wrap.appendChild(plain);
+    const out = { plain: drawnLines(plain) };
+    plain.remove();
+    for (const [name, c] of Object.entries(arg.cases)) {
+        for (const [tag, cfg] of arg.cards) {
+            const el = document.createElement(tag);
+            wrap.appendChild(el);
+            el.setConfig({ ...cfg, ...c.cfg });
+            const h = window.mkHass({ seats: {}, fuel: {}, service: { days: "21", km: "820" },
+                covers: { windows: "open", windowsPos: 8, sunroof: "closed" }, ...c.opts });
+            h.language = c.locale.language;
+            h.locale = c.locale;
+            for (const [id, v] of Object.entries({ ...arg.states, ...c.states })) {
+                const [state, unit] = Array.isArray(v) ? v : [v];
+                h.states[id] = { entity_id: id, state,
+                                 attributes: unit ? { unit_of_measurement: unit } : {} };
+            }
+            if (c.none) h.entities = { "light.hall": { platform: "hue" } };
+            el.hass = h;
+            for (const key of c.arm || []) el._onAction(key);
+            const lines = drawnLines(el.shadowRoot);
+            if (c.menu && tag === "geely-card-compact") {
+                el._openWindowsMenu();
+                const menu = document.querySelector("dialog .win-menu");
+                menu.querySelector("button").click();
+                lines.push(...drawnLines(menu));
+                menu.parentElement.close();
+            }
+            out[name + ", " + tag + (cfg.battery_size ? " with its options" : "")] = lines;
+            el.remove();
+        }
+    }
+    wrap.remove();
+    return out;
+}"""
+
+
+def test_a_line_reads_in_the_order_of_its_words_in_a_right_to_left_page():
+    """The page of a Hebrew, an Arabic or a Persian profile reads right to
+    left, and the cards have none of those languages: their words are the
+    English ones there. A line that starts with a number was drawn in
+    pieces, the number past the words it belongs with: "256 EV, 480 fuel"
+    as EV, 480 fuel 256, "21 d / 820 km" as d / 820 km 21, "12 V battery" as
+    V battery 12, a cabin at -5 degrees with its minus after the 5, "sure?"
+    as ?sure. Every line of every card must read in the order it is written
+    in, whatever the car reports. `plain` shows that the page does this to a
+    line nobody took care of: if it ever stops, the rest proves nothing."""
+    he = {"language": "he", "time_format": "24", "time_zone": "local"}
+    en = {"language": "en", "time_format": "12", "time_zone": "local"}
+    es = {"language": "es", "time_format": "12", "time_zone": "local"}
+    charging = {"sensor.car_charger_connection": "Charging",
+                "sensor.car_charging_power": ["7.4", "kW"]}
+    got = _evaluate(_LINES_OF_ALL, context=_US, arg={
+        "dir": "rtl",
+        "cards": [[tag, {}] for tag in CARD_TAGS] + [
+            ["geely-card-compact", {"battery_size": 24, "show_parked": True,
+                                    "charging_countdown": True}]],
+        "states": {
+            "sensor.car_interior_temperature": ["-5", DEG_C],
+            "sensor.car_exterior_temperature": ["-3", DEG_C],
+            "sensor.car_last_updated": "2026-12-22T23:05:00Z",
+            "sensor.car_charge_complete": "2026-12-22T23:05:00Z",
+            "sensor.car_time_to_full_charge": ["249", "min"],
+            "sensor.car_range_at_full_charge": ["410", "km"],
+            "sensor.car_pack_power": ["-3.2", "kW"],
+            "switch.car_scheduled_charging": "off",
+            "time.car_scheduled_charging_start": "22:00:00",
+            "time.car_scheduled_charging_end": "06:00:00",
+            "sensor.car_total_mileage": ["18240", "km"],
+            "sensor.car_average_consumption": ["16.8", "kWh/100 km"],
+        },
+        "cases": {
+            "charging": {"locale": he, "states": charging},
+            "charging on 12 hours": {"locale": en, "states": charging},
+            "charging in Spanish time": {"locale": es, "states": charging},
+            "two open": {"locale": he, "opts": {"driverDoor": "on", "defrost": "off"},
+                         "states": {"binary_sensor.car_trunk": "on",
+                                    "lock.car_doors": "unlocked"}},
+            "moving": {"locale": he, "opts": {"speed": "63", "engine": "Running"}},
+            "asking twice": {"locale": he, "arm": ["unlock"], "menu": True},
+            "asking twice for the windows": {"locale": he, "arm": ["windows_open"]},
+            "another car's name": {"locale": he, "cfg": {"name": "2026 EX5 (blue)!"}},
+            "no reading": {"locale": he, "cfg": {"prefix": "nocar"}},
+            "no climate now": {"locale": he, "states": {"climate.car_climate": "unavailable"}},
+            "no car": {"locale": he, "none": True},
+        }})
+    assert got.pop("plain") == [["256EV%s480fuel" % MID, "EV%s480fuel256" % MID]], got
+    faults = [(where, text, drawn) for where, lines in got.items()
+              for text, drawn in lines if drawn != text]
+    assert faults == [], faults
+    # The lines this is about were on the cards.
+    seen = {text for lines in got.values() for text, _ in lines}
+    for text in ("256EV%s480fuel" % MID, "61%%%s62%%fuel" % MID,
+                 "61%%%s62%%fuel%s-5%sin" % (MID, MID, DEGREE),
+                 "61%%%s-5%sin" % (MID, DEGREE), "61%%%s-5%s" % (MID, DEGREE),
+                 "-5" + DEGREE, "7.4kW", "249min", "-3.2kW", "21d/820km", "12Vbattery",
+                 "06:05PM", "06:05p.m.", "22:00%s06:00(off)" % ARROW,
+                 "2open", "2openingsopen", "sure?", "2026EX5(blue)!", DASH + "km",
+                 DASH + DEGREE):
+        assert text in seen, (text, sorted(seen))
+    for tag in CARD_TAGS:
+        assert any(text.startswith("NoGeelyvehiclefound.") and text.endswith("_battery.")
+                   for text, _ in got["no car, " + tag]), (tag, got["no car, " + tag])
+
+
+# cutLines(root): for each element that hides what does not fit in it, and
+# in which some of a line does not, that line, which of its ends is seen, and
+# whether the box the line is laid out in puts an ellipsis where it stops. One
+# with no width at all hides the whole of it, as the narrowest strip does its
+# percentages.
+_CUT_LINES = r"""
+window.cutLines = (root) => {
+    const out = {};
+    root.querySelectorAll("*").forEach((el) => {
+        if (el.closest("svg") || !el.clientWidth || getComputedStyle(el).overflowX === "visible") return;
+        const chars = [], all = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let line = null;
+        for (let n = all.nextNode(); n; n = all.nextNode()) {
+            if (!/\S/.test(n.data)) continue;
+            line = n.parentElement;
+            while (getComputedStyle(line).display === "inline") line = line.parentElement;
+            for (let i = 0; i < n.data.length; i++) {
+                const r = document.createRange();
+                r.setStart(n, i);
+                r.setEnd(n, i + 1);
+                const q = r.getBoundingClientRect();
+                if (q.width && /\S/.test(n.data[i])) chars.push(q);
+            }
+        }
+        if (!chars.length) return;
+        const box = el.getBoundingClientRect();
+        const [first, last] = [chars[0], chars[chars.length - 1]].map(
+            (q) => q.left > box.left - 1 && q.right < box.right + 1);
+        const s = getComputedStyle(line);
+        const dots = s.overflowX !== "visible" && s.textOverflow === "ellipsis";
+        if (!first || !last) out[el.textContent.trim()] = { first, last, dots };
+    });
+    return out;
+};
+"""
+
+
+def test_a_line_too_long_for_its_place_is_cut_at_its_end_in_a_right_to_left_page():
+    """Where a line does not fit, the page cut it at its own end: the left
+    one in a right-to-left page, which is where the cards' English words
+    begin. The strip's "Driving, actions locked", all it says of the driving
+    lock, read as "g, actions locked" on a phone, and Rapid heat as "pid
+    heat". Such a line is cut at the end of its own words, as in a
+    left-to-right page. One that has room stands where the page's lines
+    begin."""
+    he = {"language": "he", "time_format": "24", "time_zone": "local"}
+    script = "(arg) => {" + _CUT_LINES + r"""
+        const out = [], short = {};
+        for (const dir of ["ltr", "rtl"]) {
+            document.dir = dir;
+            const strip = document.createElement("geely-card-strip");
+            strip.style.cssText = "display:block;width:480px;font-family:Arial,sans-serif";
+            document.body.appendChild(strip);
+            strip.setConfig({});
+            strip.hass = { ...window.mkHass({}), locale: arg.locale };
+            const place = strip.shadowRoot.querySelector(".status"), text = document.createRange();
+            text.selectNodeContents(place.querySelector("bdi"));        // the letters, not their box
+            const a = place.getBoundingClientRect(), b = text.getBoundingClientRect();
+            short[dir] = [place.textContent, b.left - a.left, a.right - b.right];
+            strip.remove();
+            for (const tag of arg.tags) {
+                for (const width of [300, 340, 380]) {
+                    const el = document.createElement(tag);
+                    el.style.cssText = `display:block;width:${width}px;font-family:Arial,sans-serif`;
+                    document.body.appendChild(el);
+                    el.setConfig({ name: "A long name for a car that has no room" });
+                    const h = window.mkHass({ seats: {}, speed: "63", engine: "Running" });
+                    h.locale = arg.locale;
+                    el.hass = h;
+                    out.push([dir, tag, width, cutLines(el.shadowRoot)]);
+                    el.remove();
+                }
+            }
+        }
+        return [out, short];
+    }"""
+    got, short = _evaluate(script, arg={"tags": list(CARD_TAGS), "locale": he})
+    faults = [(dir, tag, width, text, seen) for dir, tag, width, lines in got
+              for text, seen in lines.items()
+              if seen != {"first": True, "last": False, "dots": True}]
+    assert faults == [], faults
+    for dir, near, far in (("ltr", 1, 2), ("rtl", 2, 1)):
+        assert short[dir][0] == "Locked" and abs(short[dir][near]) < 1.5 and short[dir][far] > 50, short
+    # The two lines this is about were cut, in the page of either direction.
+    for dir in ("ltr", "rtl"):
+        cut = {(tag, text) for where, tag, _, lines in got if where == dir for text in lines}
+        assert ("geely-card-strip", "Driving %s actions locked" % MID) in cut, (dir, cut)
+        for tag in ("geely-card", "geely-card-top"):
+            assert {(tag, "Rapid heat"), (tag, "Rapid cool")} <= cut, (dir, cut)
+
+
+def test_the_top_views_door_words_stand_beside_the_car_in_any_page():
+    """Each door's word is set by its end next to the car, and "start" and
+    "end" go by the direction: a right-to-left page laid all four on the car,
+    over its glass. The drawing is the same in a page of either
+    direction."""
+    got = _evaluate("""() => ["ltr", "rtl"].map((dir) => {
+        document.dir = dir;
+        const el = document.createElement("geely-card-top");
+        el.style.cssText = "display:block;width:420px;font-family:Arial,sans-serif";
+        document.body.appendChild(el);
+        el.setConfig({ animations: false });
+        el.hass = window.mkHass({ covers: { sunroof: "closed" } });
+        const svg = el.shadowRoot.querySelector(".cartop"), at = svg.getBoundingClientRect();
+        // The car's body is the drawing's first painted shape.
+        const body = svg.querySelector(".paint").getBoundingClientRect();
+        const words = [...svg.querySelectorAll("text")].map((t) => {
+            const q = t.getBoundingClientRect();
+            return { text: t.textContent, left: Math.round(q.left - at.left), right: Math.round(q.right - at.left),
+                     on: Math.round(Math.min(q.right, body.right) - Math.max(q.left, body.left)),
+                     door: t.getAttribute("text-anchor") !== "middle" };
+        });
+        el.remove();
+        return words;
+    })""")
+    assert got[0] == got[1], got
+    doors = [w for w in got[0] if w["door"]]
+    assert [w["text"] for w in doors] == ["Closed"] * 4, doors
+    assert max(w["on"] for w in doors) < 0, doors
 
 
 def test_a_change_of_clock_in_the_profile_redraws_the_card():
@@ -5406,8 +5735,8 @@ def test_a_missing_reading_leaves_no_stray_separator():
 
 # Each card mounted with its _t() adding markup and an entity to the three
 # readings a translation writes whole: what it made of each, and the text and
-# the element count of the head's readings, the strip's percentage and the
-# sync time.
+# the element count - the card's own <bdi> round a line aside - of the head's
+# readings, the strip's percentage and the sync time.
 _MARKED_READINGS = """(arg) => {
     const out = {};
     for (const tag of arg.tags) {
@@ -5427,7 +5756,8 @@ _MARKED_READINGS = """(arg) => {
             state: "2026-12-22T23:05:00Z", attributes: { device_class: "timestamp" } };
         el.hass = h;
         const at = (span) => span
-            ? { text: span.textContent, elements: span.children.length } : null;
+            ? { text: span.textContent,
+                elements: span.querySelectorAll(":not(bdi)").length } : null;
         out[tag] = { made,
             head: at(el.shadowRoot.querySelector(".head .micro, .head .temp")),
             pct: at(el.shadowRoot.querySelector(".pct")),
@@ -5439,7 +5769,7 @@ _MARKED_READINGS = """(arg) => {
 
 def test_a_translated_reading_is_put_on_the_page_as_text():
     """The battery and fuel line, the cabin temperature and the sync time
-    are each a translation's whole string with a number or a time put in,
+    are each a translation's whole string with a reading or a time put in,
     and they went into the cards' markup unescaped, while the other
     translated words went through esc(). No shipped string holds a < or an
     &, so nothing drawn changes; a translation that did would have drawn
