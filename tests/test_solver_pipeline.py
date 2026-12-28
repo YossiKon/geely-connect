@@ -245,6 +245,25 @@ def test_every_host_failing_says_what_went_wrong_at_each():
         assert len(s.requests) == 2, s.requests
 
 
+def test_a_picture_is_asked_of_four_hosts_of_the_servers_list_at_most():
+    """The list had no end: each name on it could hold the code send for a
+    minute, and 200 of them made an error of 51,000 characters. The names the
+    allowlist turns away do not count, nor one named again, and the known
+    Geely host is still the last one asked."""
+    gs = _solver()
+    named = [f"h{n}.geetest.com" for n in range(200)]
+    s = _FakeSession(image_errors={h: OSError("refused") for h in [*named, "captcha4.geely.com"]})
+    try:
+        gs.fetch_image(s, ["evil.example.com"] * 9 + named[:1] * 9 + named, "/bg.png")
+    except RuntimeError as e:
+        said = str(e)
+    else:
+        raise AssertionError("a total image failure returned normally")
+    asked = named[:4] + ["captcha4.geely.com"]
+    assert [r[0].split("//")[1].split("/")[0] for r in s.requests] == asked, s.requests
+    assert said == "image fetch failed: " + "; ".join(f"{h}: refused" for h in asked), said
+
+
 def test_a_picture_over_two_mebibytes_is_refused_and_the_next_host_asked():
     """A picture is read to 2 MiB and no further: a host whose picture is
     longer counts as a failed host, so the known Geely host is asked next.

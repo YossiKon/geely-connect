@@ -777,6 +777,11 @@ _CAPTCHA_HOST_SUFFIXES = (".geely.com", ".geetest.com")
 
 _FALLBACK_CAPTCHA_HOST = "captcha4.geely.com"
 
+# The most hosts of the answer's own list that a picture is asked of, before
+# the one above is. The list is the server's and had no end, and each name on
+# it could hold the code send for a minute and take a part of its error.
+_CAPTCHA_HOSTS_MAX = 4
+
 
 def _allowed_captcha_hosts(static_servers: list[str]) -> list[str]:
     """Filter the CDN hosts the captcha /load response asks us to use.
@@ -784,7 +789,8 @@ def _allowed_captcha_hosts(static_servers: list[str]) -> list[str]:
     The list is server-supplied and gets interpolated straight into a URL
     authority, so without a check the response could point Home Assistant at
     any host, port or userinfo it liked. Accept only bare hostnames under the
-    expected domains; port 443 is implied because ':' is rejected."""
+    expected domains; port 443 is implied because ':' is rejected. The first
+    _CAPTCHA_HOSTS_MAX of them, in the order given, each once."""
     hosts = []
     for host in static_servers:
         if not isinstance(host, str) or not _CAPTCHA_HOST_RE.match(host):
@@ -792,7 +798,7 @@ def _allowed_captcha_hosts(static_servers: list[str]) -> list[str]:
         if not host.lower().endswith(_CAPTCHA_HOST_SUFFIXES):
             continue
         hosts.append(host)
-    return hosts
+    return list(dict.fromkeys(hosts))[:_CAPTCHA_HOSTS_MAX]
 
 
 # The most of a captcha picture that is kept: 2 MiB. r.content read the
