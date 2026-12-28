@@ -328,6 +328,26 @@ def test_zeekr_reauth_prefills_and_persists_the_form_defaults():
     assert entry.data["poll_mode"] == "eco", "changed mode must persist"
 
 
+def test_an_entry_that_keeps_no_password_is_not_asked_to_each_time():
+    """Without a kept password an entry signs in again every two days, and
+    the box that keeps it came ticked each time: once overlooked, the
+    password was stored. An entry that keeps one, and one that comes from
+    the original platform, find it ticked."""
+    for held, ticked in (("", False), ("kept", True), (None, True)):
+        cf, flow = _flow()
+        entry = _legacy_entry()
+        if held is not None:
+            entry.data.update({"platform": "zeekr", "zeekr_password": held})
+        flow._reauth_entry = entry
+        res = asyncio.run(flow.async_step_zeekr_login(None))
+        assert _given(res)["store_password"] is ticked, (held, _given(res))
+        cf._zeekr_login_password = lambda e, p, c: (_ for _ in ()).throw(
+            cf.ZeekrAuthError("login rejected"))
+        res = asyncio.run(flow.async_step_zeekr_login(
+            _zeekr_login_input({"store_password": not ticked})))
+        assert _given(res)["store_password"] is not ticked, "what was submitted comes back"
+
+
 def test_zeekr_new_entry_for_a_known_vin_aborts():
     existing = _legacy_entry()
     existing.data["vin"] = FAKE_VIN

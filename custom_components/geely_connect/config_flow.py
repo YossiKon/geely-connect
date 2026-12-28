@@ -937,6 +937,11 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT)
             defaults[CONF_POLL_MODE] = self._reauth_entry.data.get(
                 CONF_POLL_MODE, DEFAULT_POLL_MODE)
+            # An entry made without keeping the password signs in again every
+            # two days: its owner said no once, and is not to clear the box
+            # each time.
+            if self._reauth_entry.data.get(CONF_ZEEKR_PASSWORD) == "":
+                defaults[CONF_STORE_PASSWORD] = False
         if user_input is not None:
             # Home Assistant carries nothing over an error. What was
             # submitted is given back, but for the password and an address
