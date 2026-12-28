@@ -2052,6 +2052,13 @@
 
     const CSS = `
       .c3 { padding: 16px 16px 14px; }
+      /* Where \`hide:\` leaves off what is above the car or under it, the
+       * view goes to the card's edge. */
+      .c3.topless { padding-top:0; }
+      .c3.topless .view { margin-top:0; }
+      .c3.bottomless { padding-bottom:0; }
+      .c3.clear { background:none; border-color:transparent; }
+      .c3.clear .view, .c3.clear .veil { background:none; }
       .c3 .head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
       .c3 .who { min-width:0; }
       .c3 .title { font-size:15px; font-weight:600; display:flex; align-items:center; gap:8px; }
@@ -2245,7 +2252,7 @@
         this._tileKey = "";
         this._told3 = {};       // the entities that have given a reading
         this._whose3 = null;    // the car the model stands as, and the language
-        this._lang3 = "";       // ...the frame was written in
+        this._look3 = "";       // ...and the options the frame was written for
         this._moved3 = false;   // a pointer that turned the car is not a tap
         this._swapped3 = -1e9;  // when what a tap in the panel put there was seen
         this._more3 = false;    // the readings of no part, open or not
@@ -2488,8 +2495,9 @@
         const jump = this._whose3 !== this._prefix;
         if (jump) { this._shut3(); this._lock3 = null; }
         this._whose3 = this._prefix;
-        if (!this._shell3 || this._shell3.parentNode !== this.shadowRoot || lang !== this._lang3) {
-          this._lang3 = lang;
+        const look = [lang, this._hidden("header"), this._hidden("details"), !!this._config.transparent].join();
+        if (!this._shell3 || this._shell3.parentNode !== this.shadowRoot || look !== this._look3) {
+          this._look3 = look;
           this._frame3();
         }
         if (this._sel && !W[this._sel]) this._sel = null;
@@ -2504,17 +2512,26 @@
 
       _r(name) { return this._shell3.querySelector(`[data-r="${name}"]`); }
 
+      /* With `details` in `hide:` nothing is drawn under the car - the part
+       * buttons, the panel and the foot - and with `header` nothing above it,
+       * the driving notice included: a part's marker still says its state,
+       * and the actions a long press offers, or why there are none while
+       * driving, are where they were. `transparent: true` leaves out the
+       * card's background and its border. */
       _frame3() {
+        this._shut3();               // what is asked in the old one, with the camera back from it
+        const above = !this._hidden("header"), under = !this._hidden("details");
         const zoom = (key, ic, word) =>
           `<button data-zoom="${key}" title="${esc(word)}" aria-label="${esc(word)}">${icon(ic)}</button>`;
         this.shadowRoot.innerHTML = `<style>${BASE_CSS}${CSS}</style>
-          <div class="shell c3">
+          <div class="shell c3${above ? "" : " topless"}${under ? "" : " bottomless"}${
+            this._config.transparent ? " clear" : ""}">${!above ? "" : `
             <div data-r="notice"></div>
             <div class="head">
               <div class="who"><div class="title" data-r="title"></div><div class="status" data-r="status"></div></div>
               <div class="lv"><div class="num" data-r="range"></div><div class="micro" data-r="kind"></div>
                 <div class="micro" data-r="level"></div><div class="micro" data-r="split"></div></div>
-            </div>
+            </div>`}
             <div class="view" data-r="view" tabindex="0" role="group" aria-label="${esc(this._t("card3d.view",
               "The car in 3D. Drag or use the arrow keys to turn it, plus and minus to zoom"))}">
               <div class="spots" data-r="spots"></div>
@@ -2528,14 +2545,14 @@
               <div class="hint" data-r="hint" role="status"></div>
               <div class="veil" data-r="veil" hidden>
                 <div class="sheet" data-r="sheet" role="dialog" tabindex="-1"></div></div>
-            </div>
+            </div>${!under ? "" : `
             <div class="tiles" data-r="tiles"></div>
             <div class="panel" data-r="panel"></div>
             <div class="footer"><span class="micro">Geely Connect</span>
-              <span class="micro" dir="auto" data-r="sync"></span></div>
+              <span class="micro" dir="auto" data-r="sync"></span></div>`}
           </div>`;
         this._shell3 = this.shadowRoot.querySelector(".shell");
-        this._tags = {}; this._tileKey = ""; this._sheet = this._under = null;
+        this._tags = {}; this._tileKey = "";
         if (this._view3) this._hang3();
         if (this.isConnected) this._sight3();
         this._hands3(this._r("view"));
@@ -2560,7 +2577,7 @@
       _head3(d) {
         const { s } = d, put = (name, text, raw) => {
           const el = this._r(name);
-          if (el.was === text) return;
+          if (!el || el.was === text) return;        // none where `hide:` leaves it off
           el.was = text;
           el.innerHTML = raw || !text ? text : bdi(text);
         };
@@ -2577,7 +2594,7 @@
           : lows ? this._t("status.tire_low", "Tire pressure low")
           : this._t("chip.parked", "Parked") + (s.locked ? ` · ${this._lockLine(s)}` : ""));
         const tone = flats ? "danger" : s.charging ? "charging" : !d.driving && (n || lows) ? "warn" : "";
-        this._r("status").className = `status ${tone}`;
+        if (this._r("status")) this._r("status").className = `status ${tone}`;
         put("notice", this._drivingNotice(), true);
         const off = online && (online.state === "off" || !OK(online));
         put("title", this._config.hide_name ? "" : `<i class="dot${off ? " off" : ""}"></i>${bdi(this._title())}`, true);
@@ -2598,6 +2615,7 @@
         const list = [["doors", "door"], ["hood", "frunk"], ["trunk", "trunk"], ["roof", "roof"], ["port", "charge"],
           ["tires", "tire"], ["cabin", "climate"], ["lights", "lamp"]].filter(([k]) => W[k]);
         const box = this._r("tiles"), key = list.map(([k]) => k).join();
+        if (!box) return;
         if (key !== this._tileKey) {
           this._tileKey = key;
           box.innerHTML = list.map(([k, ic]) =>
@@ -2671,6 +2689,7 @@
 
       _panel3(d, W) {
         const sel = this._sel, box = this._r("panel"), at = this.shadowRoot.activeElement;
+        if (!box) return;
         const had = at && box.contains(at) ? ["part", "act", "whole", "more"].find((k) => at.dataset[k]) : null;
         box.innerHTML = sel ? this._part3(sel, d, W) : this._whole3(d.s, d.cabin.on);
         if (!had) return;
@@ -2895,11 +2914,14 @@
       }
 
       // Drawn again with every update, so that its words are the car's now:
-      // a question whose action no longer means what was chosen closes.
+      // a question whose action no longer means what was chosen closes, and
+      // one the car drives off from says why it cannot be answered - with
+      // `header` in `hide:` nothing else on the card would.
       _ask3(d, W) {
         const sh = this._sheet;
         if (!sh) return;
         if (!W[sh.part]) { this._shut3(); return; }
+        if (d.driving) sh.pick = null;
         const acts = d.driving ? [] : this._acts3(sh.part, d), w = W[sh.part], p = sh.pick;
         if (p && !acts.some((a) => a.key === p.key && a.ask === p.ask)) { this._shut3(); return; }
         const box = this._r("sheet"), cancel = esc(this._t("card3d.cancel", "Cancel"));

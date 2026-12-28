@@ -4188,7 +4188,9 @@
      * hides those two on their own card; nothing goes away for anyone who
      * does not list it. Names: the action row's lock, unlock, climate,
      * defrost, vent, trunk, frunk, find and refresh, and the climate panel's
-     * seat_heating and seat_cooling rows. An unknown name is ignored. */
+     * seat_heating and seat_cooling rows; on the 3D card header and details
+     * too, all that is above the car and all that is under it. An unknown
+     * name is ignored. */
     _hidden(name) {
       const hide = this._config.hide;
       return Array.isArray(hide) && hide.some((h) => String(h).toLowerCase() === name);
@@ -4596,8 +4598,10 @@
       // car was found then would flash on every page load.
       const early = !this._prefix
         && !Object.keys((this._hass && this._hass.entities) || {}).length;
+      // A 3D card with no background shows no box until then either.
+      const unseen = early && this._config.transparent ? ` style="visibility:hidden"` : "";
       this.shadowRoot.innerHTML = `<style>${BASE_CSS}</style>
-        <div class="shell"><p class="micro">${esc(this._t("status.no_vehicle_title", "Geely Connect"))}</p>
+        <div class="shell"${unseen}><p class="micro">${esc(this._t("status.no_vehicle_title", "Geely Connect"))}</p>
         ${early ? "" : `<p style="margin-top:8px;font-size:13px">
           <bdi>${this._t("status.no_vehicle_body",
             "No Geely vehicle found. Set <code>prefix:</code> to your entity slug, "
@@ -5609,7 +5613,15 @@
       this._near = null;                 // sees the card coming into sight
     }
 
-    getCardSize() { return 11; }
+    /* About its height in rows of 50px, less what `hide:` leaves off. The
+     * card from above, where it stands in - or will, in a browser that draws
+     * no 3D - is whole, whatever `hide:` says. */
+    getCardSize() {
+      const above = this._card ? this._card.localName === "geely-card-top" : !canDraw();
+      if (above) return GeelyCardTop.prototype.getCardSize();
+      const off = (name) => GeelyCardBase.prototype._hidden.call(this, name);
+      return 11 - (off("details") ? 4 : 0) - (off("header") ? 2 : 0);
+    }
 
     connectedCallback() {
       if (this._card && this._card.localName === "geely-car-3d") return;
@@ -5635,6 +5647,9 @@
     setConfig(config) {
       this._config = config || {};
       if (this._card) this._card.setConfig(this._config);
+      // The empty box that keeps its place until then shows no more of a
+      // card than the card will.
+      else this.shadowRoot.querySelector(".shell").style.visibility = this._config.transparent ? "hidden" : "";
     }
 
     set hass(hass) {

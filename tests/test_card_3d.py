@@ -8,6 +8,7 @@ software renderer stands in for a graphics chip, so they run on a machine
 without one. They skip themselves where playwright or its Chromium is missing,
 as the other browser cases do; the checks of the file's text always run.
 """
+import io
 import json
 import os
 import re
@@ -360,7 +361,7 @@ def test_a_browser_that_gives_no_webgl_shows_the_car_from_above():
         };"""
 
     def run(page, asked):
-        page.evaluate("() => { window.it = garage(); }")
+        page.evaluate("() => { window.it = garage({}, { hide: ['header', 'details'] }); }")
         seen = []
         for _ in range(3):
             page.wait_for_function("() => it.card && it.card.localName === 'geely-card-top'",
@@ -368,10 +369,19 @@ def test_a_browser_that_gives_no_webgl_shows_the_car_from_above():
             page.wait_for_timeout(300)
             seen.append(page.evaluate("() => window.tries"))
             page.evaluate("() => { it.el.remove(); document.body.appendChild(it.el); }")
-        return seen, len([a for a in asked if "3d" in a])
+        # Those two names are the 3D card's: this one is whole, and as large,
+        # which a dashboard may ask before the card is on it.
+        whole = page.evaluate("""() => {
+            const next = document.createElement("geely-card-3d");
+            next.setConfig({ hide: ["header", "details"] });
+            return [it.el.getCardSize() - it.card.getCardSize(), next.getCardSize() - it.card.getCardSize(),
+                ["head", "actions", "footer"].filter((c) => !it.root().querySelector("." + c))];
+        }""")
+        return seen, len([a for a in asked if "3d" in a]), whole
 
-    assert _browse(run, before=before) == ([1, 1, 1], 1)
-    assert _browse(run, before="window.tries = 0; delete window.WebGLRenderingContext;") == ([0, 0, 0], 0)
+    assert _browse(run, before=before) == ([1, 1, 1], 1, [0, 0, []])
+    assert (_browse(run, before="window.tries = 0; delete window.WebGLRenderingContext;")
+            == ([0, 0, 0], 0, [0, 0, []]))
 
 
 def test_the_3d_card_costs_nothing_to_a_page_that_does_not_use_it():
@@ -990,6 +1000,147 @@ def test_the_readings_of_no_part_are_behind_one_button():
     assert "range" in shut["head"][0] and "fuel" in shut["head"][1] and "fuel" in shut["head"][2], shut["head"]
 
 
+def test_the_car_can_be_alone_on_the_card():
+    """`hide: [details]` draws nothing under the car and `hide: [header]`
+    nothing above it, and the view then goes to the card's edge. What is left
+    does what it did: a marker says its part's state, a tap goes to the part,
+    a hold asks and its answer sends, and while the car is driven a hold says
+    why there is nothing to press, and so does a question it drives off from.
+    A change of the option draws the rest again, round the same view, and a
+    question open then closes with the camera back where it was. The keyboard
+    has the same actions from a marker."""
+    look = """() => {
+        const shell = it.root().querySelector(".shell"), view = it.root().querySelector(".view");
+        const a = shell.getBoundingClientRect(), b = view.getBoundingClientRect();
+        return { parts: ["head", "tiles", "panel", "footer"].filter((c) => shell.querySelector("." + c)),
+                 under: Math.round(a.bottom - b.bottom), over: Math.round(b.top - a.top),
+                 same: it.view === window.first && view.contains(first.canvas), size: it.el.getCardSize() };
+    }"""
+
+    def run(page, asked):
+        _open(page, cfg={"cooldown": 0})
+        page.evaluate("() => { window.first = it.view; }")
+        out = {"whole": page.evaluate(look)}
+        for name, hide in (("no details", ["details"]), ("no header", ["Header"]),
+                           ("whole again", []), ("alone", ["header", "details"])):
+            page.evaluate("(hide) => it.el.setConfig({ cooldown: 0, animations: false, hide })", hide)
+            out[name] = page.evaluate(look)
+        _settle(page)
+        page.mouse.click(*page.evaluate("() => it.spot('fl')"))
+        out["tap"] = page.evaluate("() => [it.card._sel, it.sheet(), it.calls.length]")
+        page.evaluate("() => { it.card._select3(null); it.set({ 'binary_sensor.door_driver': 'on' }); }")
+        _settle(page)
+        out["marker"] = page.evaluate("() => it.root().querySelector('.spot[data-part=fl]').textContent")
+        _hold(page, "fl")
+        page.evaluate("() => it.root().querySelector('[data-do=unlock]').click()")
+        _read(page)
+        page.evaluate("() => it.root().querySelector('[data-yes]').click()")
+        out["sent"] = page.evaluate("() => [it.calls, it.sheet()]")
+        page.evaluate("() => { it.set({ 'sensor.speed': '50', 'sensor.engine_state': 'Running' }); it.card._hold3('fl'); }")
+        out["moving"] = page.evaluate("""() => [it.sheet(), it.root().querySelectorAll("[data-do],[data-yes]").length,
+            it.root().querySelectorAll(".driving").length]""")
+        out["drives off"] = page.evaluate("""() => {
+            it.card._shut3();
+            it.set({ "sensor.speed": "0", "sensor.engine_state": "Off" });
+            it.card._hold3("trunk");
+            const asked = it.sheet();
+            it.set({ "sensor.speed": "12", "sensor.engine_state": "Running" });
+            return [asked, it.sheet(), it.root().querySelectorAll("[data-do],[data-yes]").length];
+        }""")
+        page.evaluate("() => { it.set({ 'sensor.speed': '0', 'sensor.engine_state': 'Off' }); it.card._select3(null); }")
+        _settle(page)
+        out["changed while asked"] = page.evaluate("""() => {
+            const was = { ...it.view.to };
+            it.card._hold3("trunk");
+            const back = it.view.to.zoom < was.zoom && it.sheet() !== null;
+            it.el.setConfig({ cooldown: 0, animations: false, hide: ["details"] });
+            const off = ["yaw", "pitch", "zoom", "x", "y", "z"].filter((k) => Math.abs(it.view.to[k] - was[k]) > 1e-6);
+            return [back, it.sheet(), off];
+        }""")
+        page.evaluate("() => it.root().querySelector('.spot[data-part=fl]').focus()")
+        page.keyboard.press("Shift+F10")
+        out["keyboard"] = page.evaluate("() => it.sheet()")
+        out["calls"] = page.evaluate("() => it.calls.length")
+        return out
+
+    got = _browse(run)
+    every = ["head", "tiles", "panel", "footer"]
+    for name, parts in (("whole", every), ("no details", ["head"]), ("no header", every[1:]),
+                        ("whole again", every), ("alone", [])):
+        seen = got[name]
+        assert seen["parts"] == parts and seen["same"] is True, (name, seen)
+        # One pixel is the card's border.
+        assert (seen["over"] == 1) is ("head" not in parts), (name, seen)
+        assert (seen["under"] == 1) is ("footer" not in parts), (name, seen)
+    sizes = [got[name]["size"] for name in ("whole", "no header", "no details", "alone")]
+    assert sizes == sorted(set(sizes), reverse=True) and sizes[0] == 11, sizes
+    assert got["tap"] == ["fl", None, 0], got["tap"]
+    assert got["marker"] == "Open", got["marker"]
+    assert got["sent"] == [[["lock", "unlock", "doors"]], None], got["sent"]
+    assert "unavailable until the car is parked" in got["moving"][0] and got["moving"][1:] == [0, 0], got["moving"]
+    asked, then, buttons = got["drives off"]
+    assert "Cancel" in asked and "Release" in asked, asked
+    assert "unavailable until the car is parked" in then and buttons == 0, (then, buttons)
+    assert got["changed while asked"] == [True, None, []], got["changed while asked"]
+    assert got["keyboard"] and "Unlock" in got["keyboard"], got["keyboard"]
+    assert got["calls"] == 1, got["calls"]
+
+
+def test_a_transparent_card_lets_the_dashboard_show_behind_the_car():
+    """`transparent: true` takes away the card's background, its border and
+    the light it draws behind the car, from the start and when it is set
+    later, and the shade behind a question. The empty box that keeps the
+    card's place until the 3D file is there is not seen either, nor the one
+    until Home Assistant's list of entities is; a card that finds no car
+    says so."""
+    from PIL import Image
+
+    def run(page, asked):
+        # The colour the light behind the car is made of, as a theme gives it.
+        page.evaluate("""() => { document.body.style.cssText =
+            "margin:0;background:rgb(200, 0, 200);--primary-text-color:#1c1c1e"; }""")
+        _open(page, cfg={"transparent": True})
+        corner = """() => { const r = it.root().querySelector(".view").getBoundingClientRect();
+            return { x: Math.round(r.right) - 14, y: Math.round(r.top) + 4, width: 8, height: 8 }; }"""
+
+        def colours():
+            _settle(page)
+            shot = page.screenshot(clip=page.evaluate(corner), animations="disabled")
+            image = Image.open(io.BytesIO(shot)).convert("RGB")
+            return (sorted({c for _, c in image.getcolors()}), *page.evaluate("""() => {
+                const style = (of) => getComputedStyle(it.root().querySelector(of));
+                return [style(".shell").borderTopColor, style(".view").backgroundImage];
+            }"""))
+
+        out = [colours()]
+        for transparent in (False, True):
+            page.evaluate("(transparent) => it.el.setConfig({ animations: false, transparent })", transparent)
+            out.append(colours())
+        page.evaluate("() => it.card._hold3('trunk')")
+        out.append(page.evaluate("() => getComputedStyle(it.root().querySelector('.veil')).backgroundImage"))
+        out.append(page.evaluate("""() => [true, false].map((transparent) => {
+            const el = document.createElement("geely-card-3d");
+            el.setConfig({ transparent });
+            return getComputedStyle(document.body.appendChild(el).shadowRoot.querySelector(".shell")).visibility;
+        })"""))
+        out.append(page.evaluate("""() => [[true, {}], [false, {}], [true, { "light.hall": { platform: "hue" } }]].map(
+            ([transparent, entities]) => {
+                const el = document.createElement(it.card.localName);
+                el.setConfig({ transparent });
+                el.hass = { ...it.hass, entities };
+                const box = document.body.appendChild(el).shadowRoot.querySelector(".shell");
+                return [getComputedStyle(box).visibility, box.textContent.includes("No Geely vehicle found")];
+            })"""))
+        return out
+
+    clear, plain, again, veil, waiting, early = _browse(run)
+    page_colour, no_colour = (200, 0, 200), "rgba(0, 0, 0, 0)"
+    assert clear == again == ([page_colour], no_colour, "none"), (clear, again)
+    assert page_colour not in plain[0] and plain[1] != no_colour and "gradient" in plain[2], plain
+    assert veil == "none" and waiting == ["hidden", "visible"], (veil, waiting)
+    assert early == [["hidden", False], ["visible", False], ["visible", True]], early
+
+
 def test_a_language_change_rewrites_the_whole_card():
     """The card's frame is drawn once, not with every update, so a change of
     language has to draw it anew - with the view in it, which goes on."""
@@ -1312,14 +1463,14 @@ def test_a_car_being_driven_takes_nothing_from_the_model():
             const yes = it.root().querySelector("[data-yes]");
             it.set({ "sensor.speed": "30" });
             yes.click();
-            return [it.sheet(), it.calls.length];
+            return [it.sheet(), it.root().querySelectorAll("[data-do],[data-yes]").length, it.calls.length];
         }""")
         return moving, gone
 
     moving, gone = _browse(run)
     assert "unavailable until the car is parked" in moving[0], moving
     assert moving[1] == 0 and moving[2] == [] and moving[3] is True, moving
-    assert gone == [None, 0], gone
+    assert "unavailable until the car is parked" in gone[0] and gone[1:] == [0, 0], gone
 
 
 def test_each_action_goes_out_once_and_as_itself():
