@@ -263,6 +263,7 @@
       "row.power": "Power",
       "row.range_at_full": "Range at 100%",
       "row.schedule": "Schedule",
+      "row.schedule_off": "{range} (off)",
       "row.service_in": "Service in",
       "row.time_to_full": "Time to full",
       "row.trip_meter": "Trip meter",
@@ -286,6 +287,8 @@
       "status.tire_low": "Tire pressure low",
       "status.tire_flat": "Puncture · check tire",
       "status.render_failed": "Render failed: {error}",
+      "time.hours_minutes": "{h}h {m}m",
+      "time.minutes": "{m}m",
       "tooltip.charging_toggle": "Start / stop charging",
       "tooltip.cooler": "Cooler",
       "tooltip.cover_close": "Close {label}",
@@ -381,6 +384,7 @@
       "row.power": "กำลังไฟ",
       "row.range_at_full": "ระยะวิ่งเมื่อชาร์จเต็ม 100%",
       "row.schedule": "ตารางเวลา",
+      "row.schedule_off": "{range} (ปิดใช้งานอยู่)",
       "row.service_in": "ครบกำหนดบริการใน",
       "row.time_to_full": "เวลาชาร์จเต็ม",
       "row.trip_meter": "เลขไมล์ทริป",
@@ -404,6 +408,8 @@
       "status.tire_low": "ลมยางต่ำ",
       "status.tire_flat": "ยางรั่ว · ตรวจสอบยาง",
       "status.render_failed": "แสดงผลไม่สำเร็จ: {error}",
+      "time.hours_minutes": "{h}ชม. {m}นาที",
+      "time.minutes": "{m}นาที",
       "tooltip.charging_toggle": "เริ่ม / หยุดการชาร์จ",
       "tooltip.cooler": "เย็นลง",
       "tooltip.cover_close": "ปิด {label}",
@@ -499,6 +505,7 @@
       "row.power": "Potenza",
       "row.range_at_full": "Autonomia al 100%",
       "row.schedule": "Programmazione",
+      "row.schedule_off": "{range} (off)",
       "row.service_in": "Tagliando tra",
       "row.time_to_full": "Tempo a piena carica",
       "row.trip_meter": "Contachilometri parziale",
@@ -522,6 +529,8 @@
       "status.tire_low": "Pressione pneumatici bassa",
       "status.tire_flat": "Foratura · controlla lo pneumatico",
       "status.render_failed": "Rendering non riuscito: {error}",
+      "time.hours_minutes": "{h}h {m}min",
+      "time.minutes": "{m}min",
       "tooltip.charging_toggle": "Avvia / interrompi la ricarica",
       "tooltip.cooler": "Più fresco",
       "tooltip.cover_close": "Chiudi {label}",
@@ -617,6 +626,7 @@
       "row.power": "Мощност",
       "row.range_at_full": "Пробег при 100%",
       "row.schedule": "График",
+      "row.schedule_off": "{range} (изключен)",
       "row.service_in": "Обслужване след",
       "row.time_to_full": "До пълно зареждане",
       "row.trip_meter": "Дневен километраж",
@@ -640,6 +650,8 @@
       "status.tire_low": "Ниско налягане в гумите",
       "status.tire_flat": "Спукана гума · проверете",
       "status.render_failed": "Грешка при показване: {error}",
+      "time.hours_minutes": "{h}ч {m}мин",
+      "time.minutes": "{m}мин",
       "tooltip.charging_toggle": "Старт / стоп на зареждането",
       "tooltip.cooler": "По-студено",
       "tooltip.cover_close": "{label}: затвори",
@@ -735,6 +747,7 @@
       "row.power": "Potência",
       "row.range_at_full": "Autonomia a 100%",
       "row.schedule": "Agendamento",
+      "row.schedule_off": "{range} (desligado)",
       "row.service_in": "Revisão em",
       "row.time_to_full": "Tempo até completar",
       "row.trip_meter": "Hodômetro parcial",
@@ -758,6 +771,8 @@
       "status.tire_low": "Pressão do pneu baixa",
       "status.tire_flat": "Furo · verifique o pneu",
       "status.render_failed": "Falha ao renderizar: {error}",
+      "time.hours_minutes": "{h}h {m}min",
+      "time.minutes": "{m}min",
       "tooltip.charging_toggle": "Iniciar / parar a carga",
       "tooltip.cooler": "Mais frio",
       "tooltip.cover_close": "Fechar {label}",
@@ -2777,6 +2792,13 @@
         .toLocaleTimeString(this._clockLang(this._hass), opts);
     }
 
+    /* Minutes, written as hours and minutes in the card's language. */
+    _hoursMinutes(mins) {
+      const h = Math.floor(mins / 60), m = mins % 60;
+      return h > 0 ? this._t("time.hours_minutes", "{h}h {m}m", { h, m })
+        : this._t("time.minutes", "{m}m", { m });
+    }
+
     /* The schedule's row in the full and top cards: its start and end, and
      * "(off)" while the schedule is not armed. Each time goes between
      * isolate marks, as the ready chip's and Synced's do, and keeps its day
@@ -2792,7 +2814,9 @@
       if (!start || !end || !OK(start) || !OK(end)) return null;
       const time = (st) => "\u2068" + this._clockOf(st.state) + "\u2069";
       const to = document.dir === "rtl" ? " \u2192 " : "\u2013";
-      return `${time(start)}${to}${time(end)}${on && on.state === "on" ? "" : " (off)"}`;
+      const range = `${time(start)}${to}${time(end)}`;
+      return on && on.state === "on" ? range
+        : this._t("row.schedule_off", "{range} (off)", { range });
     }
 
     /* How long to hold the controls after a command, in milliseconds.
@@ -4005,8 +4029,7 @@
                 if (fmt === "hm" || fmt === "hours" || fmt === "hours_min") {
                   const mins = Math.round(NUM(st));
                   if (mins == null || isNaN(mins)) return this._fmt(st);
-                  const h = Math.floor(mins / 60), m = mins % 60;
-                  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+                  return this._hoursMinutes(mins);
                 }
                 return this._fmt(st);
               })() })}
@@ -4695,7 +4718,7 @@
             // into its own run, scrambling the chip.
             const at = "\u2068" + this._clock(d) + "\u2069";
             const mins = Math.max(0, Math.round((d.getTime() - Date.now()) / 60000));
-            const left = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+            const left = this._hoursMinutes(mins);
             return this._t("chip.charge_ready", "Ready {at} · {left} left", { at, left });
           }
         }

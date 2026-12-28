@@ -2540,6 +2540,22 @@ def _schedule_faults(got, want):
     return faults
 
 
+def test_a_schedule_that_is_off_says_so_in_the_cards_language():
+    """It read (off) in every language. Italian keeps it: its own word for
+    the schedule's switch is on / off."""
+    said = {"en": "off", "th": "ปิดใช้งานอยู่", "it": "off", "bg": "изключен",
+            "pt-BR": "desligado"}
+    got = _evaluate(_SCHEDULE, arg={
+        f"{lang} {switch}": {"off": switch == "off", **_profile(lang, "24")}
+        for lang in said for switch in ("on", "off")})
+    for lang, word in said.items():
+        for seen in got[f"{lang} on"]["seen"]:
+            assert seen["text"] == "22:00\u201306:00", (lang, seen)
+        for seen in got[f"{lang} off"]["seen"]:
+            assert seen == {"text": f"22:00\u201306:00 ({word})",
+                            "isolated": ["22:00", "06:00"]}, (lang, seen)
+
+
 def _profile(lang, fmt, zone="local"):
     """A case's profile: its language, its clock and its zone."""
     return {"locale": {"language": lang, "time_format": fmt, "time_zone": zone}}
@@ -5958,6 +5974,51 @@ def test_charge_time_hours_minutes_format():
     # under an hour drops the hours part
     assert _evaluate(_CHARGE_TIME_SCRIPT,
                      arg={"mins": "45", "cfg": {"charge_time_format": "hm"}}) == "45m"
+
+
+def test_hours_and_minutes_are_written_in_the_cards_language():
+    """Time to full as `hm` and the ready chip's time left read 4h 9m in
+    every language. The short forms are the browser's own (Intl, narrow
+    units), closed up where it leaves a space."""
+    script = r"""(langs) => langs.map((lang) => {
+        const hass = window.mkHass({}), out = [];
+        hass.locale = { language: lang, time_format: "24", time_zone: "local" };
+        hass.states["sensor.car_charging_power"] = {
+            entity_id: "sensor.car_charging_power", state: "1.7",
+            attributes: { unit_of_measurement: "kW", device_class: "power" } };
+        const draw = (tag, cfg, read) => {
+            const el = document.createElement(tag);
+            document.body.appendChild(el);
+            el.setConfig(cfg);
+            el.hass = hass;
+            out.push(read(el, el.shadowRoot));
+            el.remove();
+        };
+        for (const mins of [249, 45]) {
+            hass.states["sensor.car_time_to_full_charge"] = {
+                entity_id: "sensor.car_time_to_full_charge", state: String(mins),
+                attributes: { unit_of_measurement: "min" } };
+            hass.states["sensor.car_charge_complete"] = {
+                entity_id: "sensor.car_charge_complete", attributes: { device_class: "timestamp" },
+                state: new Date(Date.now() + mins * 60000).toISOString() };
+            draw("geely-card", { charge_time_format: "hm" }, (el, root) => {
+                const label = el._t("row.time_to_full", "");
+                return [...root.querySelectorAll(".row")].find(
+                    (r) => r.querySelector("span").textContent === label).querySelector("b").textContent;
+            });
+            draw("geely-card-compact", { charging_countdown: true }, (el, root) =>
+                root.querySelector(".chip.on").textContent.replace(/\s+/g, " ").trim());
+        }
+        return out;
+    })"""
+    want = {"en": ("4h 9m", "45m", "left"), "th": ("4ชม. 9นาที", "45นาที", ""),
+            "it": ("4h 9min", "45min", "rimanenti"), "bg": ("4ч 9мин", "45мин", ""),
+            "pt-BR": ("4h 9min", "45min", "")}
+    got = _evaluate(script, arg=list(want))
+    for (lang, (long, short, after)), (row, chip, row2, chip2) in zip(want.items(), got):
+        assert (row, row2) == (long, short), (lang, row, row2)
+        for text, said in ((chip, long), (chip2, short)):
+            assert text.endswith(f" {said} {after}".rstrip()), (lang, text)
 
 
 def test_charge_time_defaults_to_minutes():
