@@ -39,7 +39,7 @@ from . import api as geely_api
 from . import cards
 from . import propulsion
 from .api import (GeelyApi, GeelyAuthError, GeelyControlError, GeelyTLSPinError,
-                  hide_values, redact)
+                  cut_short, hide_values, redact)
 from .zeekr_adapter import ZeekrAdapter
 from .region_keys import LocalRegionKeysError, load_region_backend
 from .zeekr_regions import RegionKeysError, load_region_profile
@@ -218,10 +218,11 @@ async def _maybe_refetch_vehicle_metadata(hass: HomeAssistant, entry: ConfigEntr
         # No client is built yet; what the request sent is hidden as a
         # client would hide it (hide_values).
         _LOGGER.debug("metadata refetch failed (non-fatal): %s",
-                      hide_values(str(e), (entry.data.get(CONF_CIDPSSO_TOKEN),
-                                           entry.data.get(CONF_USER_ID),
-                                           entry.data.get(CONF_DEVICE_IDFA),
-                                           entry.data.get(CONF_DEVICE_IDFV))))
+                      cut_short(hide_values(str(e), (
+                          entry.data.get(CONF_CIDPSSO_TOKEN),
+                          entry.data.get(CONF_USER_ID),
+                          entry.data.get(CONF_DEVICE_IDFA),
+                          entry.data.get(CONF_DEVICE_IDFV)))))
         return
     target_vin = entry.data.get(CONF_VIN)
     match = next((v for v in all_v if v.get("vin") == target_vin), None)
@@ -851,14 +852,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         data = resp.get("data")
         if code not in _SUCCESS_CODES:
             # The gateway's own words, handed back as data: no client scrubbed
-            # them on the way.
+            # them on the way, nor cut them short. The sentence is masked as
+            # it came: quoted in the line, what it holds escaped is escaped
+            # once more, which the masking does not match.
             msg = resp.get("msg")
             if msg is not None:
                 msg = api.without_secrets(msg if isinstance(msg, str) else redact(msg))
-            raise UpdateFailed(
-                f"vehicle_status code={code!r} msg={msg!r} "
-                f"keys={sorted(resp.keys())}"
-            )
+            raise UpdateFailed("vehicle_status " + api.without_secrets(
+                f"code={code!r} keys={sorted(resp.keys())} msg={msg!r}"))
         if not isinstance(data, dict):
             _LOGGER.debug("vehicle_status returned non-dict data: top-level=%s",
                           api.without_secrets(redact(resp)))

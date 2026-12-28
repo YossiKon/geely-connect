@@ -83,9 +83,11 @@ class GeelyControlError(Exception):
     the user sees a toast notification.
     """
 
-    def __init__(self, code: Any, message: str | None) -> None:
+    def __init__(self, code: Any, message: str) -> None:
         self.code = code
-        self.message = message or f"Geely server returned code={code!r}"
+        # The platforms show it as the error of the press. Whoever raises it
+        # masks it first (cut_short).
+        self.message = cut_short(message)
         super().__init__(self.message)
 
 
@@ -470,6 +472,19 @@ def _shortened(match: re.Match) -> str:
     return f"...{match.group()[-4:]}"
 
 
+# The most of an error or of an answer that a log line, or the error of a
+# press, quotes, in characters. An answer runs to 200,000 bytes on the pinned
+# connection, and to 1 MiB in the sign-in and on the Geely EM platform.
+_QUOTE_MAX = 2000
+
+
+def cut_short(text: str) -> str:
+    """`text` for a log line or an error, to its first _QUOTE_MAX characters.
+    Only after the masking: a cut through a value would leave a part of it
+    that nothing matches."""
+    return text if len(text) <= _QUOTE_MAX else text[:_QUOTE_MAX] + "..."
+
+
 def _check_control_resp(resp: dict, vin: str = "",
                         hide: Iterable[Any] = ()) -> dict:
     """Raise GeelyControlError if the response is not a success.
@@ -484,19 +499,18 @@ def _check_control_resp(resp: dict, vin: str = "",
     show as the error of the press (and an automation's log line repeats),
     so `vin` is shortened in it to its last four characters, as the command
     trail shortens it, and each of `hide` - the client's session values
-    (GeelyApi.hidden) - is masked where the sentence repeats it.
+    (GeelyApi.hidden) - is masked where the sentence repeats it. A refusal
+    with no message is worded around its code.
     """
     if _is_auth_failure(resp):
         raise GeelyAuthError(f"control rejected: {resp.get('code')}")
     code = resp.get("code")
     if code in _CONTROL_SUCCESS_CODES and resp.get("success") in (True, "true"):
         return resp
-    message = resp.get("message")
-    if message and not isinstance(message, str):
+    message = resp.get("message") or f"Geely server returned code={code!r}"
+    if not isinstance(message, str):
         message = str(redact(message))
-    if isinstance(message, str):
-        message = hide_values(message, hide)
-    raise GeelyControlError(code, _shorten_vin(message, vin))
+    raise GeelyControlError(code, _shorten_vin(hide_values(message, hide), vin))
 
 
 def window_length(start: str, end: str) -> str:
@@ -1310,8 +1324,8 @@ class GeelyApi(CommandTrail):
         raised outside the client (a socket's, a parser's) was never scrubbed
         where it was raised, and a gateway's answer the client hands back as
         data was not either."""
-        return _shorten_vin(hide_values(str(text), self.hidden()),
-                            getattr(self, "vin", "") or "")
+        return cut_short(_shorten_vin(hide_values(str(text), self.hidden()),
+                                      getattr(self, "vin", "") or ""))
 
     def _note_text(self, text: Any) -> str:
         """The trail's own scrub (CommandTrail), after taking out what
@@ -2536,7 +2550,7 @@ def cidpsso_send_otp(email: str, country_code: str = "GB", *,
         # redact() goes by key name: a refusal worded around the address or
         # the install's identifiers it was sent would carry them whole.
         _LOGGER.debug("getCaptcha attempt %d server-rejected: %s", attempt,
-                      hide_values(str(redact(resp)), (email, idfa, idfv)))
+                      cut_short(hide_values(str(redact(resp)), (email, idfa, idfv))))
 
     if last_response is not None:
         return last_response
@@ -2645,8 +2659,8 @@ def list_vehicles(cidpsso_token: str, user_id: str | None = None,
     except Exception as e:  # noqa: BLE001
         # A dead fallback must not turn "you own no cars" into a stack trace:
         # the caller's empty-list path says that no car was listed.
-        _LOGGER.debug("APAC vehicle-list fallback failed: %s", hide_values(
-            str(e), (cidpsso_token, user_id, idfa, idfv)))
+        _LOGGER.debug("APAC vehicle-list fallback failed: %s", cut_short(
+            hide_values(str(e), (cidpsso_token, user_id, idfa, idfv))))
         there = f"no answer ({type(e).__name__})"
     here = _answer_code(j)
     if _is_auth_failure(j):

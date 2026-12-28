@@ -239,15 +239,19 @@ def test_an_unexpected_error_reading_an_areas_keys_stops_setup_with_a_line():
 
 
 def test_the_region_fields_line_hides_a_vin_under_a_name_redact_does_not_know():
+    """And names the market's codes, which an unknown market is told by,
+    before the list that can be long: the line is cut short."""
     cf, flow = _primed()
     flow._user_id, flow._cidpsso_token, flow._vins = USER_ID, TOKEN, [FAKE_VIN]
     with _patched(cf.geely_api, provision_user_cert=lambda **kw: None), \
             _captured(cf._LOGGER) as log:
         res = asyncio.run(flow._finish_with_vehicle(
-            _vehicle(tspInfo=[{"serviceRegion": "EU", "tbox": FAKE_VIN}])))
+            _vehicle(tspInfo=[{"serviceRegion": "EU", "tbox": FAKE_VIN}, "x" * 5000],
+                     edgeInfo={"code": "edge-eu"}, tcamMarket="tcam-eu")))
     assert res["type"] == "create_entry", res
     line = _one(log, "vehicle region fields: ")
     assert FAKE_VIN not in line and cf.geely_api._mask(FAKE_VIN) in line, line
+    assert "'edge-eu'" in line and "'tcam-eu'" in line and line.endswith("x..."), line
 
 
 # ------------------------------------------------------ the new platform ---

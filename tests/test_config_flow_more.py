@@ -244,7 +244,7 @@ def test_an_answer_that_is_not_the_logins_is_not_called_a_wrong_code():
     refusal of the code, and one that is no object left the step as an
     exception. The log quotes the object, short, and names the rest by type."""
     for answer, said in (({"status": 503, "error": "Service Unavailable"}, "Service Unavailable"),
-                         ({"error": "x" * 5000}, "x" * 400), (None, "a NoneType, not an object"),
+                         ({"error": "x" * 5000}, "x" * 1900), (None, "a NoneType, not an object"),
                          ([], "a list, not an object"), ("down", "a str, not an object"),
                          (7, "a int, not an object")):
         cf, flow = _flow()
@@ -257,15 +257,18 @@ def test_an_answer_that_is_not_the_logins_is_not_called_a_wrong_code():
         (call,) = error.call_args_list
         line = call.args[0] % call.args[1:]
         assert line.startswith("login: an answer that is not the login's: "), line
-        assert said in line and len(line) < 600 and "down" not in line, line
+        assert said in line and len(line) < 2100 and "down" not in line, line
 
 
 def test_a_long_refusal_is_cut_short_after_what_it_names_is_masked():
     """A cut through a value would leave a part of it that nothing masks."""
     cf, flow = _flow()
-    lead = "x" * (cf._SAID_MAX - len("{'code': 40001, 'message': '") - 5)
+    most = cf.geely_api._QUOTE_MAX
+    said = "{'code': 40001, 'authCode': '***redacted***', 'message': '"
+    lead = "x" * (most - len(said) - 5)
     cf.geely_api.cidpsso_login = cf.geely_api.cidpsso_send_otp = lambda *a, **k: {
-        "code": 40001, "message": f"{lead}{EMAIL} {'y' * 5000}"}
+        "code": 40001, "authCode": "fake-auth-code-0001",
+        "message": f"{lead}{EMAIL} {'y' * 5000}"}
     for step, given, errors, head in (
             (flow.async_step_user, dict(USER_FORM), {"base": "send_code_failed"},
              "OTP send response: "),
@@ -275,8 +278,8 @@ def test_a_long_refusal_is_cut_short_after_what_it_names_is_masked():
         assert res["errors"] == errors, res
         (call,) = warning.call_args_list
         line = call.args[0] % call.args[1:]
-        assert line.startswith(head + "{'code': 40001, ") and line.endswith("xXXXXX"), line[-40:]
-        assert len(line) == len(head) + cf._SAID_MAX, len(line)
+        assert line.startswith(head + said + "xx") and line.endswith("xXXXXX..."), line
+        assert len(line) == len(head) + most + 3, len(line)
 
 
 def test_a_closed_form_that_said_to_start_again_opens_at_the_first_step():

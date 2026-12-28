@@ -129,10 +129,6 @@ _TIRE_UNIQUE_ID_KEYS = (
 # seconds. Later, the code has most likely run out, or never came.
 _CODE_WAIT = 600
 
-# The most of an answer that a log line quotes, in characters. The cut comes
-# after the masking: one through a value leaves a part that nothing matches.
-_SAID_MAX = 500
-
 
 def _valid_vin(vin: Any) -> bool:
     return isinstance(vin, str) and bool(_VIN_RE.match(vin))
@@ -293,12 +289,12 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entry_vin = (self._reauth_entry.data.get(CONF_VIN)
                      if self._reauth_entry is not None else None)
         vins = [geely_api.AnyCase(vin) for vin in (*self._vins, entry_vin) if vin]
-        return geely_api.hide_values(str(text), (
+        return geely_api.cut_short(geely_api.hide_values(str(text), (
             self._email, self._otp, self._cidpsso_token, self._user_id,
             self._idfa, self._idfv, *vins,
             *(self._zeekr_tokens or ()), self._zeekr_hf_token,
             *(held() if callable(held) else ()),
-        ))
+        )))
 
     # ---- Step 0: which backend? ----
 
@@ -378,8 +374,8 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 # As cidpsso_send_otp() tells them apart: a gateway's own
                 # error in JSON has no code, and nothing was sent.
                 if not resp.get("success") and resp.get("code") != 10000000:
-                    _LOGGER.warning("OTP send response: %s", self.without_secrets(
-                        geely_api.redact(resp))[:_SAID_MAX])
+                    _LOGGER.warning("OTP send response: %s",
+                                    self.without_secrets(geely_api.redact(resp)))
                     errors["base"] = "send_code_failed"
                 else:
                     # A new code, perhaps to another address: the session an
@@ -439,11 +435,11 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             what = (login_resp if isinstance(login_resp, dict)
                     else f"a {type(login_resp).__name__}, not an object")
             _LOGGER.error("login: an answer that is not the login's: %s",
-                          self.without_secrets(geely_api.redact(what))[:_SAID_MAX])
+                          self.without_secrets(geely_api.redact(what)))
             return {"base": "no_answer"}
         if login_resp.get("code") != 10000000:
-            _LOGGER.warning("login resp: %s", self.without_secrets(
-                geely_api.redact(login_resp))[:_SAID_MAX])
+            _LOGGER.warning("login resp: %s",
+                            self.without_secrets(geely_api.redact(login_resp)))
             return {"code": "invalid_code"}
         data = login_resp.get("data")
         data = data if isinstance(data, dict) else {}
@@ -610,13 +606,14 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # can be diagnosed from a normal debug log. Region/market codes only -
         # but the record also carries the VIN and nickname, so it goes through
         # redact() rather than being printed whole, and through this flow's
-        # scrub for a VIN under a name redact() does not know.
+        # scrub for a VIN under a name redact() does not know. That scrub cuts
+        # a long text short, so tspInfo, a list, comes last.
         _LOGGER.debug(
             "vehicle region fields: %s",
             self.without_secrets(geely_api.redact({
                 k: vehicle.get(k) for k in (
-                    "tspInfo", "edgeInfo", "serviceRegion", "saleMarket",
-                    "dcCode", "deliveryCountryCode", "tcamMarket",
+                    "serviceRegion", "saleMarket", "dcCode",
+                    "deliveryCountryCode", "tcamMarket", "edgeInfo", "tspInfo",
                 )
             })),
         )

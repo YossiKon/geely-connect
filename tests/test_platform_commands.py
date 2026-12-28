@@ -742,7 +742,7 @@ def test_the_windows_on_a_1_0_car_send_what_its_app_sends():
 
 def test_cover_rejection_becomes_homeassistanterror_and_skips_the_poll():
     _need_ha()
-    err = load("api").GeelyControlError(1404, None)      # default message branch
+    err = load("api").GeelyControlError(1404, "Geely server returned code=1404")
     cover, entity = _make_cover("GeelySunroof", api=RecorderApi(exc=err))
     sched, orig = [], cover.schedule_refresh
     cover.schedule_refresh = lambda *a, **k: sched.append(a)

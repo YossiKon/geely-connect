@@ -304,9 +304,19 @@ def test_a_gateway_ack_requires_the_success_flag_too():
     assert api._check_control_resp({"code": "1000", "success": "true"})["code"] == "1000"
 
 
-def test_control_error_composes_a_message_when_the_server_sends_none():
-    e = api.GeelyControlError("failure", None)
-    assert "failure" in str(e)
+def test_a_refusal_with_no_message_is_worded_around_its_code():
+    """The code is the gateway's word too, and is masked as a sentence is."""
+    a = _session_client()
+    for code, said in (("failure", "'failure'"), (1404, "1404"),
+                       (f"no {_JWT}", f"'no {api._mask(_JWT)}'")):
+        for answer in ({"code": code}, {"code": code, "message": ""}):
+            try:
+                api._check_control_resp(answer, FAKE_VIN, a.hidden())
+            except api.GeelyControlError as e:
+                assert e.code == code, e.code
+                assert e.message == str(e) == f"Geely server returned code={said}", e
+            else:
+                raise AssertionError("a refusal was taken as accepted")
 
 
 def test_a_non_string_key_value_counts_as_key_material():
@@ -2015,3 +2025,29 @@ def test_the_client_quotes_any_text_without_its_session_for_the_coordinator():
     assert FAKE_VIN not in said and f"...{FAKE_VIN[-4:]}" in said, said
     bare = api.GeelyApi.__new__(api.GeelyApi)
     assert bare.without_secrets("socket closed") == "socket closed"
+
+
+def test_a_quoted_error_is_cut_short_and_only_after_the_masking():
+    """An answer runs to 200,000 bytes, and was quoted whole. Two thousand
+    characters are, and a value the cut falls into is masked before it: a
+    part of it nothing would match. A control refusal's own words, which the
+    platforms show, the same way."""
+    a = _session_client()
+    most = api._QUOTE_MAX
+    assert most == 2000, most
+
+    def refused(text):
+        try:
+            api._check_control_resp({"code": "8070", "message": text}, FAKE_VIN, a.hidden())
+        except api.GeelyControlError as e:
+            return e.message
+        raise AssertionError("a refusal was taken as accepted")
+
+    for quote in (lambda text: a.without_secrets(OSError(text)), refused):
+        assert quote("x" * most) == "x" * most
+        assert quote("x" * (most + 1)) == "x" * most + "..."
+        lead = "x" * (most - 5)
+        assert quote(lead + _JWT + "y" * 9000) == lead + api._mask(_JWT)[:5] + "..."
+        # The VIN is shortened apart from the rest, and before the cut too.
+        lead = "x" * (most - 10)
+        assert quote(lead + FAKE_VIN + "y" * 9000) == lead + f"...{FAKE_VIN[-4:]}yyy..."

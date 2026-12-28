@@ -35,7 +35,9 @@ import threading
 import time
 from typing import Any
 
-from .api import CommandTrail, GeelyAuthError, GeelyControlError, _shorten_vin
+from .api import (
+    CommandTrail, GeelyAuthError, GeelyControlError, _shorten_vin, cut_short,
+)
 from .zeekr_client import (
     ZeekrApiError, ZeekrAuthError, ZeekrClient, ZeekrIdaas, _car_refused,
     hide_values, vehicle_vin,
@@ -486,7 +488,7 @@ class ZeekrAdapter(CommandTrail):
         where it was raised."""
         vin = self._client.vin
         out = hide_values(str(text), [v for v in self._client.hidden() if v != vin])
-        return _shorten_vin(out, vin)
+        return cut_short(_shorten_vin(out, vin))
 
     def hidden(self) -> tuple:
         """What the client's error text leaves out (ZeekrClient.hidden), for
@@ -946,7 +948,8 @@ class ZeekrAdapter(CommandTrail):
             except (ZeekrAuthError, ZeekrApiError, GeelyAuthError) as err:
                 # The old platform no longer knows a migrated car (8060 on its
                 # reads), so such a car keeps the empty catalogue it always had.
-                _LOGGER.debug("old-platform capability fetch failed: %s", err)
+                _LOGGER.debug("old-platform capability fetch failed: %s",
+                              self.without_secrets(err))
                 return []
             # Rows that name no function would still count as a catalogue, one
             # naming nothing - which hides every feature it gates, not none.
@@ -956,7 +959,8 @@ class ZeekrAdapter(CommandTrail):
         try:
             rows = self._authed(self._client.capabilities_new)
         except (ZeekrAuthError, ZeekrApiError, GeelyAuthError) as err:
-            _LOGGER.debug("new-platform capability fetch failed: %s", err)
+            _LOGGER.debug("new-platform capability fetch failed: %s",
+                          self.without_secrets(err))
             return []
         self.new_catalogue_rows = [dict(r) for r in rows or []]
         entries = translate_capabilities(rows or [])

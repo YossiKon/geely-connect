@@ -68,7 +68,7 @@ from urllib.parse import urlparse, parse_qsl, quote
 
 # The value scrub lives in api.py, which the original platform's client
 # shares; it is imported here under its own names.
-from .api import _HIDE_MIN_LEN, AnyCase, _mask, hide_values, redact  # noqa: F401
+from .api import _HIDE_MIN_LEN, AnyCase, _mask, cut_short, hide_values, redact  # noqa: F401
 # Every answer read through _AnswerInTime has _ANSWER_SECONDS, as on the
 # original platform's transports.
 from .api import _AnswerInTime
@@ -868,7 +868,7 @@ class ZeekrClient:
     def without_secrets(self, text: Any) -> str:
         """`text` with what hidden() names taken out, for a caller that words
         an error of its own around one of this client's."""
-        return hide_values(str(text), self.hidden())
+        return cut_short(hide_values(str(text), self.hidden()))
 
     @property
     def profile(self) -> ZeekrRegion | None:

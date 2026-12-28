@@ -71,18 +71,32 @@ def test_device_names_honour_a_custom_nickname():
 # ------------------------------------------------------- refetch edge paths ---
 
 def test_a_failed_vehicle_list_never_blocks_setup():
-    m = _mod()
+    """Its debug line quotes the error without what the call was given, and
+    cuts a long one only then."""
+    m, api_mod = _mod(), load("api")
 
     class _Hass:
         async def async_add_executor_job(self, fn, *a):
             return fn(*a)
 
-    entry = types.SimpleNamespace(data={"vin": FAKE_VIN}, entry_id="e1")
-    boom = types.SimpleNamespace(
-        list_vehicles=lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
-    with _Patched(m, geely_api=boom):
-        asyncio.run(m._maybe_refetch_vehicle_metadata(_Hass(), entry))
+    token, lead = "cidpsso-token-0001", "x" * (api_mod._QUOTE_MAX - 5)
+    entry = types.SimpleNamespace(data={"vin": FAKE_VIN, "cidpsso_token": token},
+                                  entry_id="e1")
+    boom = types.SimpleNamespace(list_vehicles=lambda *a, **k: (_ for _ in ()).throw(
+        OSError(lead + token + "y" * 9000)))
+    root = logging.getLogger()
+    handler, old = _Lines(), root.level
+    root.addHandler(handler)
+    root.setLevel(logging.DEBUG)
+    try:
+        with _Patched(m, geely_api=boom):
+            asyncio.run(m._maybe_refetch_vehicle_metadata(_Hass(), entry))
+    finally:
+        root.removeHandler(handler)
+        root.setLevel(old)
     assert "vehicle_nickname" not in entry.data, "a failed heal must change nothing"
+    (line,) = [text for _, text in handler.lines if "metadata refetch failed" in text]
+    assert line.endswith("x" + api_mod._mask(token)[:5] + "..."), line[-40:]
 
 
 def test_an_account_without_this_vin_changes_nothing():
@@ -2670,14 +2684,14 @@ def test_loading_the_time_platform_leaves_the_poller_its_clock():
 
 # ------------------------------------------------ errors quoted by the client ---
 
-def _real_quoter():
+def _real_quoter(email="owner@example.com"):
     """A real GeelyApi's without_secrets(), holding invented session values."""
     from conftest import load as _load
     api_mod = _load("api")
     real = api_mod.GeelyApi.__new__(api_mod.GeelyApi)
     real.vin = FAKE_VIN
     real._jwt, real.cidpsso_token = "jwt-session-0001-abcdef", "cidpsso-token-0001"
-    real.user_id, real.email = "uid-000123456", "owner@example.com"
+    real.user_id, real.email = "uid-000123456", email
     secret = (real._jwt, real.cidpsso_token, real.user_id, real.email, FAKE_VIN)
     return real.without_secrets, secret, "denied for " + " / ".join(secret)
 
@@ -2744,17 +2758,36 @@ def test_a_failed_poll_quotes_the_gateway_and_outside_errors_without_the_session
     assert ok is True
     fast = types.SimpleNamespace(sleep=_instant_sleep,
                                  CancelledError=asyncio.CancelledError)
-    for msg in (words, {"detail": words}):
-        api.status_results = [{"code": 5000, "msg": msg}]
+
+    def refused(answer):
+        api.status_results = [answer]
         try:
             with _Patched(m, asyncio=fast):
                 asyncio.run(coord.refresh())
         except m.UpdateFailed as e:
-            _quoted_clean(str(e), secret)
-            assert "code=5000" in str(e) and f"...{FAKE_VIN[-4:]}" in str(e), str(e)
             assert e.__cause__ is None, "the raw answer must not ride along"
-        else:
-            raise AssertionError("an error answer was taken as data")
+            assert str(e).startswith("vehicle_status code=") and len(str(e)) < 2100, str(e)
+            return str(e)
+        raise AssertionError("an error answer was taken as data")
+
+    # Its code and the names of its fields are the gateway's words as well,
+    # and what it sends is quoted to its first 2,000 characters.
+    for answer in ({"code": 5000, "msg": words}, {"code": f"no: {words}", "msg": None},
+                   {"code": 5000, "msg": {"detail": words, "accessToken": "another-0001"}},
+                   {"code": 5000, words: 1}, {"code": 5000, "msg": words + "x" * 90_000}):
+        said = refused(answer)
+        _quoted_clean(said, (*secret, "another-0001"))
+        assert f"...{FAKE_VIN[-4:]}" in said, said
+    # A sentence too long to quote leaves the names of the fields in, and a
+    # line break in one starts no line of its own in the log.
+    said = refused({"code": 5000, "msg": "a\nb" + "x" * 90_000, "hint": ""})
+    assert "keys=['code', 'hint', 'msg'] msg='a\\nb" in said, said[:90]
+    # A sentence can hold a value escaped already. Masked in the quoted line
+    # alone, where the escape is escaped once more, it was missed.
+    api.without_secrets, _, _ = _real_quoter(email="o'brien@example.com")
+    said = refused({"code": 5000, "msg": "denied for 'o\\'brien@example.com'"})
+    assert "denied for" in said and "brien" not in said, said
+    api.without_secrets = quote
 
     root = logging.getLogger()
     handler, old = _Lines(), root.level
@@ -2977,12 +3010,9 @@ def _quote_rule_breaks(module, strict=False, src=None):
             sinks.append(node.exc)
     for sink in sinks:
         for node in ast.walk(sink):
-            if isinstance(node, ast.Name) and node.id in _ANSWERS:
-                p = parents.get(node)
-                if isinstance(p, ast.Attribute) and p.attr == "keys":
-                    continue
-                if not scrubbed(node, sink):
-                    bare.append(where(node))
+            if (isinstance(node, ast.Name) and node.id in _ANSWERS
+                    and not scrubbed(node, sink)):
+                bare.append(where(node))
     if not strict:
         return bare
 

@@ -2743,26 +2743,35 @@ def test_a_refused_code_send_is_logged_at_debug_without_the_address():
     email = "owner@example.com"
     idfa = "AAAAAAAA-1111-2222-3333-444444444444"
     idfv = "BBBBBBBB-5555-6666-7777-888888888888"
-    session = _Session({"code": 500, "message": f"denied for {email} / {idfa} / {idfv}"})
     lines = []
 
     class _Lines(logging.Handler):
         def emit(self, record):
             lines.append(logging.Formatter().format(record))
 
-    handler, level = _Lines(level=logging.DEBUG), api._LOGGER.level
-    api._LOGGER.addHandler(handler)
-    api._LOGGER.setLevel(logging.DEBUG)
-    try:
-        with _solver_patch(api, [_GOOD_CAPTCHA]), _SessionPatch(api, session):
-            api.cidpsso_send_otp(email, "AU", max_attempts=1, idfa=idfa, idfv=idfv)
-    finally:
-        api._LOGGER.removeHandler(handler)
-        api._LOGGER.setLevel(level)
-    refused = [line for line in lines if "server-rejected" in line]
-    assert len(refused) == 1, lines
+    def refused(answer):
+        del lines[:]
+        handler, level = _Lines(level=logging.DEBUG), api._LOGGER.level
+        api._LOGGER.addHandler(handler)
+        api._LOGGER.setLevel(logging.DEBUG)
+        try:
+            with _solver_patch(api, [_GOOD_CAPTCHA]), _SessionPatch(api, _Session(answer)):
+                api.cidpsso_send_otp(email, "AU", max_attempts=1, idfa=idfa, idfv=idfv)
+        finally:
+            api._LOGGER.removeHandler(handler)
+            api._LOGGER.setLevel(level)
+        (line,) = [line for line in lines if "server-rejected" in line]
+        return line
+
+    line = refused({"code": 500, "message": f"denied for {email} / {idfa} / {idfv}",
+                    "authCode": "fake-auth-code-0001", "trace": "x" * 90_000})
+    assert "fake-auth-code-0001" not in line and len(line) < 2100, line
     for value in (email, idfa, idfv):
-        assert value not in refused[0] and api._mask(value) in refused[0], refused
+        assert value not in line and api._mask(value) in line, line
+    # The cut comes after the masking: of a value it falls into nothing stays.
+    lead = "x" * (api._QUOTE_MAX - len("{'code': 500, 'message': '") - 5)
+    line = refused({"code": 500, "message": lead + email + "y" * 9000})
+    assert line.endswith("x" + api._mask(email)[:5] + "..."), line[-40:]
 
 
 def test_a_refused_code_send_names_no_part_of_the_captcha_s_proof():
@@ -3067,16 +3076,19 @@ def test_the_vehicle_list_leaves_a_diagnosable_trail_without_leaking_vins():
 def test_a_broken_fallback_still_reports_an_empty_garage():
     """An account that genuinely owns no cars must get the config flow's
     message for one, not a stack trace out of the fallback. The line it
-    leaves at DEBUG quotes the error without what the call was given."""
+    leaves at DEBUG quotes the error without what the call was given, and
+    cuts a long one only then."""
     if not _deps():
         skip("requests not installed")
     api = _api()
     token, user = "token-1234567", "user-7654321"
+    words = f"kr host unreachable for {user} "
+    words += "x" * (api._QUOTE_MAX - len(words) - 5)
 
     class _HalfDead(_Session):
         def get(self, url, headers=None, timeout=None):
             if "m-lcmsam-kr" in url:
-                raise RuntimeError(f"kr host unreachable for {user} with {token}")
+                raise RuntimeError(f"{words}{token}{'y' * 90_000}")
             return super().get(url, headers=headers, timeout=timeout)
 
     session = _HalfDead({"data": []})
@@ -3084,4 +3096,5 @@ def test_a_broken_fallback_still_reports_an_empty_garage():
         assert api.list_vehicles(token, user, "AU") == []
     said = [text for _, _, text in lines if "fallback failed" in text]
     assert len(said) == 1 and "kr host unreachable for " in said[0], lines
+    assert said[0].endswith("x" + api._mask(token)[:5] + "..."), said[0][-40:]
     assert not [text for _, _, text in lines if token in text or user in text], lines

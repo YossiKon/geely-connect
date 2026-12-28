@@ -885,6 +885,45 @@ def test_the_adapter_quotes_any_text_without_the_token_for_the_coordinator():
     assert f"...{FAKE_VIN[-4:]}" in said and zc._mask(TOKEN) in said, said
 
 
+def test_the_adapter_and_the_client_cut_what_they_quote_after_the_masking():
+    """As the original platform's client does: a cut through the token would
+    leave a part of it that nothing matches."""
+    adapter, most = _adapter(), load("api")._QUOTE_MAX
+    for quote, vin in ((adapter.without_secrets, f"...{FAKE_VIN[-4:]}yyy"),
+                       (adapter._client.without_secrets, zc._mask(FAKE_VIN)[:10])):
+        lead = "x" * (most - 5)
+        assert quote(OSError(lead + TOKEN + "y" * 9000)) == lead + zc._mask(TOKEN)[:5] + "..."
+        lead = "x" * (most - 10)
+        assert quote(lead + FAKE_VIN + "y" * 9000) == lead + vin + "..."
+        assert quote("x" * most) == "x" * most
+
+
+def test_a_refused_command_and_a_refused_catalogue_are_quoted_short():
+    """An answer runs to 1 MiB here, and a refusal in one was the error of the
+    press whole, and the debug line of a catalogue read, by the token's route
+    and by the old one. The cut leaves its code, and no part of a value."""
+    lead = "code=037000 message="
+    lead += "x" * (load("api")._QUOTE_MAX - len(lead) - 5)
+    want = lead + zc._mask(HF)[:5] + "..."
+    refusal = {"success": False, "code": "037000",
+               "message": lead.partition("message=")[2] + HF + "y" * 90_000}
+    for token in (TOKEN, ""):
+        a = _adapter()
+        a._client.enc_vin = token
+        calls = [lambda: a.control("RDL_2", [], "start"),
+                 lambda: a.rapid_climate(ac=True, temp="22.0")]
+        if token:                       # the old route has no schedule to write
+            calls.append(lambda: a.scheduled_charging_set(
+                command="start", start_time="23:00", end_time="05:00"))
+        for call in calls:
+            e = _raises(_through, _says(200, refusal), call)
+            assert isinstance(e, ad.GeelyControlError) and e.code == "037000", e
+            assert e.message == str(e) == want, (len(e.message), e.message[-20:])
+        rows, lines = _logged(lambda: _through(_says(200, refusal), a.fetch_capabilities))
+        (line,) = [text for _, text in lines if "capability fetch failed: " in text]
+        assert rows == [] and line.partition(": ")[2] == want, (len(line), line[-20:])
+
+
 def test_a_failed_poll_quotes_an_outside_error_without_the_token():
     """An error raised outside the client - here a socket's that repeats
     what was sent - was never scrubbed where it was raised: the retries'
