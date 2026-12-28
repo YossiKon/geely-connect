@@ -504,7 +504,7 @@ def test_a_null_or_garbled_hf_lifetime_falls_back_to_two_days():
         def __init__(self, country="AU", profile=None):
             pass
 
-        def tsp_code(self, token_value, client_id=None):
+        def tsp_code(self, token_value, client_id=None, hide=()):
             return {"code": "c2"}
 
     original = zc.ZeekrIdaas
@@ -1188,7 +1188,7 @@ def test_login_raises_on_empty_responses():
         def _empty_tsp_factory(country: str = "AU", profile=None) -> zc.ZeekrIdaas:
             i = _ORIGINAL_IDAAS_CLASS(gateway=url, path="zeekr-cuc-idaas-sea",
                                       country=country, profile=profile)
-            i.tsp_code = lambda token_value, client_id=None: {}
+            i.tsp_code = lambda token_value, client_id=None, hide=(): {}
             return i
 
         zc.ZeekrIdaas = _empty_tsp_factory
@@ -1211,7 +1211,7 @@ def test_login_raises_on_empty_responses():
         def _hf_empty_factory(country: str = "AU", profile=None) -> zc.ZeekrIdaas:
             i = _ORIGINAL_IDAAS_CLASS(gateway=url, path="zeekr-cuc-idaas-sea",
                                       country=country, profile=profile)
-            i.tsp_code = lambda token_value, client_id=None: {"code": "empty"}
+            i.tsp_code = lambda token_value, client_id=None, hide=(): {"code": "empty"}
             return i
 
         zc.ZeekrIdaas = _hf_empty_factory

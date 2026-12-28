@@ -444,6 +444,41 @@ def test_a_rejected_sign_in_names_its_call_and_a_refused_key_file_asks_for_the_k
         _left_out(api, log, ())
 
 
+def test_a_refused_sign_in_leaves_no_part_of_the_address_nor_of_the_entrys_car():
+    """The client quotes an answer's first 200 characters. The address, and
+    the VIN of an entry that signs in again, were masked by the flow alone,
+    in what that cut had left: of one it went through, a part stayed in the
+    warning. Through the real helper and the real clients."""
+    from test_zeekr_config_flow import _legacy_entry
+    _zeekr_flow()                        # skips the test without Home Assistant
+    zc = load("zeekr_client")
+    vin = _legacy_entry().data["vin"]
+
+    def across(value):
+        said = "x" * (200 - len("{'code': '0001', 'message': '") - 9)
+        return 401, {"code": "0001", "message": f"{said}{value} is unknown"}
+
+    none = 200, {"code": "1000", "success": True, "data": {"list": []}}
+    for named, value, others in (
+            *((call, EMAIL, {}) for call in (
+                zc.CALL_SIGN_IN, zc.CALL_TSP_CODE, zc.CALL_SESSION, zc.CALL_HF_CODE,
+                zc.CALL_HF_SESSION, zc.CALL_GARAGE)),
+            (zc.CALL_NEW_GARAGE, EMAIL, {zc.CALL_GARAGE: none}),
+            (zc.CALL_GARAGE, vin, {}), (zc.CALL_NEW_GARAGE, vin, {zc.CALL_GARAGE: none})):
+        cf, flow = _zeekr_flow()
+        flow._reauth_entry = _legacy_entry()
+        flow._reauth_entry.data["email"] = EMAIL
+        _SignInGateway.failing = {named: across(value), **others}
+        with _patched(cf, _zeekr_login_password=_REAL_LOGIN_HELPER), \
+                _patched(zc.http.client, HTTPSConnection=_SignInGateway), \
+                _captured(logging.getLogger()) as log:
+            res = asyncio.run(flow.async_step_zeekr_login(_zeekr_login_input({"email": EMAIL})))
+        assert res["errors"] == {"base": "invalid_credentials"}, (named, res)
+        line = _one(log, f"zeekr login rejected at {named}: ")
+        assert line.endswith("x" + cf.geely_api._mask(value)[:9]), (named, line)
+        assert not any(value[:9] in line for line in log.lines), (named, log.lines)
+
+
 class _OverCap(_Reply):
     """A 200 whose Content-Length is one byte over what the client reads."""
 

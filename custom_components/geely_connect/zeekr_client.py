@@ -696,8 +696,9 @@ def _post_json(url: str, body: dict, headers: dict,
 # The IDaaS transports: an error built from the answer leaves out the login
 # token the call sent in its Authorization header, the access key it sent in
 # X-HMAC-ACCESS-KEY - with Europe selected, the key file's own value, which a
-# refusal of it may name - and each of `hide`, the account's email address,
-# which the callers pass. The error carries the HTTP status (ZeekrApiError).
+# refusal of it may name - and each of `hide`, which the callers pass: the
+# account's email address, and what the client that signs in would leave out.
+# The error carries the HTTP status (ZeekrApiError).
 
 def _post_raw_json(url: str, raw: bytes, headers: dict,
                    hide: Iterable[Any] = ()) -> dict:
@@ -776,19 +777,20 @@ class ZeekrIdaas:
                 raise ZeekrAuthError(f"loginByEmailEncrypt(password) returned no tokenValue: {_detail(resp, hide)}")
             return token
 
-    def tsp_code(self, token_value: str, client_id: str = _IDAAS_TSP_CLIENT) -> dict:
+    def tsp_code(self, token_value: str, client_id: str = _IDAAS_TSP_CLIENT,
+                 hide: Iterable[Any] = ()) -> dict:
         """user/tspCode: exchange the IDaaS login token for a TSP auth code.
 
         GET with query signed raw (canonical verified against the app's own
         live capture 2026-08-10: METHOD\\npath\\nquery\\naccesskey\\nX-DATE\\n).
-        A refusal worded in the answer leaves out the token and the access
-        key the call carried.
+        A refusal leaves out the token and the access key the call carried,
+        and each of `hide`: what the client that signs in would.
         """
         query = f"tspClientId={client_id}"
         headers = self._headers("GET", f"/{self.path}/user/tspCode", b"", query=query,
                                 token=token_value)
-        resp = _get_json(f"{self.base}/user/tspCode?{query}", headers)
-        hide = (token_value, headers["X-HMAC-ACCESS-KEY"])
+        hide = (*hide, token_value, headers["X-HMAC-ACCESS-KEY"])
+        resp = _get_json(f"{self.base}/user/tspCode?{query}", headers, hide)
         return _check_resp(resp, hide=hide).get("data") or {}
 
 
@@ -829,10 +831,11 @@ class ZeekrClient:
         # warning it gives once it has read the garage.
         self.probe_summary: str = ""
         # The plain VIN of the car this client serves, once known - the
-        # adapter sets it, and so does a probe. Nothing sends it from here:
-        # the old route's calls take theirs as an argument, and the new one
-        # addresses the car by its token. But that gateway resolves the token
-        # to this VIN and could name it back, so error text leaves it out.
+        # adapter sets it, so does the setup flow where an entry signs in
+        # again, and so does a probe. Nothing sends it from here: the old
+        # route's calls take theirs as an argument, and the new one addresses
+        # the car by its token. But that gateway resolves the token to this
+        # VIN and could name it back, so error text leaves it out.
         self.vin: str = ""
 
     def hidden(self) -> tuple:
@@ -1013,7 +1016,7 @@ class ZeekrClient:
         Each call's errors carry its name (named_call)."""
         idaas = ZeekrIdaas(country=self.country_code, profile=self.profile)
         with named_call(CALL_TSP_CODE):
-            tsp = idaas.tsp_code(token_value)
+            tsp = idaas.tsp_code(token_value, hide=self.hidden())
             code = tsp.get("code")
             if not code:
                 raise ZeekrAuthError(
@@ -1027,7 +1030,7 @@ class ZeekrClient:
         old-platform session/secure -> self.hf_token (expiresIn ~2 days)."""
         idaas = ZeekrIdaas(country=self.country_code, profile=self.profile)
         with named_call(CALL_HF_CODE):
-            tsp2 = idaas.tsp_code(token_value, client_id=HF_CLIENT2)
+            tsp2 = idaas.tsp_code(token_value, client_id=HF_CLIENT2, hide=self.hidden())
             code2 = tsp2.get("code")
             if not code2:
                 raise ZeekrAuthError(

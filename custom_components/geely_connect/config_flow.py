@@ -220,7 +220,10 @@ def _zeekr_login_password(email: str, password: str, country: str,
     app's setup on a real device before this flow can see their vehicle.
     """
     token_value = ZeekrIdaas(country=country, profile=profile).login_by_email_password(email, password)
-    client = ZeekrClient(email="", password="", profile=profile)
+    # The address is for its errors to leave out: it quotes an answer's first
+    # 200 characters, and of an address cut there the flow's own masking would
+    # match nothing.
+    client = ZeekrClient(email=email, password="", profile=profile)
     # Thread the picked country through the tspCode + HF legs too - login_tsp
     # builds its own ZeekrIdaas from client.country_code, which otherwise
     # defaults to AU and would run the second half of login as AU.
@@ -832,6 +835,10 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 client = await self.hass.async_add_executor_job(
                     _zeekr_login_password, *login_args)
                 self._zeekr_client = client
+                if self._reauth_entry is not None:
+                    # For the garage reads' errors to leave out, as the
+                    # address is.
+                    client.vin = self._reauth_entry.data.get(CONF_VIN) or ""
                 self._zeekr_tokens = (client.access_token or "", client.refresh_token or "")
                 self._zeekr_hf_token = client.hf_token
                 self._zeekr_password = (user_input["password"]

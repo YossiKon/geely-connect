@@ -723,7 +723,8 @@ def test_login_helper_carries_the_local_profile_through_both_authentication_legs
         result = _REAL_LOGIN_HELPER(
             "owner@example.invalid", "fake-password", "ES", FAKE_PROFILE)
         idaas.assert_called_once_with(country="ES", profile=FAKE_PROFILE)
-        client.assert_called_once_with(email="", password="", profile=FAKE_PROFILE)
+        client.assert_called_once_with(
+            email="owner@example.invalid", password="", profile=FAKE_PROFILE)
         assert result.country_code == "ES"
         result.login_tsp.assert_called_once_with("fake-token")
 
