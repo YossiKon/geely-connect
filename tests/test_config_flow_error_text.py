@@ -375,6 +375,7 @@ def test_a_rejected_sign_in_names_its_call_and_a_refused_key_file_asks_for_the_k
     access key the answer names stays out of the log, in the session legs'
     "no code" errors too, which quote the answer's data."""
     from test_zeekr_europe import FAKE_PROFILE
+    _zeekr_flow()                        # skips the test without Home Assistant
     zc = load("zeekr_client")
     assert _REAL_LOGIN_HELPER.__name__ == "_zeekr_login_password", _REAL_LOGIN_HELPER
     file_key, built_in = FAKE_PROFILE.hmac_access_key, zc.HMAC_ACCESS_KEY

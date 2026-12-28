@@ -204,8 +204,8 @@ def test_a_second_setup_of_the_same_car_is_aborted_not_called_unreachable():
     unique id another flow holds with AbortFlow("already_in_progress"). On
     a one-car account that is raised inside the sign-in step, whose
     catch-all read it as a server out of reach and left the form up."""
-    from homeassistant.data_entry_flow import AbortFlow
     cf, flow = _flow()
+    from homeassistant.data_entry_flow import AbortFlow
     cf._zeekr_login_password = lambda e, p, c: _FakeClient()
     asyncio.run(flow.async_step_user({"platform": "zeekr"}))
     flow.hass.config_entries.flow.async_progress_by_handler = (

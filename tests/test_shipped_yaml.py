@@ -227,7 +227,10 @@ def _misplaced_variables(config):
 
 
 def _names_read(node):
-    from jinja2 import Environment, meta
+    try:
+        from jinja2 import Environment, meta
+    except ImportError:
+        skip("jinja2 not installed")
     env = Environment(extensions=["jinja2.ext.loopcontrols", "jinja2.ext.do"])
     env.filters, env.tests = _AnyName(env.filters), _AnyName(env.tests)
     names = set()

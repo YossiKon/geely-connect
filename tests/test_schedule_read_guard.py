@@ -539,6 +539,7 @@ def test_a_read_started_before_a_write_cannot_erase_it_on_late_completion():
 
 
 def test_refused_writes_do_not_protect_a_stale_local_copy():
+    _mod()                               # skips the test without Home Assistant
     from homeassistant.exceptions import HomeAssistantError
     for slot in (2, 6):
         for kind in ("start", "toggle"):

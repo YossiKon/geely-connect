@@ -3317,9 +3317,9 @@ def test_the_named_call_rules_flag_each_shape_they_name():
 def test_an_action_quotes_an_outside_error_without_the_session():
     """fire_control's error is shown where the action was called from, and
     an error raised outside the client was never scrubbed."""
+    m = _mod()
     from homeassistant.exceptions import HomeAssistantError
     quote, secret, words = _real_quoter()
-    m = _mod()
     api = _FakeApi()
     api.without_secrets = quote
 
@@ -3344,9 +3344,9 @@ def test_a_failed_trip_read_is_raised_without_its_chain():
     """The scheduled trip's read, failed by an error from outside the client,
     is quoted through it and raised without the chain that would print the
     raw text in a traceback."""
+    m = _mod()
     from homeassistant.exceptions import HomeAssistantError
     quote, secret, words = _real_quoter()
-    m = _mod()
     api = _FakeApi()
     api.without_secrets = quote
 

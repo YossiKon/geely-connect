@@ -323,27 +323,28 @@ def test_the_3d_card_asks_for_its_file_when_it_is_about_to_be_seen():
 
 def test_a_3d_card_whose_file_cannot_be_had_shows_the_car_from_above():
     """And tries again the next time it is put on the page, as after a restart
-    that finished a half-done update."""
+    that finished a half-done update. The card from above is whole, whatever
+    `hide:` says, and the dashboard is told its size, not the 3D card's."""
     missing = ["geely-card-3d.js"]
 
     def run(page, asked):
         said = []
         page.on("console", lambda m: said.append(m.text) if m.type == "warning" else None)
-        page.evaluate("() => { window.it = garage(); }")
+        page.evaluate("() => { window.it = garage({}, { hide: ['details'] }); }")
         page.wait_for_function("() => it.card", timeout=8000)
         first = page.evaluate("""() => [it.card.localName,
-            it.root().querySelector(".head .micro").textContent.trim()]""")
+            it.root().querySelector(".head .micro").textContent.trim(), it.el.getCardSize()]""")
         page.evaluate("() => it.set({ 'sensor.battery': ['47', { unit_of_measurement: '%' }] })")
         after = page.evaluate("() => it.root().querySelector('.head .micro').textContent.trim()")
         missing.clear()
         page.evaluate("() => { it.el.remove(); document.body.appendChild(it.el); }")
         page.wait_for_function(_READY, timeout=20000)
-        return first, after, page.evaluate("() => it.card.localName"), said
+        return first, after, page.evaluate("() => [it.card.localName, it.el.getCardSize()]"), said
 
     first, after, then, said = _browse(run, missing=missing)
-    assert first == ["geely-card-top", "61%"], first
+    assert first == ["geely-card-top", "61%", 10], first
     assert after == "47%", "the car from above must follow the car too"
-    assert then == "geely-car-3d", then
+    assert then == ["geely-car-3d", 7], then
     assert any("geely-card-3d: showing the car from above" in s for s in said), said
 
 
@@ -1213,9 +1214,10 @@ def test_a_line_of_the_3d_card_reads_in_order_in_a_right_to_left_page():
             out["two open, no range"] = drawnLines(it.root());
             const end = (el) => {
                 const r = document.createRange();
-                r.selectNodeContents(el.querySelector("bdi"));          // the letters, not their box
+                r.selectNodeContents(el.querySelector("bdi") || el);    // the letters, not their box
                 return el.getBoundingClientRect().right - r.getBoundingClientRect().right;
             };
+            it.el.style.fontFamily = "Arial,sans-serif";    // a wide font leaves no room
             out.short = [...it.root().querySelectorAll(".tile span, .tile b")].map((el) => [el.textContent, end(el)]);
             it.el.style.cssText = "display:block;width:328px;font-family:Arial,sans-serif";
             out.cut = cutLines(it.root().querySelector(".tiles"));

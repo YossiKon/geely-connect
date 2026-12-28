@@ -433,6 +433,7 @@ def _stop_mock(srv, tmpdir):
     zc.HF_GATEWAY = _ORIGINAL_HF_GATEWAY
     zc.ssl.create_default_context = _ORIGINAL_SSL_CTX
     srv.shutdown()
+    srv.server_close()
     for f in ("key.pem", "cert.pem"):
         try:
             os.remove(os.path.join(tmpdir, f))

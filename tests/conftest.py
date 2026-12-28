@@ -61,8 +61,14 @@ def load(module: str):
     sys.modules[name] = mod
     try:
         spec.loader.exec_module(mod)
-    except BaseException:
+    except BaseException as e:
         sys.modules.pop(name, None)
+        # A module that needs Home Assistant, in a checkout without it: the
+        # test cannot run here.
+        if isinstance(e, ModuleNotFoundError) and not have_homeassistant() \
+                and str(e.name).split(".")[0] == "homeassistant":
+            from run import skip
+            skip("homeassistant not installed")
         raise
     return mod
 

@@ -2960,7 +2960,7 @@ def test_a_line_too_long_for_its_place_is_cut_at_its_end_in_a_right_to_left_page
             strip.setConfig({});
             strip.hass = { ...window.mkHass({}), locale: arg.locale };
             const place = strip.shadowRoot.querySelector(".status"), text = document.createRange();
-            text.selectNodeContents(place.querySelector("bdi"));        // the letters, not their box
+            text.selectNodeContents(place.querySelector("bdi") || place);   // the letters, not their box
             const a = place.getBoundingClientRect(), b = text.getBoundingClientRect();
             short[dir] = [place.textContent, b.left - a.left, a.right - b.right];
             strip.remove();
@@ -5386,7 +5386,8 @@ def test_the_trunk_button_says_it_only_unlocks():
             "re-locks itself. if it does not lift, try the button on the trunk."), (tag, got["title"])
     for lang, ending in (("th", "ล็อกกลับเอง ถ้ายกไม่ขึ้น ลองกดปุ่มที่ท้ายรถ"),
                          ("it", "da solo. Se non si solleva, prova a premere il pulsante sul bagagliaio."),
-                         ("bg", "отново. Ако не се повдига, опитайте с бутона на багажника.")):
+                         ("bg", "отново. Ако не се повдига, опитайте с бутона на багажника."),
+                         ("pt", "trave de novo. Se não levantar, tente o botão no porta-malas.")):
         got = _mount_lang("geely-card", probe, lang)
         assert got is not None, lang
         assert got["title"].endswith(ending), (lang, got["title"])
@@ -6411,16 +6412,19 @@ def test_the_card_localizes_its_labels_to_the_frontend_language():
     English - the point of #68, since hass.localize() never reaches a card, so a
     label can only follow hass.locale.language if the card carries the strings
     itself. The Lock button label is the probe; the region suffix (th-TH) must
-    resolve the same as the bare language."""
+    resolve the same as the bare language: Home Assistant offers Portuguese as
+    pt and as pt-BR, and one table serves both."""
     lbl = '''el.shadowRoot.querySelector('[data-act="lock"] span').textContent'''
     en = _mount_lang("geely-card", lbl, "en")
     th = _mount_lang("geely-card", lbl, "th")
     th_region = _mount_lang("geely-card", lbl, "th-TH")   # suffix ignored
+    pt, pt_br = (_mount_lang("geely-card", lbl, lang) for lang in ("pt", "pt-BR"))
     unknown = _mount_lang("geely-card", lbl, "zz")         # -> English
     assert en == "Lock", en
     assert th and th != "Lock", ("th did not localize", th)
     assert not th.isascii(), ("th is not the Thai string", th)
     assert th_region == th, ("the region suffix was not stripped", th_region, th)
+    assert pt == pt_br == "Travar", (pt, pt_br)
     assert unknown == "Lock", ("an unknown language did not fall back", unknown)
 
 
@@ -7358,7 +7362,7 @@ def test_the_frunk_button_says_frunk_and_looks_unlike_the_trunk():
     assert not shares_a_stroke(got["icon"], got["trunkIcon"]), got
     label = """el.shadowRoot.querySelector('[data-act="frunk"] span').textContent"""
     for lang, word in (("th", "กระโปรงหน้า"), ("it", "Bagagliaio anteriore"),
-                       ("bg", "Преден багажник")):
+                       ("bg", "Преден багажник"), ("pt", "Porta-malas dianteiro")):
         assert _mount_lang("geely-card", label, lang, frunk="unknown") == word, lang
 
 

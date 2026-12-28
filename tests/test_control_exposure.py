@@ -44,6 +44,7 @@ def test_native_trip_entity_target_is_scoped_and_conflicts_never_send():
 
 
 def test_native_departure_blueprint_executes_real_ha_start_stop_and_refusals():
+    _need_ha()
     from homeassistant.components.blueprint.models import Blueprint, BlueprintInputs
     from homeassistant.components.blueprint.schemas import BLUEPRINT_SCHEMA
     from homeassistant.components.script.config import SCRIPT_ENTITY_SCHEMA
@@ -87,6 +88,7 @@ def test_native_departure_blueprint_executes_real_ha_start_stop_and_refusals():
 
 
 def test_departure_guard_uses_the_helpers_ha_zone_when_host_is_utc():
+    _need_ha()
     from homeassistant.components.blueprint.models import Blueprint, BlueprintInputs
     from homeassistant.components.blueprint.schemas import BLUEPRINT_SCHEMA
     from homeassistant.components.script.config import SCRIPT_ENTITY_SCHEMA

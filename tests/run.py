@@ -14,6 +14,7 @@ import importlib.util
 import os
 import sys
 import traceback
+import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -78,8 +79,10 @@ def main(argv: list[str]) -> int:
     return 1 if failed else 0
 
 
-class _Skip(Exception):
-    """Raised by a test that cannot run in this environment."""
+class _Skip(unittest.SkipTest):
+    """Raised by a test that cannot run in this environment. unittest's own
+    class, which pytest reports as a skip: an exception of this file's own
+    was a failure there."""
 
 
 # Exposed so test modules can `from run import skip`.

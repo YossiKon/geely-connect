@@ -327,9 +327,9 @@ def test_a_collection_without_get_info_is_loaded_the_old_way():
 def test_a_boot_that_beats_lovelace_retries_when_home_assistant_starts():
     """A config entry can be restored before lovelace is up. Without the
     retry the install stays on the racy path until the next restart."""
+    c = _cards()
     from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
     from homeassistant.core import CoreState
-    c = _cards()
     hass = _Hass(state=CoreState.starting)
     with _patched(c) as urls:
         asyncio.run(c.async_register_cards(hass))
@@ -368,10 +368,10 @@ def test_yaml_mode_says_out_loud_what_to_add_by_hand():
 
 
 def test_the_startup_retry_warns_when_it_also_comes_up_empty():
+    c = _cards()
     from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
     from homeassistant.core import CoreState
     import logging
-    c = _cards()
     hass = _Hass(state=CoreState.starting)
     seen = []
 
@@ -394,8 +394,8 @@ def test_the_startup_retry_warns_when_it_also_comes_up_empty():
 
 
 def test_a_running_instance_does_not_schedule_a_retry():
-    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
     c = _cards()
+    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
     hass = _Hass()
     with _patched(c):
         asyncio.run(c.async_register_cards(hass))
@@ -762,8 +762,8 @@ def test_home_assistant_takes_both_routes():
     """The stand-in for Home Assistant's http server above takes any view. The
     real one is stricter: aiohttp refuses a route it has already, or a name it
     cannot use, and a refusal here would cost all six cards their route."""
-    from aiohttp import web
     cards = _cards()
+    from aiohttp import web
     app = web.Application()
     for view in (cards.GeelyCardView(), cards.GeelyCard3DView()):
         app.router.add_route("get", view.url, view.get, name=view.name)
