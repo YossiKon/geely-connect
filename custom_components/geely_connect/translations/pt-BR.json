@@ -55,12 +55,15 @@
       }
     },
     "error": {
+      "other_account": "Esta entrada foi criada com o endereço mostrado aqui, e não com o que você digitou. Faça login com o endereço mostrado aqui ou remova a entrada e adicione o veículo novamente.",
       "send_code_failed": "Falha ao enviar o código por e-mail. Tente novamente em um minuto.",
       "captcha_unreachable": "O Home Assistant não conseguiu acessar o servidor de captcha da Geely (captcha4.geely.com). A configuração é executada a partir da máquina do Home Assistant, este host fica na China continental - verifique se sua rede ou DNS não está bloqueando o acesso (listas de bloqueio do Pi-hole/AdGuard e/ou filtros geográficos do roteador) e tente novamente.",
       "network_unreachable": "O Home Assistant não conseguiu acessar a plataforma Geely EM (zeekrlife.com). Verifique a rede e tente novamente.",
-      "invalid_code": "O código não foi aceito. Ele pode ter expirado (os códigos são de uso único).",
+      "no_answer": "O servidor da Geely não deu uma resposta que o Home Assistant pudesse usar. O log informa a causa. Verifique a rede e envie novamente o mesmo código. Se ele for recusado, feche este formulário e comece de novo para receber outro código.",
+      "invalid_code": "O código não foi aceito. Ele pode ter expirado (os códigos são de uso único). Verifique-o ou feche este formulário e comece de novo para receber outro código.",
       "invalid_credentials": "O e-mail ou a senha não foram aceitos. Se a sua conta é nova no aplicativo da Geely, abra primeiro o aplicativo no seu celular e conclua a configuração lá (onde você definirá sua senha e vinculará o veículo) e tente novamente.",
       "no_vehicles": "Login efetuado com sucesso, mas nenhum veículo foi encontrado nesta conta. Abra o novo aplicativo da Geely no seu celular e certifique-se de que seu veículo está vinculado, depois tente novamente.",
+      "not_on_this_backend": "O código foi aceito, mas o seu veículo não está na lista da plataforma existente da Geely. Feche este formulário e comece de novo. Se o veículo aparece no novo aplicativo da Geely, escolha desta vez \"New Geely EM app platform\". Se não aparece, primeiro vincule-o à sua conta nesse aplicativo.",
       "unknown": "Algo deu errado. Verifique os logs.",
       "eu_app_keys_required": "As chaves do aplicativo europeu estão ausentes ou inválidas. Coloque seu próprio arquivo geely_eu_app_keys.json no diretório de configuração do Home Assistant e tente novamente. Consulte docs/LOCAL-EU-KEYS.md."
     },

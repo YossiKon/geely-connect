@@ -17,6 +17,7 @@ import logging
 import os
 import re
 import time
+import unicodedata
 from typing import Any
 
 import voluptuous as vol
@@ -124,6 +125,15 @@ _TIRE_UNIQUE_ID_KEYS = (
 )
 
 
+# How long after a code was sent a form opened again still asks for it, in
+# seconds. Later, the code has most likely run out, or never came.
+_CODE_WAIT = 600
+
+# The most of an answer that a log line quotes, in characters. The cut comes
+# after the masking: one through a value leaves a part that nothing matches.
+_SAID_MAX = 500
+
+
 def _valid_vin(vin: Any) -> bool:
     return isinstance(vin, str) and bool(_VIN_RE.match(vin))
 
@@ -143,6 +153,14 @@ class _LegacyProvisionError(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+def _plain_code(typed: str) -> str:
+    """The emailed code as Geely sent it: its letters and digits alone, the
+    digits written 0 to 9. One copied out of a message can bring a space
+    along, or the unseen marks that keep a number in order in right-to-left
+    text, and a keyboard set to Arabic or Thai can write digits of its own."""
+    return "".join(str(unicodedata.decimal(c, c)) for c in typed if c.isalnum())
 
 
 def _storage_paths(hass, vin: str) -> tuple[str, str]:
@@ -231,6 +249,11 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # garage listed: what without_secrets() hides besides the above.
         self._otp: str | None = None
         self._vins: list[str] = []
+        # The code the session above was opened with, and the time, on the
+        # monotonic clock, up to which the last one sent is waited for
+        # (async_step_code).
+        self._spent_code: str | None = None
+        self._code_until: float = 0.0
         self._vehicles: list[dict] = []
         # The picker's opaque keys and the car each one stands for, as the
         # form last showed them (_picker_choices).
@@ -317,6 +340,15 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             self._country_code = user_input[CONF_COUNTRY_CODE].strip().upper()
             self._pressure_unit = user_input.get(CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT)
             self._poll_mode = user_input.get(CONF_POLL_MODE, DEFAULT_POLL_MODE)
+            if self._reauth_account_mismatch():
+                # Before a captcha is solved and a code sent for an account
+                # that would be turned away with the code in hand. The form
+                # comes back with the entry's own address: an abort would
+                # take a re-authentication's prompt away over a slip in
+                # typing, and nothing asks again by itself.
+                self._email = None
+                errors[CONF_EMAIL] = "other_account"
+        if user_input is not None and not errors:
             # Reuse the install's fingerprint on re-auth so the server
             # doesn't see this as a new device on every refresh.
             if self._reauth_entry is not None:
@@ -343,11 +375,17 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 quote_failure(_LOGGER, self, e, "send-otp")
                 errors["base"] = "send_code_failed"
             else:
-                if resp.get("code") and resp.get("code") != 10000000:
-                    _LOGGER.warning("OTP send response: %s",
-                                    self.without_secrets(geely_api.redact(resp)))
+                # As cidpsso_send_otp() tells them apart: a gateway's own
+                # error in JSON has no code, and nothing was sent.
+                if not resp.get("success") and resp.get("code") != 10000000:
+                    _LOGGER.warning("OTP send response: %s", self.without_secrets(
+                        geely_api.redact(resp))[:_SAID_MAX])
                     errors["base"] = "send_code_failed"
                 else:
+                    # A new code, perhaps to another address: the session an
+                    # earlier one opened is not this one's.
+                    self._spent_code = None
+                    self._code_until = time.monotonic() + _CODE_WAIT
                     return await self.async_step_code()
 
         # Pre-fill the form. Home Assistant does not carry submitted values
@@ -371,102 +409,157 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_COUNTRY_CODE,
                     default=defaults.get(CONF_COUNTRY_CODE) or DEFAULT_COUNTRY_CODE,
                 ): vol.In(COUNTRY_CHOICES),
-                vol.Required(CONF_PRESSURE_UNIT, default=DEFAULT_PRESSURE_UNIT): vol.In(PRESSURE_UNITS),
-                vol.Required(CONF_POLL_MODE, default=DEFAULT_POLL_MODE): vol.In(POLL_MODES),
+                vol.Required(CONF_PRESSURE_UNIT, default=self._pressure_unit): vol.In(PRESSURE_UNITS),
+                vol.Required(CONF_POLL_MODE, default=self._poll_mode): vol.In(POLL_MODES),
             }),
             errors=errors,
         )
 
     # ---- Step 2: enter OTP, login, fetch vehicles, provision cert ----
 
+    async def _sign_in(self, code: str) -> dict[str, str]:
+        """Exchange the emailed code for a session. Returns the form's
+        errors: none once the session is held."""
+        self._otp = code
+        try:
+            login_resp = await self.hass.async_add_executor_job(
+                lambda: geely_api.cidpsso_login(
+                    self._email, code, self._country_code,
+                    idfa=self._idfa, idfv=self._idfv,
+                )
+            )
+        except Exception as e:  # noqa: BLE001 - logged, shown as a key
+            # No answer came, or none that could be read: nobody refused the
+            # code, and a form that said so sent its owner after a new one.
+            quote_failure(_LOGGER, self, e, "login")
+            return {"base": "no_answer"}
+        if not isinstance(login_resp, dict) or "code" not in login_resp:
+            # JSON, and not the login's: a gateway's own error. One that is no
+            # object is named by its type, since nothing says what it holds.
+            what = (login_resp if isinstance(login_resp, dict)
+                    else f"a {type(login_resp).__name__}, not an object")
+            _LOGGER.error("login: an answer that is not the login's: %s",
+                          self.without_secrets(geely_api.redact(what))[:_SAID_MAX])
+            return {"base": "no_answer"}
+        if login_resp.get("code") != 10000000:
+            _LOGGER.warning("login resp: %s", self.without_secrets(
+                geely_api.redact(login_resp))[:_SAID_MAX])
+            return {"code": "invalid_code"}
+        data = login_resp.get("data")
+        data = data if isinstance(data, dict) else {}
+        token, user_id = data.get("token"), data.get("userId") or data.get("id")
+        if not token or not user_id:
+            # The form points at the log.
+            _LOGGER.error("the login was accepted, but its answer held no %s",
+                          "user id" if token else "session token")
+            return {"base": "unknown"}
+        if not _valid_user_id(user_id):
+            # SECURITY: user_id is interpolated into request paths;
+            # reject anything outside a strict identifier charset.
+            _LOGGER.error("server returned a malformed user_id; aborting")
+            return {"base": "unknown"}
+        self._cidpsso_token, self._user_id, self._spent_code = token, user_id, code
+        return {}
+
     async def async_step_code(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        if user_input is None and time.monotonic() >= self._code_until:
+            # Home Assistant keeps a re-authentication when its form is
+            # closed, and opens it again at the step it stood at. The code
+            # was refused, or is old, or its form said to pick the other
+            # platform: this step has no way to another code, nor to that.
+            return await self.async_step_legacy()
         errors: dict[str, str] = {}
         if user_input is not None:
-            self._otp = user_input["code"]
-            try:
-                login_resp = await self.hass.async_add_executor_job(
-                    lambda: geely_api.cidpsso_login(
-                        self._email, user_input["code"], self._country_code,
-                        idfa=self._idfa, idfv=self._idfv,
+            code = _plain_code(user_input["code"])
+            # A code opens one session. Where the sign-in went through and
+            # the garage did not give the car, the same code goes on with the
+            # session it opened: sent again, it would be called wrong.
+            held = code == self._spent_code
+            if not held:
+                errors = await self._sign_in(code)
+            if not errors:
+                # Fetch vehicles, drop ones already configured. Only keep
+                # entries whose VIN passes strict validation (SECURITY:
+                # the VIN reaches the filesystem and the raw request line).
+                try:
+                    all_v_raw = await self.hass.async_add_executor_job(
+                        lambda: geely_api.list_vehicles(
+                            self._cidpsso_token, self._user_id,
+                            self._country_code,
+                            idfa=self._idfa, idfv=self._idfv,
+                            empty_level=logging.WARNING,
+                        )
                     )
-                )
-            except Exception as e:  # noqa: BLE001 - logged, shown as a key
-                quote_failure(_LOGGER, self, e, "login")
-                errors["code"] = "invalid_code"
-            else:
-                if login_resp.get("code") != 10000000:
-                    _LOGGER.warning("login resp: %s",
-                                    self.without_secrets(geely_api.redact(login_resp)))
-                    errors["code"] = "invalid_code"
+                    all_v = [v for v in (all_v_raw or []) if _valid_vin(v.get("vin"))]
+                    self._vins = [v["vin"] for v in all_v]
+                    # Counts, not records (VIN). Before this the empty
+                    # case set its error with no log at all, so an
+                    # owner with DEBUG on had nothing to go on (#32).
+                    _LOGGER.debug(
+                        "vehicle discovery: %d record(s) returned, "
+                        "%d with a valid VIN",
+                        len(all_v_raw or []), len(all_v))
+                    if all_v_raw and not all_v:
+                        _LOGGER.error("all vehicles had malformed VINs; aborting")
+                except geely_api.GeelyAuthError as e:
+                    # A session held since an earlier submit has run out, and
+                    # the code has to be sent again. One opened a moment ago
+                    # has not: its account may be one that moved (below).
+                    quote_failure(_LOGGER, self, e, "list_vehicles")
+                    self._spent_code = None
+                    errors["base"] = "no_answer" if held else "not_on_this_backend"
+                except Exception as e:  # noqa: BLE001 - logged, shown as a key
+                    quote_failure(_LOGGER, self, e, "list_vehicles")
+                    errors["base"] = "no_answer"
                 else:
-                    data = login_resp.get("data") or {}
-                    self._cidpsso_token = data.get("token")
-                    self._user_id = data.get("userId") or data.get("id")
-                    if not self._cidpsso_token or not self._user_id:
-                        errors["base"] = "unknown"
-                    elif not _valid_user_id(self._user_id):
-                        # SECURITY: user_id is interpolated into request paths;
-                        # reject anything outside a strict identifier charset.
-                        _LOGGER.error("server returned a malformed user_id; aborting")
-                        errors["base"] = "unknown"
-                    else:
-                        # Fetch vehicles, drop ones already configured. Only keep
-                        # entries whose VIN passes strict validation (SECURITY:
-                        # the VIN reaches the filesystem and the raw request line).
-                        try:
-                            all_v_raw = await self.hass.async_add_executor_job(
-                                lambda: geely_api.list_vehicles(
-                                    self._cidpsso_token, self._user_id,
-                                    self._country_code,
-                                    idfa=self._idfa, idfv=self._idfv,
-                                )
-                            )
-                            all_v = [v for v in (all_v_raw or []) if _valid_vin(v.get("vin"))]
-                            self._vins = [v["vin"] for v in all_v]
-                            # Counts, not records (VIN). Before this the empty
-                            # case set no_vehicles with no log at all, so an
-                            # owner with DEBUG on had nothing to go on (#32).
-                            _LOGGER.debug(
-                                "vehicle discovery: %d record(s) returned, "
-                                "%d with a valid VIN",
-                                len(all_v_raw or []), len(all_v))
-                            if all_v_raw and not all_v:
-                                _LOGGER.error("all vehicles had malformed VINs; aborting")
-                        except Exception as e:  # noqa: BLE001 - logged, shown as a key
-                            quote_failure(_LOGGER, self, e, "list_vehicles")
-                            errors["base"] = "no_vehicles"
+                    # A garage without the car can be an account that moved to
+                    # the new Geely app: it signs in here still, and its car
+                    # is on the other backend (#53, #112). The form says which
+                    # platform to pick then.
+                    #
+                    # Reauth: update THIS entry's token, don't filter
+                    # the entry's own VIN out (otherwise we'd see
+                    # "all_configured" and the token never refreshes).
+                    if all_v_raw and not all_v:
+                        errors["base"] = "unknown"       # said in the log above
+                    elif self._reauth_entry is not None:
+                        target_vin = self._reauth_entry.data.get(CONF_VIN)
+                        matching = next(
+                            (v for v in all_v if v.get("vin") == target_vin),
+                            None,
+                        )
+                        if matching is None:
+                            errors["base"] = "not_on_this_backend"
                         else:
-                            # Reauth: update THIS entry's token, don't filter
-                            # the entry's own VIN out (otherwise we'd see
-                            # "all_configured" and the token never refreshes).
-                            if self._reauth_entry is not None:
-                                target_vin = self._reauth_entry.data.get(CONF_VIN)
-                                matching = next(
-                                    (v for v in all_v if v.get("vin") == target_vin),
-                                    None,
-                                )
-                                if matching is None:
-                                    errors["base"] = "no_vehicles"
-                                else:
-                                    return await self._finish_with_vehicle(matching)
-                            else:
-                                existing = _already_configured_vins(self.hass)
-                                self._vehicles = [
-                                    v for v in all_v
-                                    if v.get("vin") and v.get("vin") not in existing
-                                ]
-                                if not self._vehicles and not all_v:
-                                    errors["base"] = "no_vehicles"
-                                elif not self._vehicles:
-                                    return self.async_abort(reason="all_configured")
-                                elif len(self._vehicles) == 1:
-                                    return await self._finish_with_vehicle(self._vehicles[0])
-                                else:
-                                    return await self.async_step_pick_vehicle()
+                            return await self._finish_with_vehicle(matching)
+                    else:
+                        existing = _already_configured_vins(self.hass)
+                        self._vehicles = [
+                            v for v in all_v
+                            if v.get("vin") and v.get("vin") not in existing
+                        ]
+                        if not self._vehicles and not all_v:
+                            errors["base"] = "not_on_this_backend"
+                        elif not self._vehicles:
+                            return self.async_abort(reason="all_configured")
+                        elif len(self._vehicles) == 1:
+                            return await self._finish_with_vehicle(self._vehicles[0])
+                        else:
+                            return await self.async_step_pick_vehicle()
 
+        # Home Assistant empties the field when a form comes back with an
+        # error. A code nobody refused is put back, for the next try.
+        again = code if errors and "code" not in errors else None
+        if errors:
+            # Closed now and opened again, the flow starts over - but where
+            # the same code is to be submitted once more, which is waited for
+            # as a new one is.
+            self._code_until = (time.monotonic() + _CODE_WAIT
+                                if errors.get("base") == "no_answer" else 0.0)
         return self.async_show_form(
             step_id="code",
-            data_schema=vol.Schema({vol.Required("code"): str}),
+            data_schema=vol.Schema({
+                vol.Required("code", default=again or vol.UNDEFINED): str}),
             errors=errors,
             description_placeholders={"email": self._email or ""},
         )
@@ -617,12 +710,7 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             # labelled with one address while it operates as another. Requiring
             # the VIN to exist in the new account does not catch this: a second
             # household account normally lists the same car.
-            previous_email = self._reauth_entry.data.get(CONF_EMAIL) or ""
-            if previous_email and (self._email or "").lower() != previous_email.lower():
-                _LOGGER.error(
-                    "re-authentication used a different Geely account than the "
-                    "one this entry was created with; aborting"
-                )
+            if self._reauth_account_mismatch():
                 return self.async_abort(reason="reauth_account_mismatch")
 
             new_data = dict(self._reauth_entry.data)
@@ -727,9 +815,11 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             email = user_input[CONF_EMAIL].strip().lower()
             self._email = email
-            if self._reauth_account_mismatch():
-                return self.async_abort(reason="reauth_account_mismatch")
             self._zeekr_region = user_input.get(CONF_ZEEKR_REGION, self._zeekr_region)
+            if self._reauth_account_mismatch():
+                # The form again, not an abort: see async_step_legacy.
+                errors[CONF_EMAIL] = "other_account"
+        if user_input is not None and not errors:
             self._country_code = user_input[CONF_COUNTRY_CODE].strip().upper()
             self._pressure_unit = user_input.get(CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT)
             self._poll_mode = user_input.get(CONF_POLL_MODE, DEFAULT_POLL_MODE)
@@ -850,6 +940,15 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT)
             defaults[CONF_POLL_MODE] = self._reauth_entry.data.get(
                 CONF_POLL_MODE, DEFAULT_POLL_MODE)
+        if user_input is not None:
+            # Home Assistant carries nothing over an error. What was
+            # submitted is given back, but for the password and an address
+            # refused above; the box that keeps the password came back
+            # ticked for somebody who had cleared it.
+            defaults.update({key: user_input[key] for key in (
+                CONF_EMAIL, CONF_COUNTRY_CODE, CONF_PRESSURE_UNIT,
+                CONF_POLL_MODE, CONF_STORE_PASSWORD)
+                if key in user_input and key not in errors})
         return self.async_show_form(
             step_id="zeekr_login",
             data_schema=vol.Schema({
@@ -857,7 +956,8 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     vol.In(ZEEKR_REGION_LABELS),
                 vol.Required(CONF_EMAIL, default=defaults.get(CONF_EMAIL, "")): str,
                 vol.Required("password"): str,
-                vol.Optional(CONF_STORE_PASSWORD, default=True): bool,
+                vol.Optional(CONF_STORE_PASSWORD,
+                             default=defaults.get(CONF_STORE_PASSWORD, True)): bool,
                 vol.Required(
                     CONF_COUNTRY_CODE,
                     default=defaults.get(CONF_COUNTRY_CODE) or DEFAULT_COUNTRY_CODE,
@@ -909,13 +1009,16 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     def _reauth_account_mismatch(self) -> bool:
-        """Reject another account before garage probing or token derivation."""
+        """True, and a line in the log, where the address signed in with is
+        not the entry's: asked before a code is sent, before a garage is read
+        and before an entry is written. An entry with no address stored
+        takes any."""
         previous_email = (self._reauth_entry.data.get(CONF_EMAIL) or ""
                           if self._reauth_entry is not None else "")
         if previous_email and (self._email or "").lower() != previous_email.lower():
             _LOGGER.error(
                 "re-authentication used a different Geely account than the "
-                "one this entry was created with; aborting")
+                "one this entry was created with; refused")
             return True
         return False
 

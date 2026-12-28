@@ -2525,7 +2525,7 @@ def cidpsso_send_otp(email: str, country_code: str = "GB", *,
         }
         r = s.post(f"{LOGIN_HOST}/cidpsso/captcha/v3/getCaptcha",
                    headers=headers, json=body, timeout=20)
-        resp = r.json()
+        resp = _json(r)
         if resp.get("success") or resp.get("code") == 10000000:
             return resp
         # A refusal can name in its own words what it was sent. The captcha's
@@ -2541,6 +2541,15 @@ def cidpsso_send_otp(email: str, country_code: str = "GB", *,
     if last_response is not None:
         return last_response
     raise RuntimeError(f"captcha solver failed all {max_attempts} attempts: {last_error}")
+
+
+def _json(r) -> Any:
+    """An answer's JSON. What is none - a gateway's error page - is named by
+    its HTTP status: the parser's own words are of a line and a column."""
+    try:
+        return r.json()
+    except ValueError:
+        raise ValueError(f"HTTP {r.status_code}, and no JSON in the answer") from None
 
 
 def cidpsso_login(email: str, otp: str, country_code: str = "GB", *,
@@ -2560,12 +2569,31 @@ def cidpsso_login(email: str, otp: str, country_code: str = "GB", *,
                headers=_ios_headers(country_code=country_code,
                                     idfa=idfa, idfv=idfv),
                json=body, timeout=20)
-    return r.json()
+    return _json(r)
+
+
+def _answer_code(j: dict) -> str:
+    """An answer's code for a log line: a number or a short word, as Geely's
+    are, and its type for anything else, whose words are not known."""
+    code = j.get("code")
+    if isinstance(code, int) or (
+            isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,12}", code)):
+        return f"code {code}"
+    return f"code of type {type(code).__name__}"
+
+
+def _listed(j: dict) -> list[dict]:
+    """The cars in a vehicle list's answer. A `data` that is no list holds
+    none, and what is no record is left out: the read at start-up looks into
+    each of them outside its guard."""
+    data = j.get("data")
+    return [v for v in data if isinstance(v, dict)] if isinstance(data, list) else []
 
 
 def list_vehicles(cidpsso_token: str, user_id: str | None = None,
                   country_code: str = "GB", *,
-                  idfa: str | None = None, idfv: str | None = None) -> list[dict]:
+                  idfa: str | None = None, idfv: str | None = None,
+                  empty_level: int = logging.DEBUG) -> list[dict]:
     """List vehicles for the logged-in account. Returns the `data` list
     from /cidpcar/vehicleOwner/v2/controlCars.
 
@@ -2579,14 +2607,21 @@ def list_vehicles(cidpsso_token: str, user_id: str | None = None,
     today cannot reach it: a non-empty v2 reply is authoritative and returns
     immediately. The cost of the fallback is one extra request during setup for
     an account that genuinely owns no cars, which is the case that fails anyway.
+
+    Where neither lists a car, a session the first of them refused, and an
+    answer of its that is no vehicle list at all, are raised as such, not
+    returned as a garage without cars. Otherwise one line at `empty_level`
+    says what each of them answered. Setup asks for a level that a default
+    install shows; the read at start-up, which asks again at every start,
+    does not.
     """
     s = _legacy_session()
     headers = _ios_headers(token=cidpsso_token, user_id=user_id,
                            country_code=country_code, idfa=idfa, idfv=idfv)
     r = s.get(f"{APP_HOST}/cidpcar/vehicleOwner/v2/controlCars",
               headers=headers, timeout=20)
-    j = r.json()
-    vehicles = j.get("data") or []
+    j, status = _json(r), r.status_code
+    vehicles = _listed(j)
     # Counts only - never the records, which carry the VIN. This is the trail a
     # "no vehicles" setup failure left nothing of before (#32): an owner with
     # DEBUG on saw the error and no reason for it.
@@ -2600,13 +2635,26 @@ def list_vehicles(cidpsso_token: str, user_id: str | None = None,
         _LOGGER.debug("v2 empty; trying the APAC v1/listControlCars fallback")
         r = s.get(f"{APAC_APP_HOST}/cidpcar/vehicleOwner/v1/listControlCars",
                   headers=headers, timeout=20)
-        fb = r.json().get("data") or []
+        k = _json(r)
+        fb = _listed(k)
         _LOGGER.debug("APAC v1/listControlCars fallback returned %d record(s)",
                       len(fb))
-        return fb
+        if fb:
+            return fb
+        there = _answer_code(k)
     except Exception as e:  # noqa: BLE001
         # A dead fallback must not turn "you own no cars" into a stack trace:
-        # the caller's empty-list path already says the right thing.
+        # the caller's empty-list path says that no car was listed.
         _LOGGER.debug("APAC vehicle-list fallback failed: %s", hide_values(
             str(e), (cidpsso_token, user_id, idfa, idfv)))
-        return []
+        there = f"no answer ({type(e).__name__})"
+    here = _answer_code(j)
+    if _is_auth_failure(j):
+        raise GeelyAuthError(f"the vehicle list refused the session: {here}")
+    if ("code" not in j and "data" not in j) or not isinstance(j.get("data") or [], list):
+        # JSON, and not the list's: a gateway's own error, or cars in a shape
+        # not known here.
+        raise ValueError(f"HTTP {status}, and an answer that is not the vehicle list's")
+    _LOGGER.log(empty_level, "no vehicle listed for this account: "
+                "v2/controlCars %s, APAC v1/listControlCars %s", here, there)
+    return []

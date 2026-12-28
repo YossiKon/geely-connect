@@ -153,7 +153,7 @@ def test_a_failed_or_refused_login_is_logged_without_the_code_or_the_address():
     with _patched(api, cidpsso_login=_raising(RuntimeError, EMAIL, OTP, IDFA)), \
             _captured(cf._LOGGER) as log:
         res = asyncio.run(flow.async_step_code({"code": OTP}))
-    assert res["errors"]["code"] == "invalid_code", res
+    assert res["errors"] == {"base": "no_answer"}, res
     _left_out(api, log, (EMAIL, OTP, IDFA))
     _one(log, "login failed (RuntimeError at config_flow.py:")
 
@@ -174,7 +174,7 @@ def test_a_failed_garage_read_is_logged_without_the_session():
                   list_vehicles=_raising(RuntimeError, TOKEN, USER_ID, EMAIL, IDFV)), \
             _captured(cf._LOGGER) as log:
         res = asyncio.run(flow.async_step_code({"code": OTP}))
-    assert res["errors"]["base"] == "no_vehicles", res
+    assert res["errors"] == {"base": "no_answer"}, res
     _left_out(api, log, (TOKEN, USER_ID, EMAIL, IDFV))
     _one(log, "list_vehicles failed (RuntimeError at config_flow.py:")
 
@@ -193,7 +193,7 @@ def test_a_token_a_transport_refuses_is_logged_in_neither_half():
                   list_vehicles=_REAL_LIST_VEHICLES), \
             _captured(cf._LOGGER) as log:
         res = asyncio.run(flow.async_step_code({"code": OTP}))
-    assert res["errors"]["base"] == "no_vehicles", res
+    assert res["errors"] == {"base": "no_answer"}, res
     line = _one(log, "list_vehicles failed (requests.exceptions.InvalidHeader at ")
     assert "in header value: " in line, line
     assert head not in line and tail not in line, line

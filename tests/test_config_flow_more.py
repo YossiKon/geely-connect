@@ -5,10 +5,16 @@ the options flow, driven through the real classes with the network calls
 stubbed - the same harness pattern as test_config_flow.py.
 """
 import asyncio
+import glob
 import hashlib
+import json
+import logging
+import os
+import time
 import types
+from unittest.mock import patch
 
-from conftest import FAKE_VIN, have_homeassistant, load, picker_key
+from conftest import FAKE_VIN, PKG, have_homeassistant, load, picker_key
 from run import skip
 
 EMAIL = "owner@example.com"
@@ -75,6 +81,7 @@ def _vehicle(vin=FAKE_VIN, **over):
 
 def _prime(flow):
     """The state async_step_user would have left behind."""
+    flow._code_until = float("inf")
     flow._email = EMAIL
     flow._country_code = "GB"
     flow._idfa, flow._idfv = "A", "V"
@@ -148,6 +155,32 @@ def test_reauth_reuses_the_stored_install_fingerprint_for_the_otp():
     )
 
 
+def test_reauth_with_another_address_stops_before_a_code_is_sent():
+    """It was turned away with the code in hand, after a captcha and a mail.
+    The form comes back with the entry's address and says so: an abort would
+    take the prompt away over a slip in typing. The entry's own address goes
+    on, in any letter case, and an entry that holds none takes any."""
+    asked = []
+
+    def _reauth(entry, email):
+        cf, flow = _flow()
+        cf.geely_api.cidpsso_send_otp = lambda email, *a, **k: (
+            asked.append(email) or {"code": 10000000})
+        flow._reauth_entry = entry
+        return asyncio.run(flow.async_step_user(
+            {**USER_FORM, "email": email, "country_code": "NZ"}))
+
+    res = _reauth(_Entry(), "another@example.com")
+    assert res["type"] == "form" and res["step_id"] == "user", res
+    assert res["errors"] == {"email": "other_account"} and asked == [], (res, asked)
+    given = {str(k): k.default() for k in res["data_schema"].schema}
+    assert given["email"] == EMAIL and given["country_code"] == "NZ", given
+    for entry, email in ((_Entry(), EMAIL.upper()), (_Entry(email=""), "any@example.com"),
+                         (_Entry(email=None), "any@example.com")):
+        res = _reauth(entry, email)
+        assert res["step_id"] == "code" and asked.pop() == email and asked == [], (res, asked)
+
+
 def test_the_reauth_entry_point_loads_the_entry_and_prefills_the_form():
     cf, flow = _flow()
     entry = _Entry()
@@ -174,35 +207,226 @@ def test_the_code_form_renders_before_any_input():
     assert res["errors"] == {}
 
 
-def test_a_login_exception_reads_as_invalid_code():
+def _put_back(res):
+    """The code a returned form holds already, None where its field is empty."""
+    (field,) = res["data_schema"].schema
+    given = getattr(field, "default", None)
+    return given() if callable(given) else None
+
+
+def test_a_login_that_got_no_answer_is_not_called_a_wrong_code():
+    """A timeout, a refused certificate and an error page all read as "That
+    code wasn't accepted. It may have expired", so a code nobody had looked
+    at was thrown away for a new captcha and a new code. The code is back in
+    its field, and the same one signs in once the server answers."""
     cf, flow = _flow()
     _prime(flow)
+    sent = []
 
-    def _boom(*a, **k):
-        raise RuntimeError("timeout")
+    def _login(email, code, country, **k):
+        sent.append(code)
+        if len(sent) == 1:
+            raise RuntimeError("timeout")
+        return _login_ok()
 
-    cf.geely_api.cidpsso_login = _boom
+    cf.geely_api.cidpsso_login = _login
+    cf.geely_api.list_vehicles = lambda *a, **k: [_vehicle()]
+    cf.geely_api.provision_user_cert = lambda **kw: None
     res = asyncio.run(flow.async_step_code({"code": "123456"}))
     assert res["type"] == "form" and res["step_id"] == "code"
-    assert res["errors"]["code"] == "invalid_code"
+    assert res["errors"] == {"base": "no_answer"} and _put_back(res) == "123456", res
+    res = asyncio.run(flow.async_step_code({"code": "123456"}))
+    assert res["type"] == "create_entry" and sent == ["123456"] * 2, (res, sent)
+
+
+def test_an_answer_that_is_not_the_logins_is_not_called_a_wrong_code():
+    """A gateway's own error can be JSON too. An object of its own read as a
+    refusal of the code, and one that is no object left the step as an
+    exception. The log quotes the object, short, and names the rest by type."""
+    for answer, said in (({"status": 503, "error": "Service Unavailable"}, "Service Unavailable"),
+                         ({"error": "x" * 5000}, "x" * 400), (None, "a NoneType, not an object"),
+                         ([], "a list, not an object"), ("down", "a str, not an object"),
+                         (7, "a int, not an object")):
+        cf, flow = _flow()
+        _prime(flow)
+        cf.geely_api.cidpsso_login = lambda *a, **k: answer
+        with patch.object(cf._LOGGER, "error") as error:
+            res = asyncio.run(flow.async_step_code({"code": "123456"}))
+        assert res["type"] == "form" and res["step_id"] == "code", res
+        assert res["errors"] == {"base": "no_answer"} and _put_back(res) == "123456", res
+        (call,) = error.call_args_list
+        line = call.args[0] % call.args[1:]
+        assert line.startswith("login: an answer that is not the login's: "), line
+        assert said in line and len(line) < 600 and "down" not in line, line
+
+
+def test_a_long_refusal_is_cut_short_after_what_it_names_is_masked():
+    """A cut through a value would leave a part of it that nothing masks."""
+    cf, flow = _flow()
+    lead = "x" * (cf._SAID_MAX - len("{'code': 40001, 'message': '") - 5)
+    cf.geely_api.cidpsso_login = cf.geely_api.cidpsso_send_otp = lambda *a, **k: {
+        "code": 40001, "message": f"{lead}{EMAIL} {'y' * 5000}"}
+    for step, given, errors, head in (
+            (flow.async_step_user, dict(USER_FORM), {"base": "send_code_failed"},
+             "OTP send response: "),
+            (flow.async_step_code, {"code": "123456"}, {"code": "invalid_code"}, "login resp: ")):
+        with patch.object(cf._LOGGER, "warning") as warning:
+            res = asyncio.run(step(given))
+        assert res["errors"] == errors, res
+        (call,) = warning.call_args_list
+        line = call.args[0] % call.args[1:]
+        assert line.startswith(head + "{'code': 40001, ") and line.endswith("xXXXXX"), line[-40:]
+        assert len(line) == len(head) + cf._SAID_MAX, len(line)
+
+
+def test_a_closed_form_that_said_to_start_again_opens_at_the_first_step():
+    """Home Assistant keeps a re-authentication when its form is closed, and
+    opens it again at the step it stood at: asked for its form with no input.
+    That was the code step for good, with no way to a new code or to the
+    other platform, which is what the form had told its owner to go for. Nor
+    was there one where the mail never came: ten minutes on, a form opened
+    again is the first one too."""
+    refused = {"code": 40001}
+    broken = {"code": 10000000, "data": "x"}
+    for login, garage, said, step in (
+            (refused, [], {"code": "invalid_code"}, "user"),
+            (broken, [], {"base": "unknown"}, "user"),
+            (_login_ok(), [_vehicle(vin="../../etc/passwd")], {"base": "unknown"}, "user"),
+            (_login_ok(), [], {"base": "not_on_this_backend"}, "user"),
+            (_login_ok(), None, {"base": "no_answer"}, "code"),
+            (None, [], {"base": "no_answer"}, "code")):
+        cf, flow = _flow()
+        flow._reauth_entry = _Entry()
+        sent = []
+        cf.geely_api.cidpsso_send_otp = lambda *a, **k: sent.append(a) or {"code": 10000000}
+        res = asyncio.run(flow.async_step_user(dict(USER_FORM)))
+        assert res["step_id"] == "code" and res["errors"] == {}, res
+        # Closed before anything was submitted: the code is on its way, for
+        # ten minutes.
+        now = time.monotonic()
+        for later, opened in ((0, "code"), (580, "code"), (601, "user"), (700, "sent"),
+                              (1270, "code"), (1301, "user")):
+            with patch.object(cf.time, "monotonic", return_value=now + later):
+                if opened == "sent":         # from there, another code: ten minutes more
+                    res = asyncio.run(flow.async_step_user(dict(USER_FORM)))
+                    assert res["step_id"] == "code" and sent.pop() and len(sent) == 1, res
+                    continue
+                assert asyncio.run(flow.async_step_code(None))["step_id"] == opened, later
+        cf.geely_api.cidpsso_login = lambda *a, **k: login
+        cf.geely_api.list_vehicles = lambda *a, **k: garage if garage is not None else 1 / 0
+        res = asyncio.run(flow.async_step_code({"code": "123456"}))
+        assert res["step_id"] == "code" and res["errors"] == said, (said, res)
+        res = asyncio.run(flow.async_step_code(None))
+        assert res["step_id"] == step and res["errors"] == {}, (said, res)
+        if step == "user":
+            given = {str(k): k.default() for k in res["data_schema"].schema}
+            assert given["email"] == EMAIL and len(sent) == 1, (given, sent)
+            # The new code's form is the code form again, until it is refused.
+            asyncio.run(flow.async_step_user(dict(USER_FORM)))
+            assert asyncio.run(flow.async_step_code(None))["step_id"] == "code"
+            assert len(sent) == 2, sent
+
+
+def test_a_code_to_submit_again_is_waited_for_like_a_new_one():
+    """A form that asks for the same code once more is still there after it
+    was closed, whatever came before: a refusal, or most of the ten
+    minutes. Its session would be lost with it."""
+    cf, flow = _flow()
+    _prime(flow)
+    codes, sessions = _one_sign_in(cf, [RuntimeError("504"), [_vehicle()]])
+    codes.append("")                         # the login below is not the first
+    cf.geely_api.cidpsso_login = lambda email, code, country, **k: (
+        codes.append(code) or (_login_ok() if code == "123456" else {"code": 40001}))
+    now = time.monotonic()
+    with patch.object(cf.time, "monotonic", return_value=now + 590):
+        res = asyncio.run(flow.async_step_code({"code": "999999"}))
+        assert res["errors"] == {"code": "invalid_code"}, res
+        res = asyncio.run(flow.async_step_code({"code": "123456"}))
+        assert res["errors"] == {"base": "no_answer"}, res
+    with patch.object(cf.time, "monotonic", return_value=now + 1100):
+        assert asyncio.run(flow.async_step_code(None))["step_id"] == "code"
+        res = asyncio.run(flow.async_step_code({"code": "123456"}))
+    assert res["type"] == "create_entry" and codes == ["", "999999", "123456"], (res, codes)
+
+
+def test_a_code_send_answered_by_a_gateway_sent_nothing():
+    """Its JSON has no code, so the form said that a mail was on its way."""
+    for answer in ({"status": 503, "error": "Service Unavailable"}, {}, {"code": 0},
+                   {"code": None, "message": "busy"}):
+        cf, flow = _flow()
+        cf.geely_api.cidpsso_send_otp = lambda *a, **k: answer
+        res = asyncio.run(flow.async_step_user(dict(USER_FORM)))
+        assert res["step_id"] == "user" and res["errors"] == {"base": "send_code_failed"}, res
+    for answer in ({"success": True}, {"code": 10000000}):
+        cf, flow = _flow()
+        cf.geely_api.cidpsso_send_otp = lambda *a, **k: answer
+        assert asyncio.run(flow.async_step_user(dict(USER_FORM)))["step_id"] == "code"
+
+
+def test_a_new_code_starts_with_no_session():
+    """An entry that holds no address takes any. A session held past a new
+    code would take the first account's code again, and be written to the
+    entry, though the code asked for is a second account's."""
+    cf, flow = _flow()
+    entry = _Entry(email="")
+    flow._reauth_entry = entry
+    cf.geely_api.cidpsso_send_otp = lambda *a, **k: {"code": 10000000}
+    codes, sessions = _one_sign_in(cf, [[], [_vehicle()]])
+    asyncio.run(flow.async_step_user({**USER_FORM, "email": "first@example.com"}))
+    res = asyncio.run(flow.async_step_code({"code": "123456"}))
+    assert res["errors"] == {"base": "not_on_this_backend"}, res
+    assert asyncio.run(flow.async_step_code(None))["step_id"] == "user"
+    asyncio.run(flow.async_step_user({**USER_FORM, "email": "second@example.com"}))
+    res = asyncio.run(flow.async_step_code({"code": "123456"}))
+    assert res["errors"] == {"code": "invalid_code"} and codes == ["123456"] * 2, (res, codes)
+    assert len(sessions) == 1 and entry.data["cidpsso_token"] == "old-token", (sessions, entry.data)
 
 
 def test_a_login_rejection_reads_as_invalid_code():
+    """And the refused code is not put back in the field."""
     cf, flow = _flow()
     _prime(flow)
     cf.geely_api.cidpsso_login = lambda *a, **k: {"code": 40001}
     res = asyncio.run(flow.async_step_code({"code": "000000"}))
     assert res["type"] == "form" and res["step_id"] == "code"
-    assert res["errors"]["code"] == "invalid_code"
+    assert res["errors"] == {"code": "invalid_code"} and _put_back(res) is None, res
+
+
+def test_a_code_is_sent_without_what_a_paste_or_a_keyboard_added_to_it():
+    """A space, a hyphen, the marks a mail app sets round a number in
+    right-to-left text, and digits of another script."""
+    cf, flow = _flow()
+    _prime(flow)
+    sent = []
+    cf.geely_api.cidpsso_login = lambda email, code, country, **k: (
+        sent.append(code) or {"code": 40001})
+    arabic = "".join(chr(0x660 + n) for n in range(1, 7))
+    thai = "".join(chr(0xE50 + n) for n in range(1, 7))
+    typed = ["123456", " 123456 ", "123 456", "123-456", "\u200f123456\u200e",
+             "\u2067123456\u2069", "\u00a0123456", arabic, thai]
+    for text in typed:
+        asyncio.run(flow.async_step_code({"code": text}))
+    assert sent == ["123456"] * len(typed), sent
+    asyncio.run(flow.async_step_code({"code": "aB12c3"}))
+    assert sent[-1] == "aB12c3", sent
 
 
 def test_a_login_that_returns_no_token_errors_out():
-    cf, flow = _flow()
-    _prime(flow)
-    cf.geely_api.cidpsso_login = lambda *a, **k: {"code": 10000000, "data": {}}
-    res = asyncio.run(flow.async_step_code({"code": "123456"}))
-    assert res["type"] == "form" and res["step_id"] == "code"
-    assert res["errors"]["base"] == "unknown"
+    """The form sends its reader to the log, which had no word of it. The
+    line says what is missing, not what is there."""
+    for data, missing in (({}, "session token"), ({"userId": USER_ID}, "session token"),
+                          ({"token": "tok-1"}, "user id"), (None, "session token"),
+                          (["tok-1"], "session token"), ("tok-1", "session token")):
+        cf, flow = _flow()
+        _prime(flow)
+        cf.geely_api.cidpsso_login = lambda *a, **k: {"code": 10000000, "data": data}
+        with patch.object(cf._LOGGER, "error") as error:
+            res = asyncio.run(flow.async_step_code({"code": "123456"}))
+        assert res["type"] == "form" and res["step_id"] == "code"
+        assert res["errors"] == {"base": "unknown"}, res
+        (call,) = error.call_args_list
+        assert call.args[0] % call.args[1:] == (
+            f"the login was accepted, but its answer held no {missing}"), call
 
 
 def test_a_malformed_user_id_from_login_is_refused():
@@ -216,33 +440,116 @@ def test_a_malformed_user_id_from_login_is_refused():
     assert res["errors"]["base"] == "unknown"
 
 
-def test_a_vehicle_list_failure_reads_as_no_vehicles():
+def _one_sign_in(cf, garage):
+    """A login that takes a code once, and a garage that answers what
+    `garage` holds, in turn. Returns the codes sent and the sessions the
+    garage was read with."""
+    codes, sessions = [], []
+
+    def _login(email, code, country, **k):
+        codes.append(code)
+        return _login_ok() if codes == ["123456"] else {"code": 40001}
+
+    def _list(token, user_id, *a, **k):
+        # What each list answered is for a default install to show.
+        assert k["empty_level"] == logging.WARNING, k
+        sessions.append((token, user_id))
+        answer = garage[len(sessions) - 1]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    cf.geely_api.cidpsso_login = _login
+    cf.geely_api.list_vehicles = _list
+    cf.geely_api.provision_user_cert = lambda **kw: None
+    return codes, sessions
+
+
+def test_a_garage_that_was_not_read_is_read_again_with_the_same_session():
+    """It read as "no vehicles were found", and the same code sent again as a
+    wrong one: a code signs in once. The session it opened is still held."""
     cf, flow = _flow()
     _prime(flow)
-    cf.geely_api.cidpsso_login = lambda *a, **k: _login_ok()
-
-    def _boom(*a, **k):
-        raise RuntimeError("504")
-
-    cf.geely_api.list_vehicles = _boom
+    codes, sessions = _one_sign_in(cf, [RuntimeError("504"), RuntimeError("504"), [_vehicle()]])
     res = asyncio.run(flow.async_step_code({"code": "123456"}))
     assert res["type"] == "form" and res["step_id"] == "code"
-    assert res["errors"]["base"] == "no_vehicles"
+    assert res["errors"] == {"base": "no_answer"} and _put_back(res) == "123456", res
+    # Another code is another sign-in, refused here; the first is still good,
+    # and is the one put back.
+    res = asyncio.run(flow.async_step_code({"code": "654321"}))
+    assert res["errors"] == {"code": "invalid_code"}, res
+    res = asyncio.run(flow.async_step_code({"code": "123456"}))
+    assert res["errors"] == {"base": "no_answer"} and _put_back(res) == "123456", res
+    res = asyncio.run(flow.async_step_code({"code": " 123456"}))
+    assert res["type"] == "create_entry", res
+    assert codes == ["123456", "654321"], codes
+    assert sessions == [("tok-1", USER_ID)] * 3, sessions
+    assert res["data"]["cidpsso_token"] == "tok-1" and res["data"]["user_id"] == USER_ID
 
 
-def test_an_empty_garage_reads_as_no_vehicles():
+def test_a_session_the_garage_refused_is_not_held():
+    """The same code is then sent again, and refused as spent: the form says
+    how to get another. Held, the dead session would be asked for ever. One
+    refused in the submit that opened it has not run out: that reads as an
+    account whose car is elsewhere, or its owner would go round for new
+    codes and never hear of the other platform."""
     cf, flow = _flow()
     _prime(flow)
-    cf.geely_api.cidpsso_login = lambda *a, **k: _login_ok()
-    cf.geely_api.list_vehicles = lambda *a, **k: []
+    refusal = cf.geely_api.GeelyAuthError("refused")
+    codes, sessions = _one_sign_in(cf, [RuntimeError("504"), refusal])
+    for n, said in ((1, "): 504"), (2, "): refused")):
+        with patch.object(load("helpers"), "_error_kind", return_value="K"), \
+                patch.object(cf._LOGGER, "error") as error:
+            res = asyncio.run(flow.async_step_code({"code": "123456"}))
+        assert res["errors"] == {"base": "no_answer"} and _put_back(res) == "123456", res
+        assert codes == ["123456"] and len(sessions) == n, (codes, sessions)
+        (call,) = error.call_args_list       # the form points at the log
+        line = call.args[0] % call.args[1:]
+        assert line.startswith("list_vehicles failed (K at ") and line.endswith(said), line
+    res = asyncio.run(flow.async_step_code({"code": "123456"}))
+    assert res["errors"] == {"code": "invalid_code"}, res
+    assert codes == ["123456"] * 2 and len(sessions) == 2, (codes, sessions)
+
+    cf, flow = _flow()
+    _prime(flow)
+    codes, sessions = _one_sign_in(cf, [refusal])
+    res = asyncio.run(flow.async_step_code({"code": "123456"}))
+    assert res["errors"] == {"base": "not_on_this_backend"}, res
+    res = asyncio.run(flow.async_step_code({"code": "123456"}))
+    assert res["errors"] == {"code": "invalid_code"} and len(sessions) == 1, (res, sessions)
+
+
+def test_an_empty_garage_points_at_the_other_platform():
+    """An account that moved to the new Geely app signs in here still, and
+    its car is on the other backend (#53, #112). The form sent its owner to
+    the app, where the car was linked all along. Linked since, the car is
+    found with the same code."""
+    cf, flow = _flow()
+    _prime(flow)
+    codes, _ = _one_sign_in(cf, [[], [_vehicle()]])
     res = asyncio.run(flow.async_step_code({"code": "123456"}))
     assert res["type"] == "form" and res["step_id"] == "code"
-    assert res["errors"]["base"] == "no_vehicles"
+    assert res["errors"] == {"base": "not_on_this_backend"} and _put_back(res) == "123456", res
+    res = asyncio.run(flow.async_step_code({"code": "123456"}))
+    assert res["type"] == "create_entry" and codes == ["123456"], (res, codes)
+
+
+def test_the_platform_the_form_points_at_is_named_as_the_picker_names_it():
+    """The picker's labels are English in every language."""
+    cf, _ = _flow()
+    names = [name for name in cf.PLATFORM_LABELS.values() if name.startswith("New ")]
+    assert len(names) == 1 and names[0].startswith("New Geely EM app platform "), names
+    files = glob.glob(os.path.join(PKG, "translations", "*.json"))
+    assert len(files) >= 8, files
+    for name in files:
+        with open(name, encoding="utf-8") as f:
+            said = json.load(f)["config"]["error"]["not_on_this_backend"]
+        assert said.count("New Geely EM app platform") == 1, (name, said)
 
 
 def test_vehicles_with_malformed_vins_are_dropped_not_configured():
     """A VIN reaches the filesystem and the raw request line, so a backend
-    answer full of traversal shapes must count as having no vehicles."""
+    answer full of traversal shapes gives no vehicle to set up."""
     cf, flow = _flow()
     _prime(flow)
     cf.geely_api.cidpsso_login = lambda *a, **k: _login_ok()
@@ -250,10 +557,10 @@ def test_vehicles_with_malformed_vins_are_dropped_not_configured():
         lambda *a, **k: [_vehicle(vin="../../etc/passwd")]
     res = asyncio.run(flow.async_step_code({"code": "123456"}))
     assert res["type"] == "form" and res["step_id"] == "code"
-    assert res["errors"]["base"] == "no_vehicles"
+    assert res["errors"] == {"base": "unknown"}, res       # and the log says it
 
 
-def test_reauth_whose_car_left_the_account_reads_as_no_vehicles():
+def test_reauth_whose_car_left_the_account_points_at_the_other_platform():
     """The entry's VIN no longer appears in the account's list - refreshing
     the token would leave a working entry for a car we cannot see."""
     cf, flow = _flow()
@@ -263,7 +570,7 @@ def test_reauth_whose_car_left_the_account_reads_as_no_vehicles():
     cf.geely_api.list_vehicles = lambda *a, **k: [_vehicle(vin=FAKE_VIN_2)]
     res = asyncio.run(flow.async_step_code({"code": "123456"}))
     assert res["type"] == "form" and res["step_id"] == "code"
-    assert res["errors"]["base"] == "no_vehicles"
+    assert res["errors"] == {"base": "not_on_this_backend"}, res
 
 
 def test_reauth_through_the_code_step_updates_only_the_credentials():

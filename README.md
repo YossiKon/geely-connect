@@ -160,6 +160,16 @@ A healthy DNS answer chains through `geely-auto-gtm.com` to
 private address instead, allowlist `captcha4.geely.com`, `*.geely-auto-gtm.com`
 and `*.aliyuncsslb.com` and try again.
 
+### The code is accepted, but the vehicle is not found?
+
+An account that moved to the new Geely app can still sign in on the existing
+backend, where its car no longer is. If the new Geely app shows your car, start
+again - with **Reconfigure** in its entry's menu, if it has one here already -
+and pick **New Geely EM app platform**: it asks for your Geely email and
+password instead of a code, and a European account also needs
+[app keys of its own](docs/LOCAL-EU-KEYS.md). If the app does not show the car,
+link it to your account there first.
+
 ---
 
 ## 🔄 Updating

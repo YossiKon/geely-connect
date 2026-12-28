@@ -33,6 +33,8 @@ def _api():
 
 
 class _Resp:
+    status_code = 200
+
     def __init__(self, payload):
         self._payload = payload
 
@@ -2867,6 +2869,166 @@ def test_an_empty_garage_falls_back_to_the_korean_v1_endpoint():
     assert session.calls[1][2] == session.calls[0][2]
 
 
+def test_a_garage_that_refused_the_session_is_not_an_empty_one():
+    """60000000 is the login host's refusal of a token. Read as an account
+    without cars, it would send its owner to the other platform. The Korean
+    list is still asked first, and its cars still taken: what the global
+    gateway answers an account of that region (#32) is not known. Its own
+    refusal says nothing of an account that is not one."""
+    if not _deps():
+        skip("requests not installed")
+    api = _api()
+    refused = {"code": 60000000, "data": None}
+    with _SessionPatch(api, _Session(refused, {"data": [{"vin": FAKE_VIN}]})):
+        assert api.list_vehicles("tok-1", "u-1", "AU") == [{"vin": FAKE_VIN}]
+
+    class _HalfDead(_Session):
+        def get(self, url, headers=None, timeout=None):
+            if "m-lcmsam-kr" in url:
+                raise RuntimeError("unreachable")
+            return super().get(url, headers=headers, timeout=timeout)
+
+    for session in (_Session(refused, {"data": []}), _Session(refused), _HalfDead(refused)):
+        with _SessionPatch(api, session):
+            try:
+                got = api.list_vehicles("tok-1", "u-1", "AU")
+            except api.GeelyAuthError as e:
+                assert str(e) == "the vehicle list refused the session: code 60000000", e
+            else:
+                raise AssertionError(f"a refused session read as {got}")
+    with _SessionPatch(api, _Session({"code": 10000000, "data": []}, refused)):
+        assert api.list_vehicles("tok-1", "u-1", "AU") == []
+
+
+def test_an_answer_that_is_not_the_vehicle_lists_is_not_an_empty_garage():
+    """A gateway's own error, in JSON: it names no car and refuses nothing.
+    The Korean list is asked all the same, and its cars taken."""
+    if not _deps():
+        skip("requests not installed")
+    api = _api()
+    down = {"status": 503, "error": "Service Unavailable"}
+    with _SessionPatch(api, _Session(down, {"data": [{"vin": FAKE_VIN}]})):
+        assert api.list_vehicles("tok-1", "u-1", "AU") == [{"vin": FAKE_VIN}]
+    for second in ({"code": 10000000, "data": []}, down):
+        with _SessionPatch(api, _Session(down, second)):
+            try:
+                got = api.list_vehicles("tok-1", "u-1", "AU")
+            except ValueError as e:
+                assert str(e) == "HTTP 200, and an answer that is not the vehicle list's", e
+            else:
+                raise AssertionError(f"a gateway's error read as {got}")
+    # The first list's word is what counts: an account of another region gets
+    # none from the second.
+    with _SessionPatch(api, _Session({"code": 10000000, "data": []}, down)):
+        assert api.list_vehicles("tok-1", "u-1", "AU") == []
+
+
+def test_a_garage_holds_records_and_nothing_else():
+    """The read at start-up looks into each car outside its guard: a `data`
+    that is an object, or a null among the records, failed the setup of an
+    entry that lacks the car's particulars."""
+    if not _deps():
+        skip("requests not installed")
+    api = _api()
+    car = {"vin": FAKE_VIN}
+    for first, second, cars in (
+            ({"data": [None, car, "x", 7]}, {"data": []}, [car]),
+            ({"code": 1, "data": {}}, {"data": [car, None]}, [car]),
+            ({"code": 1, "data": [None]}, {"code": 1, "data": {"vin": FAKE_VIN}}, []),
+            ({"code": 1, "data": [None]}, {"code": 1, "data": None}, [])):
+        with _SessionPatch(api, _Session(first, second)):
+            assert api.list_vehicles("tok-1", "u-1", "AU") == cars, (first, second)
+    # Cars in another shape are no empty garage - but the Korean list is
+    # asked before that is said, and a refusal comes before it.
+    for data in (car, "x", 7):
+        with _SessionPatch(api, _Session({"code": 60000000, "data": data}, {"data": [car]})):
+            assert api.list_vehicles("tok-1", "u-1", "AU") == [car], data
+        for code, error, said in (
+                (1, ValueError, "HTTP 200, and an answer that is not the vehicle list's"),
+                (60000000, api.GeelyAuthError,
+                 "the vehicle list refused the session: code 60000000")):
+            with _SessionPatch(api, _Session({"code": code, "data": data}, {"data": []})):
+                try:
+                    got = api.list_vehicles("tok-1", "u-1", "AU")
+                except error as e:
+                    assert str(e) == said, e
+                else:
+                    raise AssertionError(f"{data} read as {got}")
+
+
+def test_a_garage_without_cars_says_what_each_list_answered():
+    """One line, at the level the caller asks for: a default install shows
+    the setup flow's, and the read at every start stays quiet. Each answer's
+    code alone, and only one that looks like a code."""
+    if not _deps():
+        skip("requests not installed")
+    api = _api()
+
+    class _HalfDead(_Session):
+        def get(self, url, headers=None, timeout=None):
+            if "m-lcmsam-kr" in url:
+                raise TimeoutError(f"kr host silent for {FAKE_VIN}")
+            return super().get(url, headers=headers, timeout=timeout)
+
+    for session, level, said in (
+            (_Session({"code": 10000000, "data": []}, {"code": "8500"}), "WARNING",
+             "v2/controlCars code 10000000, APAC v1/listControlCars code 8500"),
+            (_Session({"code": FAKE_VIN}, {"code": ["x"]}), "WARNING",
+             "v2/controlCars code of type str, APAC v1/listControlCars code of type list"),
+            (_HalfDead({"data": []}), "WARNING",
+             "v2/controlCars code of type NoneType, APAC v1/listControlCars no answer (TimeoutError)"),
+            (_Session({"code": 0, "data": []}), "DEBUG",
+             "v2/controlCars code 0, APAC v1/listControlCars code 0")):
+        kw = {"empty_level": 30} if level == "WARNING" else {}
+        with _SessionPatch(api, session), _everything_logged() as lines:
+            assert api.list_vehicles("tok-1", "u-1", "AU", **kw) == []
+        assert [(name, text) for name, _, text in lines
+                if name != "DEBUG" or "no vehicle listed" in text] == [
+            (level, "no vehicle listed for this account: " + said)], lines
+
+
+def test_an_answer_without_json_is_named_by_its_status():
+    """The setup form points at the log, whose words were the JSON parser's:
+    Expecting value: line 1 column 1. From the login, the code send and the
+    vehicle list alike."""
+    if not _deps():
+        skip("requests not installed")
+    api = _api()
+
+    class _Page:
+        status_code = 502
+
+        def json(self):
+            return json.loads("<html>Bad gateway</html>")
+
+    class _Paged(_Session):
+        def post(self, url, headers=None, json=None, timeout=None):
+            return _Page()
+
+        def get(self, url, headers=None, timeout=None):
+            return _Page()
+
+    solver = load("geetest_solver")
+    solved = solver.solve
+    solver.solve = lambda **k: {"status": "success", "data": {
+        "result": "success", "pass_token": "p", "lot_number": "l",
+        "captcha_output": "c", "gen_time": "1"}}
+    try:
+        with _SessionPatch(api, _Paged({})):
+            for call in (lambda: api.cidpsso_login("me@example.com", "482913"),
+                         lambda: api.cidpsso_send_otp("me@example.com"),
+                         lambda: api.list_vehicles("tok-1", "u-1")):
+                try:
+                    got = call()
+                except ValueError as e:
+                    assert str(e) == "HTTP 502, and no JSON in the answer", e
+                    assert e.__cause__ is None and e.__suppress_context__, e
+                else:
+                    raise AssertionError(f"a page was read as {got}")
+    finally:
+        solver.solve = solved
+
+
 def test_the_vehicle_list_leaves_a_diagnosable_trail_without_leaking_vins():
     """#32 again, from lanpup: an owner hit "no vehicles", turned DEBUG on, and
     the discovery step logged nothing at all. It now logs record counts at
@@ -2904,8 +3066,8 @@ def test_the_vehicle_list_leaves_a_diagnosable_trail_without_leaking_vins():
 
 def test_a_broken_fallback_still_reports_an_empty_garage():
     """An account that genuinely owns no cars must get the config flow's
-    "no_vehicles" message, not a stack trace out of the fallback. The line
-    it leaves at DEBUG quotes the error without what the call was given."""
+    message for one, not a stack trace out of the fallback. The line it
+    leaves at DEBUG quotes the error without what the call was given."""
     if not _deps():
         skip("requests not installed")
     api = _api()

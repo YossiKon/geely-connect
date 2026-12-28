@@ -134,17 +134,19 @@ def test_an_unreachable_captcha_host_gets_its_own_error():
 
 def test_the_form_is_prefilled_after_an_error():
     """The captcha behind the OTP send is unreliable, so retyping the address
-    on every retry is the normal case."""
+    on every retry is the normal case. The two choices below it went back to
+    their defaults unseen, and the entry was made with those."""
     cf, flow = _flow()
     cf.geely_api.cidpsso_send_otp = lambda *a, **k: {"code": 500}
     asyncio.run(flow.async_step_user(
-        {"email": EMAIL, "country_code": "DE", "pressure_unit": "psi",
-         "poll_mode": "normal"}))
+        {"email": EMAIL, "country_code": "DE", "pressure_unit": "bar",
+         "poll_mode": "manual"}))
     res = asyncio.run(flow.async_step_user(None))
     defaults = {str(k): k.default() for k in res["data_schema"].schema
                 if hasattr(k, "default")}
     assert defaults.get("email") == EMAIL
     assert defaults.get("country_code") == "DE"
+    assert defaults.get("pressure_unit") == "bar" and defaults.get("poll_mode") == "manual"
 
 
 # ------------------------------------------------------------- the region ---

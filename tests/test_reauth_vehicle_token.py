@@ -337,7 +337,7 @@ def test_wrong_account_does_not_probe_or_change_vehicle_tokens():
     cf, flow, entry, client = _setup()
     before_data, before_options = dict(entry.data), dict(entry.options)
     result = _login(cf, flow, client, email="another@example.com")
-    assert result["reason"] == "reauth_account_mismatch", result
+    assert result["errors"] == {"email": "other_account"}, result
     assert entry.data == before_data and entry.options == before_options
     assert client.probes == [], client.probes
     # The final gate also protects direct picker/finish calls.

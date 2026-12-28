@@ -10,7 +10,7 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Intégration communautaire non officielle - sans lien avec Geely. Saisissez l'e-mail de votre compte Geely et choisissez votre pays ; un code à 6 chiffres vous sera envoyé.\n\nLe mode d'interrogation détermine la fréquence de contact avec le véhicule. Geely n'autorise qu'une session par compte, donc chaque interrogation déconnecte brièvement l'application mobile - choisissez Manuel si cela vous gêne.",
+        "description": "Intégration communautaire non officielle - sans lien avec Geely. Choisissez le backend utilisé par votre compte (par défaut : le backend Geely existant, e-mail + code). Pour un compte sur la plateforme Geely EM de la nouvelle application (e-mail + mot de passe, expérimental), choisissez l'autre option - terminez d'abord la configuration de l'application sur votre téléphone.\n\nLe mode d'interrogation détermine la fréquence de contact avec le véhicule. Geely n'autorise qu'une session par compte, donc chaque interrogation déconnecte brièvement l'application mobile - choisissez Manuel si cela vous gêne.",
         "data": {
           "platform": "Plateforme",
           "email": "Email",
@@ -21,7 +21,7 @@
       },
       "code": {
         "title": "Saisissez le code reçu",
-        "description": "Un code à 6 chiffres a été envoyé à {email}.",
+        "description": "Un code à 6 chiffres a été envoyé à {email}. Collez-le ici.",
         "data": {
           "code": "Code à 6 chiffres"
         }
@@ -55,12 +55,15 @@
       }
     },
     "error": {
-      "send_code_failed": "Échec de l'envoi du code. Réessayez.",
+      "other_account": "Cette entrée a été créée avec l'adresse affichée ici, et non avec celle que vous avez saisie. Connectez-vous avec l'adresse affichée ici, ou supprimez l'entrée et ajoutez à nouveau le véhicule.",
+      "send_code_failed": "Échec de l'envoi du code par e-mail. Réessayez dans une minute.",
       "captcha_unreachable": "Home Assistant n'a pas pu joindre le serveur captcha de Geely (captcha4.geely.com). La configuration s'exécute depuis la machine Home Assistant, et cet hôte se trouve en Chine continentale - vérifiez que votre réseau ou DNS ne le bloque pas (listes de blocage Pi-hole/AdGuard, géofiltres du routeur), puis réessayez.",
       "network_unreachable": "Home Assistant n'a pas pu joindre la plateforme Geely EM (zeekrlife.com). Vérifiez le réseau et réessayez.",
-      "invalid_code": "Code refusé (code à usage unique).",
+      "no_answer": "Le serveur de Geely n'a donné aucune réponse exploitable par Home Assistant. Le journal en indique la cause. Vérifiez le réseau, puis envoyez de nouveau le même code. S'il est refusé, fermez ce formulaire et recommencez pour recevoir un nouveau code.",
+      "invalid_code": "Ce code n'a pas été accepté. Il a peut-être expiré (chaque code est à usage unique). Vérifiez-le, ou fermez ce formulaire et recommencez pour recevoir un nouveau code.",
       "invalid_credentials": "Cet e-mail ou ce mot de passe n'a pas été accepté. Si votre compte est nouveau dans la nouvelle application Geely, ouvrez d'abord l'application sur votre téléphone et terminez-y la configuration (elle définit votre mot de passe et associe votre véhicule), puis réessayez.",
-      "no_vehicles": "Connexion réussie mais aucun véhicule trouvé.",
+      "no_vehicles": "Connexion réussie, mais aucun véhicule n'a été trouvé sur ce compte. Ouvrez la nouvelle application Geely sur votre téléphone, vérifiez que votre véhicule y est associé à votre compte, puis réessayez.",
+      "not_on_this_backend": "Le code a été accepté, mais votre véhicule ne figure pas dans la liste du backend Geely existant. Fermez ce formulaire et recommencez. Si la nouvelle application Geely affiche votre véhicule, choisissez cette fois « New Geely EM app platform ». Sinon, associez-le d'abord à votre compte dans la nouvelle application.",
       "unknown": "Une erreur s'est produite. Consultez les journaux.",
       "eu_app_keys_required": "Les clés de l'application européenne sont absentes ou invalides. Placez votre propre fichier geely_eu_app_keys.json dans le répertoire de configuration de Home Assistant, puis réessayez. Voir docs/LOCAL-EU-KEYS.md."
     },
@@ -68,11 +71,11 @@
       "already_configured": "Ce véhicule est déjà configuré.",
       "already_in_progress": "La configuration de ce véhicule Geely est déjà en cours. Terminez ou annulez d'abord l'autre configuration.",
       "all_configured": "Tous les véhicules du compte sont déjà configurés.",
-      "cert_failed": "Échec de l'émission du certificat mTLS.",
+      "cert_failed": "Échec de l'émission du certificat mTLS de l'appareil. Consultez les journaux.",
       "wrong_region": "Ce compte Geely est servi par un backend régional pour lequel cette intégration n'a pas d'identifiants. Elle prend en charge les clouds UE/International, Amérique du Nord et APAC ; les autres régions nécessitent leurs propres identifiants d'application, qui ne sont pas publics. La ligne de journal indique la région détectée.",
       "reauth_successful": "Ré-authentification réussie.",
       "reconfigure_successful": "Reconfiguration effectuée. L'entrée a été mise à jour et rechargée.",
-      "unknown": "Une erreur s'est produite.",
+      "unknown": "Une erreur s'est produite. Consultez les journaux.",
       "reauth_account_mismatch": "La ré-authentification a utilisé un compte Geely différent de celui avec lequel cette entrée a été créée. Connectez-vous avec le compte d'origine, ou supprimez l'entrée et ajoutez à nouveau le véhicule."
     }
   },

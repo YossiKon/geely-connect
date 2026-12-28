@@ -178,13 +178,25 @@ def test_zeekr_login_stores_the_password_when_consented():
     assert res["data"]["zeekr_password"], "consented password must be stored"
 
 
+def _given(res):
+    """What a returned form's fields hold already."""
+    return {str(k): k.default() for k in res["data_schema"].schema if callable(k.default)}
+
+
 def test_zeekr_login_rejects_bad_credentials_with_an_error():
+    """The form comes back as it was submitted, but for the password. The
+    address was gone, and the box that keeps the password ticked again for
+    somebody who had cleared it: the next submit stored it."""
     cf, flow = _flow()
     cf._zeekr_login_password = lambda e, p, c: (_ for _ in ()).throw(
         cf.ZeekrAuthError("login rejected"))
-    asyncio.run(flow.async_step_user({"platform": "zeekr"}))
-    res = asyncio.run(flow.async_step_zeekr_login(_zeekr_login_input()))
+    res = asyncio.run(flow.async_step_user({"platform": "zeekr"}))
+    assert _given(res)["store_password"] is True and _given(res)["email"] == "", _given(res)
+    sent = _zeekr_login_input({"poll_mode": "manual"})
+    res = asyncio.run(flow.async_step_zeekr_login(sent))
     assert res["type"] == "form" and res["errors"]["base"] == "invalid_credentials"
+    assert sent.pop("password") and sent["store_password"] is False, sent
+    assert _given(res) == {"zeekr_region": cf.DEFAULT_ZEEKR_REGION, **sent}, _given(res)
 
 
 def test_a_second_setup_of_the_same_car_is_aborted_not_called_unreachable():
@@ -527,15 +539,24 @@ def test_finish_zeekr_refuses_a_malformed_vin():
     assert res2["type"] == "abort" and res2["reason"] == "unknown", res2
 
 
-def test_zeekr_reauth_with_a_different_email_aborts():
+def test_zeekr_reauth_with_a_different_email_is_refused_on_the_form():
+    """It comes back with the entry's own address, and nobody was signed in.
+    It was an abort, which takes the prompt away over a slip in typing."""
     cf, flow = _flow()
     entry = _legacy_entry()
     entry.data["email"] = "other@example.com"
     flow._reauth_entry = entry
-    cf._zeekr_login_password = lambda e, p, c: _FakeClient()
+    signed = []
+    cf._zeekr_login_password = lambda e, p, c: signed.append(e) or _FakeClient()
     asyncio.run(flow.async_step_user({"platform": "zeekr"}))
-    res = asyncio.run(flow.async_step_zeekr_login(_zeekr_login_input()))
-    assert res["type"] == "abort" and res["reason"] == "reauth_account_mismatch", res
+    res = asyncio.run(flow.async_step_zeekr_login(_zeekr_login_input(
+        {"zeekr_region": cf.ZEEKR_REGION_EU, "poll_mode": "manual"})))
+    assert res["type"] == "form" and res["step_id"] == "zeekr_login", res
+    assert res["errors"] == {"email": "other_account"} and signed == [], (res, signed)
+    # The rest is as it was submitted: the server picked, too.
+    assert _given(res) == {
+        "zeekr_region": cf.ZEEKR_REGION_EU, "email": "other@example.com", "country_code": "AU",
+        "pressure_unit": "kPa", "poll_mode": "manual", "store_password": False}, _given(res)
 
 
 def test_reconfigure_without_an_entry_falls_back_to_setup():
