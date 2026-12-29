@@ -3187,6 +3187,7 @@ def test_a_change_of_clock_in_the_profile_redraws_the_card():
 
 _ROWS_PROBE = """(() => {
     el.style.width = arguments0.width;
+    el._fitActions();
     return [...el.shadowRoot.querySelectorAll(".crow")].map((r) => ({
         cls: r.className,
         lines: new Set([...r.children].map(
@@ -3209,8 +3210,7 @@ def test_the_temperature_row_stays_on_one_line_on_a_phone():
     390px is a card on a phone; it is also a column in a desktop dashboard,
     which is why the rule behind this is a container query rather than a
     viewport media query - the viewport says nothing about how wide the card
-    got. Widths below this ellipsise the labels instead of wrapping, so the
-    row is one line either way."""
+    got. Below this a label takes a second line inside its button first."""
     for tag in ("geely-card", "geely-card-top"):
         for width in ("330px", "390px", "500px"):
             rows = _rows(tag, width)
@@ -3218,6 +3218,71 @@ def test_the_temperature_row_stays_on_one_line_on_a_phone():
             assert len(temp) == 1, (tag, width, rows)
             assert temp[0]["lines"] == 1, (tag, width, temp)
             assert temp[0]["overflow"] == 0, f"{tag} {width} overflows: {temp}"
+
+
+def test_a_button_that_asks_stays_under_the_finger():
+    """"sure?" is shorter than the word it stands for, or longer, so a row that was
+    fitted again could go from two lines to one, or back, between the first tap
+    and the second, which then landed on another button: in Portuguese a second
+    tap on the trunk started the rapid heating."""
+    probe = """(() => {
+        const root = el.shadowRoot, out = [];
+        for (const act of ["unlock", "trunk", "rapidcool"]) {
+            for (let w = 470; w >= 290; w -= 5) {
+                el.style.width = w + "px";
+                el._fitActions();
+                const b = root.querySelector(`[data-act="${act}"]`);
+                if (!b) continue;
+                b.scrollIntoView({ block: "center" });
+                const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+                el._onAction(act);
+                const asks = el._armed === act, at = root.elementFromPoint(x, y), hit = at && at.closest("[data-act]");
+                out.push([act, w, asks, hit ? hit.dataset.act : null]);
+                clearTimeout(el._armedTimer);
+                el._armed = null; el._sig = ""; el._update();
+            }
+        }
+        return out;
+    })()"""
+    for tag in ("geely-card-compact", "geely-card", "geely-card-strip", "geely-card-mini"):
+        for lang in ("en", "it", "pt"):
+            seen = _mount_wide(tag, 470, lang, probe)
+            assert len(seen) > 40 and any(asks for _, _, asks, _ in seen), (tag, lang, seen[:5])
+            wrong = [s for s in seen if s[2] and s[3] != s[0]]
+            assert not wrong, (tag, lang, wrong)
+
+
+def test_the_two_presets_leave_the_temperature_s_line_together():
+    """In a column of 300px - three to a view on a laptop's screen - the presets
+    had 54px each beside the stepper and read "Rap|id..."; so did longer words
+    on a wider card. They go to a line of their own then, both of them, with
+    their words whole and no gap beside either (#29) - or to one each, where
+    even half the card is too little."""
+    probe = """(() => {
+        const row = el.shadowRoot.querySelector(".temprow"), out = [];
+        for (let w = 520; w >= 280; w -= 4) {
+            el.style.width = w + "px";
+            el._fitActions();
+            const [temp, heat, cool] = [...row.children].map((k) => k.getBoundingClientRect());
+            const cut = [...row.querySelectorAll(".cbtn span")]
+                .filter((s) => s.scrollHeight > s.clientHeight + 1 || s.scrollWidth > s.clientWidth + 1);
+            const split = row.classList.contains("split");
+            const good = split
+                ? heat.top >= temp.bottom && Math.abs(heat.width - cool.width) <= 8
+                    && Math.abs(cool.right - row.getBoundingClientRect().right) <= 1
+                    && (heat.top === cool.top || heat.left === cool.left)
+                : temp.top === heat.top && heat.top === cool.top;
+            out.push([w, split, good && !cut.length]);
+        }
+        return out;
+    })()"""
+    for tag in ("geely-card", "geely-card-top"):
+        for lang in ("en", "it", "bg", "pt", "he"):
+            seen = _mount_wide(tag, 520, lang, probe)
+            assert all(good for _, _, good in seen), (tag, lang, [s for s in seen if not s[2]])
+            splits = [split for _, split, _ in seen]
+            assert splits == sorted(splits), (tag, lang, "back and forth", seen)
+            assert splits[-1] and not splits[0], (tag, lang, splits)
 
 
 def test_only_the_temperature_row_is_pinned_to_one_line():
@@ -6925,18 +6990,19 @@ def test_a_row_too_wide_for_the_card_keeps_every_button_inside_it():
     Italian on a card 260px wide the words no longer fit side by side, even
     with their letters set closer, and the row ran past the card's edge,
     where the card's overflow cut its last buttons off - the compact card's
-    Defrost and Trunk entirely. Such a row goes tight: equal columns, and a
+    Defrost and Trunk entirely. The compact card's row goes in two first; then
+    such a row goes tight: equal columns, and a
     label too long for its button gives up its letter spacing and ends in an
     ellipsis, cut at the button's edge. 260px leaves room for a font
     narrower than Arial: with Calibri the full card's Italian row goes tight
     only below 284px."""
-    for tag in ("geely-card", "geely-card-top", "geely-card-compact"):
-        rows = _mount_wide(tag, 260, "it", _ROW_FIT + "(el)")
+    for tag, width in (("geely-card", 260), ("geely-card-top", 260), ("geely-card-compact", 215)):
+        rows = _mount_wide(tag, width, "it", _ROW_FIT + "(el)")
         assert rows, (tag, "no action row")
         for row in rows:
             assert row["past"] == [], (tag, "buttons past the card's edge", row)
             assert row["tight"], (tag, row)
-            # Italian at 260px always has a label to shorten; without one the
+            # Italian that narrow always has a label to shorten; without one the
             # case would no longer show how a cut label ends.
             assert row["cut"], (tag, row)
             # A letter spacing of 0 reads back as "normal" in Chromium.
@@ -7251,8 +7317,8 @@ def test_a_row_sets_its_letters_closer_before_it_cuts_a_label():
                     const edge = shell.getBoundingClientRect().right
                         - parseFloat(getComputedStyle(shell).paddingRight);
                     rows.forEach((row, i) => {
-                        const state = row.classList.contains("tight") ? "tight"
-                            : row.classList.contains("snug") ? "snug" : "loose";
+                        const state = ["tight", "close", "half", "snug"]
+                            .find((step) => row.classList.contains(step)) || "loose";
                         if (seen[i][seen[i].length - 1] !== state) seen[i].push(state);
                         const out = Math.max(...[...row.querySelectorAll("[data-act]")]
                             .map((b) => b.getBoundingClientRect().right - edge));
@@ -7270,15 +7336,19 @@ def test_a_row_sets_its_letters_closer_before_it_cuts_a_label():
     })()"""
     got = _mount_wide("geely-card-compact", 800, "en", probe)
     assert len(got) == 18, got
-    order = ["loose", "snug", "tight"]
+    order = ["loose", "snug", "half", "close", "tight"]
     for name, found in got.items():
         assert found["seen"], (name, "no action row")
         assert found["faults"] == [], (name, found)
         for seen in found["seen"]:
             assert seen == sorted(set(seen), key=order.index), (name, seen)
-            # Thai sets no letter spacing to give up; the others must pass
-            # through all three.
-            if not name.endswith(" th"):
+            # The full and top cards' rows are four to a line as it is. Thai and
+            # Hebrew words need no more than the compact card's second line.
+            if "compact" not in name:
+                assert seen == ["loose", "snug", "tight"], (name, seen)
+            elif name.endswith((" th", " he")):
+                assert seen[-1] == "half", (name, seen)
+            else:
                 assert seen == order, (name, seen)
 
 

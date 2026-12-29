@@ -851,6 +851,36 @@ def test_a_grey_part_can_be_seen_to_be_one():
     assert min(changed.values()) > 20, changed
 
 
+def test_the_tiles_hold_their_words_whole():
+    """Four to a row, German's "Hupen & Blinken" ended in dots on every phone. The
+    words take a second line, and with one word alone too long for a tile the
+    tiles stand two to a row."""
+    def run(page, asked):
+        page.evaluate("(extra) => { window.it = garage({}, { animations: false }, extra); }", _WHOLE_CAR)
+        page.wait_for_function(_READY, timeout=20000)
+        got = {}
+        for lang in ("en", "de", "pl", "it", "he"):
+            page.evaluate("(language) => it.set({}, { locale: { language } })", lang)
+            page.wait_for_function("(l) => it.card._lang(it.card._hass) === l && it.tile('doors')", arg=lang, timeout=8000)
+            page.wait_for_timeout(300)
+            for width in (460, 374, 343, 299):
+                got[lang, width] = page.evaluate("""async (w) => {
+                    it.el.style.width = `${w}px`;
+                    for (let i = 0; i < 4; i++) await new Promise((next) => requestAnimationFrame(next));
+                    const box = it.root().querySelector(".tiles"), cut = [...box.querySelectorAll(".tile bdi")].filter((n) =>
+                        n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1);
+                    return [box.className, new Set([...box.children].map((n) => n.offsetLeft)).size, cut.map((n) => n.textContent)];
+                }""", width)
+        return got
+
+    got = _browse(run)
+    assert not any(cut for _, _, cut in got.values()), {k: v for k, v in got.items() if v[2]}
+    for (lang, width), (step, columns, _) in got.items():
+        assert columns == (2 if "pairs" in step else 4), (lang, width, step, columns)
+    assert got["en", 374][0] == got["he", 374][0] == "tiles", got
+    assert got["de", 374][0] == "tiles" and "pairs" in got["pl", 299][0], got
+
+
 def test_a_tile_that_stands_for_four_says_nothing_it_does_not_know():
     """"OK" is all four tires, and "Closed" all the doors: with one of them
     unread, the tile says so."""
@@ -1246,9 +1276,9 @@ def test_a_line_of_the_3d_card_reads_in_order_in_a_right_to_left_page():
     21.5 then the arrow then 25, and the lines that start with a number came
     out in pieces. Every line of the card, of each part's panel and of its
     questions reads as it is written, and a part's word or name too long for
-    its place is cut at its end: "Unplugged" lost its first letters on a
-    small phone, and read "plugged". A word that has room stands where the
-    page's lines begin, on the right.
+    its place even so (no phone is that narrow) is cut at its end: "Unplugged"
+    lost its first letters, and read "plugged". A word that has room stands
+    where the page's lines begin, on the right.
 
     The Hebrew words are read from the right, on the drawing too, whose own
     places are counted from the left: its marks, its hint and its questions
@@ -1323,17 +1353,19 @@ def test_a_line_of_the_3d_card_reads_in_order_in_a_right_to_left_page():
             };
             it.el.style.fontFamily = "Arial,sans-serif";    // a wide font leaves no room
             out.short = [...it.root().querySelectorAll(".tile span, .tile b")].map((el) => [el.textContent, end(el)]);
-            it.el.style.cssText = "display:block;width:328px;font-family:Arial,sans-serif";
-            out.cut = cutLines(it.root().querySelector(".tiles"));
-            it.el.style.width = "220px";
+            it.el.style.cssText = "display:block;width:220px;font-family:Arial,sans-serif";
+            it.card._fitActions();
+            out.whole = cutLines(it.root().querySelector(".tiles"));
+            it.el.style.width = "110px";
             it.card._select3("doors");
+            out.cut = cutLines(it.root().querySelector(".tiles"));
             Object.assign(out.cut, cutLines(it.root().querySelector(".tiles")),
                           cutLines(it.root().querySelector(".mates")));
             return out;
         }""")
 
     for lang, turned, too_long, lines_of_it in (
-            ("ur", str, {"Unplugged", "Charging", "Sunroof", "Passenger door"},
+            ("ur", str, {"Unplugged", "Passenger door"},
              ("25%s%s21.5%s" % (DEGREE, ARROW, DEGREE), "7.4kW", "1low",
               "61%%%s62%%fuel" % MID, "256EV%s480fuel" % MID, "2openingsopen",
               "12Vbattery", "21d/820km", "-3.2kW", "22:00%s06:00(off)" % ARROW,
@@ -1341,7 +1373,7 @@ def test_a_line_of_the_3d_card_reads_in_order_in_a_right_to_left_page():
               "2026EX5(blue)!", "Closewindows", "Releasethetrunklatch?",
               "Ctrl+scrolltozoom", "-5%s%son" % (DEGREE, MID), "Driving%s63km/h" % MID,
               "Fuel%sTrip&health%sServicein21d/%s" % (MID, MID, DASH))),
-            ("he", _from_the_right, {"מכסה מנוע", "תא מטען", "לא מחובר", "דלת אחורית ימנית"},
+            ("he", _from_the_right, {"לא מחובר", "דלת אחורית ימנית"},
              ("25%s%s21.5%s" % (DEGREE, ARROW, DEGREE), "1בלחץנמוך", "נמוך%s176" % MID,
               "הסוללהבטעינה%s7.4kW" % MID, "256בחשמל%s480בדלק" % MID, "פתוחיםברכב:2",
               "מצבר12V", "22:00%s06:00(כבוי)" % ARROW, "לאשר?",
@@ -1351,6 +1383,7 @@ def test_a_line_of_the_3d_card_reads_in_order_in_a_right_to_left_page():
               "דלק%sנסיעהומצבהרכב%sטיפולבעוד21d/%s" % (MID, MID, DASH)))):
         got = _browse(lambda page, asked: run(page, asked, lang))
         cut, short = got.pop("cut"), got.pop("short")
+        assert got.pop("whole") == {}, lang
         assert too_long <= set(cut), (lang, cut)
         assert all(seen == {"first": True, "last": False, "dots": True}
                    for seen in cut.values()), (lang, cut)

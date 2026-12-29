@@ -1848,10 +1848,12 @@
       background: color-mix(in srgb, ${AMBER} 18%, transparent);
       animation: geely-arm 1s ease infinite;
     }
-    .act.armed span { color: ${WARN_TEXT}; }
+    .act.armed span { color: ${WARN_TEXT}; letter-spacing: 0; }
     .act[disabled] { opacity: .35; pointer-events: none; }
     /* A row too wide for the card (_fitActions). First its labels give up
-     * their letter spacing (snug), which is often enough. A row still too
+     * their letter spacing (snug), which is often enough. The compact card's
+     * line of buttons goes in two after that (half), and gives up the spacing
+     * there as well (close) before it gives up a letter. A row still too
      * wide goes tight: its buttons share the width equally and a label too
      * long for its button ends in an ellipsis, rather than the last buttons
      * running past the card's edge. A button's least width is otherwise its
@@ -1859,9 +1861,11 @@
      * card's row; at 0 the grid's 1fr columns and the row's flex: 1 share the
      * width equally. Cut across only, so an accent above a capital is never
      * cut. */
-    .actions.snug .act span, .actions.tight .act span { letter-spacing: 0; }
+    .actions.snug .act span, .actions.close .act span, .actions.tight .act span { letter-spacing: 0; }
     /* Arabic letters are joined, and spacing pulls them apart. */
     :host([arabic]) * { letter-spacing: 0 !important; }
+    .actions.half, .actions.close, .actions.line.tight {
+      display: grid; grid-template-columns: repeat(var(--half), 1fr); }
     .actions.tight .act { min-width: 0; }
     .actions.tight .act span { max-width: 100%; overflow-x: clip;
       text-overflow: ellipsis; }
@@ -1973,25 +1977,25 @@
     }
     /* The temperature stepper and the two rapid presets are one row, and on a
      * phone the third one dropped to a line of its own, leaving a gap beside
-     * the second (#29). The row is pinned to a single line here and the
-     * horizontal padding pays for it - nothing vertical changes, so every tap
-     * target keeps its height, and the steppers keep their width.
+     * the second (#29). A row that would (_fitActions) is pinned to a single
+     * line and the horizontal padding pays for it - nothing vertical changes,
+     * so every tap target keeps its height, and the steppers keep their
+     * width. A label that is still too long takes a second line inside its
+     * button. Where that is not enough either - a column of 300px, or a
+     * language with longer words - the two presets go to a line of their own
+     * together, with no gap beside them (split).
      *
      * Only this row. The seat and air rows carry three to five buttons and are
-     * meant to wrap; forcing them onto one line would truncate every label.
-     * If a card is narrow enough that these labels still do not fit, they
-     * take a second line inside their button, and end in an ellipsis after
-     * it; the row stays one, which is the behaviour that was asked for. */
-    @container (max-width: 380px) {
-      .crow.temprow { flex-wrap: nowrap; gap: 6px; }
-      .crow.temprow .cbtn { padding: 10px 9px; min-width: 0; }
-      .crow.temprow .cbtn span {
-        overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2; line-height: 1.2; text-align: start;
-        hyphens: auto; overflow-wrap: anywhere;
-      }
-      .crow.temprow .temp .tval { min-width: 46px; }
+     * meant to wrap; forcing them onto one line would truncate every label. */
+    .crow.temprow.pinned { flex-wrap: nowrap; gap: 6px; }
+    .crow.temprow.pinned .cbtn { padding: 10px 9px; min-width: 0; }
+    .crow.temprow.pinned .cbtn span {
+      overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2; line-height: 1.2; text-align: start; hyphens: auto;
     }
+    .crow.temprow.pinned .temp .tval { min-width: 46px; }
+    .crow.temprow.split > * { flex: 1 1 40%; justify-content: center; }
+    .crow.temprow.split .temp { flex-basis: 100%; }
     .cpair { display:flex; align-items:center; gap:6px; padding:4px 6px 4px 12px;
              border:1px solid var(--divider-color, rgba(120,130,140,.25));
              border-radius:14px; font-size:12px; }
@@ -2242,6 +2246,7 @@
       this._numbered = {};
       this._mapFor = null;
       this._armed = null;          // suffix of the armed destructive action
+      this._fits = {};             // each row's step, by its buttons (_fitRow)
       this._armedAt = 0;           // when the arming tap happened (event time)
       this._armedTimer = null;
       // Moved on when the card changes cars: a try still waiting for the old
@@ -2393,8 +2398,17 @@
      * 425 to 450px wide. Such a grid goes to one column (`single`), as a
      * narrower card's does; one that fits keeps two. */
     _fitActions() {
-      this.shadowRoot.querySelectorAll(".actions").forEach((row) =>
-        this._fitRow(row, () => row.scrollWidth > row.clientWidth + 1));
+      this.shadowRoot.querySelectorAll(".actions").forEach((row) => {
+        const line = row.classList.contains("line");
+        if (line) row.style.setProperty("--half", Math.ceil(row.childElementCount / 2));
+        this._fitRow(row, () => row.scrollWidth > row.clientWidth + 1,
+          line ? ["snug", "half", "close", "tight"] : ["snug", "tight"]);
+      });
+      this.shadowRoot.querySelectorAll(".temprow").forEach((row) =>
+        this._fitRow(row, () => row.lastElementChild.offsetTop > row.firstElementChild.offsetTop + 9
+          || [...row.querySelectorAll(".cbtn span")].some((word) =>
+            word.scrollHeight > word.clientHeight + 1 || word.scrollWidth > word.clientWidth + 1),
+        ["pinned", "split"]));
       this.shadowRoot.querySelectorAll(".grid").forEach((grid) =>
         this._fitRow(grid, () => grid.scrollWidth > grid.clientWidth + 1, ["single"]));
     }
@@ -2402,17 +2416,22 @@
     /* One row's fit, for the rows and grids above and the strip's line: a
      * row that is too wide (`over`) takes the first of `steps`, and while it
      * is still too wide each next one in its place. A row with no width is
-     * not laid out and keeps the fit it had. */
+     * not laid out and keeps the fit it had. So does one with a button that
+     * asks "sure?": that is shorter or longer than the button's own word, and
+     * in a row that went from two lines to one, or back, the second tap would
+     * land on another button. */
     _fitRow(row, over, steps = ["snug", "tight"]) {
       if (!row.clientWidth) return;
       row.classList.remove(...steps);
-      let step = null;
-      for (const next of steps) {
-        if (!over()) return;
-        if (step) row.classList.replace(step, next);
-        else row.classList.add(next);
-        step = next;
-      }
+      const acts = [...row.querySelectorAll("[data-act]")].map((b) => b.dataset.act).join();
+      let step = acts && this._armed ? this._fits[acts] : undefined;
+      if (step === undefined) {
+        for (step = 0; step < steps.length && over(); step += 1) {
+          if (step) row.classList.remove(steps[step - 1]);
+          row.classList.add(steps[step]);
+        }
+        this._fits[acts] = step;
+      } else if (step) row.classList.add(steps[step - 1]);
     }
 
     /* The card's size changes without a drawing - a window resized, a
@@ -5070,7 +5089,7 @@
           </div>
           <div style="margin:2px 0 10px">${this._bars(s)}</div>
           <div class="chips" style="margin-bottom:12px">${chips || `<span class="chip">${driving ? esc(drivingWord) : esc(parkedWord)}</span>`}</div>
-          <div class="actions">${actions}</div>
+          <div class="actions line">${actions}</div>
         </div>`;
       this._wire();
     }

@@ -2250,13 +2250,15 @@
       .tile { display:grid; grid-template-columns:16px minmax(0,1fr); column-gap:6px; row-gap:3px;
         align-items:center; padding:8px 9px; min-height:52px; }
       .tile svg { width:16px; height:16px; opacity:.75; }
-      .tile span, .mate span { font-size:11.5px; color:var(--secondary-text-color); overflow:hidden;
-        text-overflow:ellipsis; white-space:nowrap; }
+      .tile span, .mate span { font-size:11.5px; color:var(--secondary-text-color); overflow:hidden; }
       .tile b { grid-column:1 / -1; font-size:13px; font-weight:600; font-variant-numeric:tabular-nums;
-        overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-      /* Cut short at the word's own end, not at the page's. */
-      .tile span > bdi, .tile b > bdi, .mate span > bdi { display:block; width:fit-content; max-width:100%;
-        overflow:hidden; text-overflow:ellipsis; }
+        overflow:hidden; }
+      /* Words too long for their place take a second line. After it they are cut
+       * short at their own end, not at the page's. */
+      .tile span > bdi, .tile b > bdi, .mate span > bdi { display:-webkit-box; -webkit-box-orient:vertical;
+        -webkit-line-clamp:2; width:fit-content; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+      /* One word alone too long for a tile: they stand two to a row (_fitActions). */
+      .tiles.pairs { grid-template-columns:repeat(2, minmax(0,1fr)); }
       .tile.warn b, .mate.warn b, .ph p.warn { color:${WARN_TEXT}; }
       .tile.bad b, .mate.bad b, .ph p.bad { color:${BAD_TEXT}; }
       .tile.good b, .ph p.good { color:${ON_TEXT}; }
@@ -2593,6 +2595,17 @@
       }
 
       _r(name) { return this._shell3.querySelector(`[data-r="${name}"]`); }
+
+      _fitActions() {
+        super._fitActions();
+        // Once two to a row they stay so at that width: a shorter word in one
+        // of them would move all that is under them up again.
+        const box = this._shell3 && this._r("tiles"), at = box && `${this._lang(this._hass)} ${box.clientWidth}`;
+        if (!box || !box.clientWidth || (at === this._pairs3 && box.classList.contains("pairs"))) return;
+        this._pairs3 = at;
+        this._fitRow(box, () => [...box.querySelectorAll("bdi")].some((word) =>
+          word.scrollWidth > word.clientWidth + 1 || word.scrollHeight > word.clientHeight + 1), ["pairs"]);
+      }
 
       /* With `details` in `hide:` nothing is drawn under the car - the part
        * buttons, the panel and the foot - and with `header` nothing above it,
