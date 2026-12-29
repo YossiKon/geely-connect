@@ -689,6 +689,11 @@ class GeelySensor(CoordinatorEntity, _AutoPrecision):
             self._attr_icon = icon
         if key in _DIAGNOSTIC_KEYS:
             self._attr_entity_category = EntityCategory.DIAGNOSTIC
+        if key == "engine_state":
+            # Geely EM says engine-off and engine-running, which the map does
+            # not hold. They stay the state, since an automation may compare
+            # with them; the translations show them as words.
+            self._attr_translation_key = key
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, vin)},
             manufacturer="Geely",

@@ -112,6 +112,19 @@ def test_no_translation_leaves_a_sentence_in_english():
             f"SAME_AS_ENGLISH_OK")
 
 
+def test_geely_em_s_engine_states_are_shown_as_words():
+    """Geely EM says engine-off and engine-running. The sensor leaves them as
+    its state; these are what Home Assistant shows for them."""
+    for name, table in _tables().items():
+        words = {key.rsplit(".", 1)[-1]: text for key, text in table.items()
+                 if key.startswith("entity.sensor.engine_state.state.")}
+        if name in ("strings.json", os.path.join("translations", "en.json")):
+            assert words == {"engine-off": "Off", "engine-running": "Running"}, name
+        assert set(words) == {"engine-off", "engine-running"}, name
+        assert len({*words.values()}) == 2 and "engine" not in " ".join(
+            words.values()).lower(), (name, words)
+
+
 def test_strings_json_is_the_english_translation():
     """Home Assistant builds en.json from strings.json; a hand edit to one of
     them alone leaves the other stale."""

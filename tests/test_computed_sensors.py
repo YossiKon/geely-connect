@@ -267,6 +267,17 @@ def test_a_reading_that_is_no_finite_number_costs_no_more_than_itself():
         assert sensor._reported_at({"vehicleStatus": {"updateTime": odd}}) is None, odd
 
 
+def test_geely_em_s_engine_state_is_left_as_it_is_sent():
+    """An automation may compare with it, so the words Off and Running come
+    from the translations, which the entity is given a key for."""
+    for sent, shown in (("engine-running", "engine-running"), ("engine-off", "engine-off"),
+                        ("engine_running", "Running"), ("engine_off", "Off")):
+        s = _spec_sensor("engine_state", _status(basic={"engineStatus": sent}))
+        assert s.native_value == shown
+        assert (s.translation_key, s.name) == ("engine_state", "Engine State")
+    assert _spec_sensor("speed", _status()).translation_key is None
+
+
 # ---------------------------------------------------------- full range ---
 
 def test_full_range_extrapolates_to_a_hundred_percent():

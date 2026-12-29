@@ -566,7 +566,7 @@ a percent lost to rounding would move it by several kilometres.
 | Speed / Average Speed | Current and average speed (km/h) |
 | Trip Meter | The car's own trip meter A - the one the driver resets on the dash |
 | Total Mileage | Odometer (km) |
-| Engine State | Off / Running |
+| Engine State | Off / Running. On a Geely EM entry read through its vehicle token the state underneath is `engine-off` / `engine-running`, and that is what an automation compares with |
 | Park Brake | Engaged / Released |
 
 ### Climate
