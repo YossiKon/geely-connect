@@ -80,6 +80,12 @@ def test_driving_is_any_positive_speed():
 # interval exactly when live data matters, then compounded into the 15-minute
 # cap mid-drive (#21).
 
+def test_a_speed_that_is_no_finite_number_is_no_speed():
+    m = _coordinator_module()
+    for odd in ("Infinity", "NaN", "1e400", float("inf"), 10 ** 400):
+        assert m._poll_flags(_status(speed=odd)) == (False, False), odd
+
+
 def test_a_running_car_at_a_standstill_still_counts_as_driving():
     m = _coordinator_module()
     # "engine-running" is the real new-platform value (hyphen); it must count

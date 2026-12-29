@@ -88,6 +88,7 @@ from .const import (
 from .helpers import (
     walk as _walk,
     truthy as _truthy,
+    number,
     exterior_temp_is_stale,
     quote_failure,
     schedule_refresh,
@@ -111,7 +112,7 @@ def _to_float(v: Any) -> float | None:
     if v is None or v == "":
         return None
     try:
-        return float(v)
+        return number(v)
     except (TypeError, ValueError):
         return None
 

@@ -53,6 +53,7 @@ from .const import (
     DOMAIN,
 )
 from .helpers import minutes_or_none as _minutes_or_none
+from .helpers import number
 from .helpers import walk as _walk
 from .helpers import speed_is_stale
 from .helpers import exterior_temp_is_stale
@@ -329,12 +330,12 @@ def _coerce(v: Any, kind: str, value_map: dict | None = None) -> Any:
         return None
     try:
         if kind == "int":
-            return int(float(v))
+            return int(number(v))
         if kind == "float":
-            return float(v)
+            return number(v)
         if kind == "deci":
             # Tenths of a kilometre -> kilometres.
-            return round(float(v) / 10.0, 1)
+            return round(number(v) / 10.0, 1)
         if kind == "map" and value_map is not None:
             return value_map.get(v, value_map.get(str(v), v))
         if kind == "minutes":
@@ -945,15 +946,12 @@ class GeelyCarReportedAtSensor(CoordinatorEntity, SensorEntity):
 
 def _reported_at(data: dict):
     """The car's own snapshot time, or None if it did not send one."""
-    raw = _walk(data, ("vehicleStatus", "updateTime"))
     try:
-        ms = float(raw)
-    except (TypeError, ValueError):
+        ms = number(_walk(data, ("vehicleStatus", "updateTime")))
+        # Epoch milliseconds. A zero or a negative is a placeholder, not a moment.
+        return _dt_util.utc_from_timestamp(ms / 1000.0) if ms > 0 else None
+    except (TypeError, ValueError, OverflowError, OSError):
         return None
-    # Epoch milliseconds. A zero or a negative is a placeholder, not a moment.
-    if ms <= 0:
-        return None
-    return _dt_util.utc_from_timestamp(ms / 1000.0)
 
 
 class GeelyChargeCompleteSensor(CoordinatorEntity, SensorEntity):
@@ -1049,15 +1047,15 @@ class GeelyFullRangeSensor(CoordinatorEntity, _AutoPrecision):
         """
         data = self.coordinator.data or {}
         try:
-            low, full = sorted(float(_walk(data, (*_EV, k)))
+            low, full = sorted(number(_walk(data, (*_EV, k)))
                                for k in _FULL_RANGE_FIELDS)
         except (TypeError, ValueError):
             low = full = 0.0
         if 0 < low < full / 3:
             return full
         try:
-            charge = float(_walk(data, (*_EV, "chargeLevel")))
-            rng = float(_walk(data, (*_EV, "distanceToEmptyOnBatteryOnly")))
+            charge = number(_walk(data, (*_EV, "chargeLevel")))
+            rng = number(_walk(data, (*_EV, "distanceToEmptyOnBatteryOnly")))
         except (TypeError, ValueError):
             return None
         reserve, least = ((_HYBRID_RESERVE, _HYBRID_MIN_CHARGE) if self._hybrid
@@ -1131,14 +1129,14 @@ def _fuel_range_km(data: dict) -> float | None:
                  (*_RUN, "distanceToEmptyOnFuelOnly"),
                  (*_EV, "distanceToEmptyOnFuel")):
         try:
-            reported = float(_walk(data, path))
+            reported = number(_walk(data, path))
         except (TypeError, ValueError):
             continue
         if reported > 0:
             return reported
     try:
-        litres = float(_walk(data, (*_RUN, "fuelLevel")))
-        per_100 = float(_walk(data, (*_RUN, "aveFuelConsumption")))
+        litres = number(_walk(data, (*_RUN, "fuelLevel")))
+        per_100 = number(_walk(data, (*_RUN, "aveFuelConsumption")))
     except (TypeError, ValueError):
         return None
     if litres < 0 or per_100 <= 0:
@@ -1198,7 +1196,7 @@ class GeelyCombinedRangeSensor(CoordinatorEntity, _AutoPrecision):
         if fuel is None:
             return None
         try:
-            electric = float(_walk(data, (*_EV, "distanceToEmptyOnBatteryOnly")))
+            electric = number(_walk(data, (*_EV, "distanceToEmptyOnBatteryOnly")))
         except (TypeError, ValueError):
             return None
         if electric < 0:
@@ -1252,7 +1250,7 @@ def charging_from_fields(data: dict, *, code_3_is_plugged: bool = False) -> bool
             return True
     if str(_walk(data, (*_EV, "dcDcConnectStatus"))) == "3":
         try:
-            return float(_walk(data, (*_EV, "dcChargeIAct"))) < -0.5
+            return number(_walk(data, (*_EV, "dcChargeIAct"))) < -0.5
         except (TypeError, ValueError):
             pass
     return False
@@ -1305,8 +1303,8 @@ def _charge_leg(data: dict) -> tuple[float, float, bool] | None:
     """
     def pair(u_key: str, i_key: str) -> tuple[float, float] | None:
         try:
-            return (float(_walk(data, (*_EV, u_key))),
-                    float(_walk(data, (*_EV, i_key))))
+            return (number(_walk(data, (*_EV, u_key))),
+                    number(_walk(data, (*_EV, i_key))))
         except (TypeError, ValueError):
             return None
 
@@ -1560,7 +1558,7 @@ class GeelyDCChargeVoltageSensor(CoordinatorEntity, _AutoPrecision):
         if _dc_leg(data) is None:
             return None
         try:
-            volts = float(_walk(data, (*_EV, "dcChargePileUAct")))
+            volts = number(_walk(data, (*_EV, "dcChargePileUAct")))
         except (TypeError, ValueError):
             return None
         if not _PACK_VOLTS_MIN <= volts <= _PACK_VOLTS_MAX:
@@ -1611,8 +1609,8 @@ class GeelyPackPowerSensor(CoordinatorEntity, _AutoPrecision):
     def native_value(self):
         data = self.coordinator.data or {}
         try:
-            volts = float(_walk(data, (*_EV, "dcChargeUAct")))
-            amps = float(_walk(data, (*_EV, "dcChargeIAct")))
+            volts = number(_walk(data, (*_EV, "dcChargeUAct")))
+            amps = number(_walk(data, (*_EV, "dcChargeIAct")))
         except (TypeError, ValueError):
             return None
         # A traction pack lives between roughly 250 V (a flat 400 V-class
@@ -1666,7 +1664,7 @@ class GeelyTireSensor(CoordinatorEntity, _AutoPrecision):
 
     def _kpa(self) -> float | None:
         try:
-            kpa = float(_walk(self.coordinator.data or {}, self._path))
+            kpa = number(_walk(self.coordinator.data or {}, self._path))
         except (TypeError, ValueError):
             return None
         return kpa if kpa > 0 else None   # a sleeping TPMS reports 0
@@ -1710,7 +1708,7 @@ def _engine_running(data: dict) -> bool | None:
 
 def _odometer(data: dict) -> float | None:
     try:
-        km = float(_walk(data or {}, (*_MAINT, "odometer")))
+        km = number(_walk(data or {}, (*_MAINT, "odometer")))
     except (TypeError, ValueError):
         return None
     return km if km > 0 else None

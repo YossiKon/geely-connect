@@ -171,6 +171,102 @@ def test_a_zero_consumption_can_be_shown_per_kilowatt_hour():
     assert s.native_value == 0.0 and float(s.state) == 0.0
 
 
+def _whole_car(charging_from):
+    """Every number the sensors read, on a hybrid that charges on AC or DC."""
+    dc = charging_from == "DC"
+    data = _status(
+        ev={"chargeLevel": "60", "distanceToEmptyOnBatteryOnly": "39",
+            # A Starray's own figure for a full battery is 0: there it is scaled.
+            "distanceToEmptyOnBattery20Soc": "85" if dc else "0",
+            "distanceToEmptyOnBattery100Soc": "17" if dc else "0",
+            "averPowerConsumption": "16.4", "averTraPowerConsumption": "12.0",
+            "timeToFullyCharged": "95", "odometerOnBatteryOnly": "49635",
+            "disChargeIAct": "1.0", "disChargeUAct": "230.0",
+            "chargeUAct": "0.0" if dc else "236.7", "chargeIAct": "0.0" if dc else "28.4",
+            "dcChargeUAct": "350.0", "dcChargeIAct": "-200.0" if dc else "-18.0",
+            "dcChargePileUAct": "360.0", "dcDcConnectStatus": "3" if dc else "0",
+            "statusOfChargerConnection": "1" if dc else "3"},
+        maint={"tyreTempDriver": "21.0", "tyreTempPassenger": "21.0", "tyreTempDriverRear": "19.0",
+               "tyreTempPassengerRear": "19.0", "daysToService": "32", "distanceToService": "8563",
+               "engineOilHealthLevel": "92", "engineHrsToService": "764",
+               "mainBatteryStatus": {"chargeLevel": "98.7", "voltage": "13.9"}},
+        # And the fuel range, worked out from the litres where the car sends 0.
+        basic={"speed": "12.5", "distanceToEmpty": "157" if dc else "0",
+               "position": {"altitude": "29"}},
+        clim={"interiorTemp": "26.5", "exteriorTemp": "34.0"})
+    vehicle = data["vehicleStatus"]
+    vehicle["updateTime"] = "1785990000000"
+    vehicle["additionalVehicleStatus"].update({
+        "runningStatus": {"fuelLevel": "11.2", "fuelLevelPct": "17", "aveFuelConsumption": "2.5",
+                          "aveTraFuelConsumption": "1.5", "tripMeter1": "6409.4", "tripMeter2": "13.7",
+                          "avgSpeed": "41", "engineCoolantTemperature": "18.0"},
+        "fuelStatus": {"odometerOnFuelOnly": "14740"}, "pollutionStatus": {"relHumSts": "12.5"},
+        "drivingBehaviourStatus": {"engineSpeed": "0.0"}})
+    return data
+
+
+def test_a_reading_that_is_no_finite_number_costs_no_more_than_itself():
+    """Each number the sensors read, in turn, in the ways "not a number" can be
+    sent. Home Assistant refuses such a state, and before 2026.5 the entity
+    that gave it one took the update of every entity after it along."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    import asyncio
+    import math
+    import types
+    sensor, p = load("sensor"), load("propulsion")
+
+    def leaves(tree, path=()):
+        for key, value in tree.items():
+            if isinstance(value, dict):
+                yield from leaves(value, (*path, key))
+            elif value.lstrip("-").replace(".", "", 1).isdigit():
+                yield (*path, key)
+
+    # Whether the car charges is read from these alone.
+    for charging_from, says_so in (("AC", ("statusOfChargerConnection",)),
+                                   ("DC", ("dcDcConnectStatus", "dcChargeIAct"))):
+        coord = _Coord(_whole_car(charging_from))
+        hass = types.SimpleNamespace(data={"geely_connect": {"e1": {
+            "api": object(), "vin": FAKE_VIN, "device_name": "Geely", "capabilities": {},
+            "coordinator": coord,
+            "propulsion": p.Verdict(kind=p.Propulsion.HYBRID, has_tank=True, has_plug=True,
+                                    source="declared")}}})
+        entry = types.SimpleNamespace(entry_id="e1", data={"vin": FAKE_VIN}, options={})
+        got = []
+        asyncio.run(sensor.async_setup_entry(hass, entry, lambda e, *a, **k: got.extend(e)))
+        read = {e.unique_id.rsplit(f"{FAKE_VIN}_", 1)[-1]: e for e in got}
+        whole = {key: e.native_value for key, e in read.items()}
+        # Nothing here is unknown to begin with, but what this stand-in lacks.
+        assert {k for k, v in whole.items() if v is None} <= {
+            "last_updated", "last_trip", "park_brake", "dc_charge_current",
+            "dc_charge_voltage"}, whole
+        numbers = list(leaves(coord.data["vehicleStatus"]))
+        assert len(numbers) > 45, len(numbers)
+        for path in numbers:
+            host = coord.data["vehicleStatus"]
+            for key in path[:-1]:
+                host = host[key]
+            kept = host[path[-1]]
+            for odd in ("NaN", "Infinity", "-Infinity", "1e400", 10 ** 400, float("nan")):
+                host[path[-1]] = odd
+                for key, e in read.items():
+                    value = e.native_value
+                    # A word's sensor has no unit, and shows whatever is sent.
+                    assert (e.native_unit_of_measurement is None or value is None
+                            or math.isfinite(value)), (path, odd, key)
+                assert sensor._is_charging(coord.data) is (path[-1] not in says_so), (path, odd)
+            host[path[-1]] = kept
+        read["last_trip"]._was_running = read["trip_in_progress"]._was_running = None
+        assert {k: e.native_value for k, e in read.items()} == whole
+    climate = {"winPosDriver": "Infinity", "winPosPassenger": "8", "winPosDriverRear": 10 ** 400}
+    assert load("helpers").windows_position(
+        {"vehicleStatus": {"additionalVehicleStatus": {"climateStatus": climate}}}) == 8
+    # A stamp no calendar has is no stamp.
+    for odd in ("1e30", 1e30, "-5", "0"):
+        assert sensor._reported_at({"vehicleStatus": {"updateTime": odd}}) is None, odd
+
+
 # ---------------------------------------------------------- full range ---
 
 def test_full_range_extrapolates_to_a_hundred_percent():

@@ -342,6 +342,24 @@ def truthy(v: Any) -> bool:
 SIGNAL_UNAVAILABLE_MINUTES = 2047
 
 
+def number(v: Any) -> float:
+    """float(v), raising ValueError for what is no finite number.
+
+    float() takes "NaN" and "Infinity", and Home Assistant refuses them as a
+    sensor's state: the entity's update raises, and before Home Assistant
+    2026.5 that stopped the update of every entity after it as well, doors and
+    locks among them. A whole number too large for a float raises
+    OverflowError there, which no reader looks for.
+    """
+    try:
+        n = float(v)
+    except OverflowError:
+        n = math.inf
+    if not math.isfinite(n):
+        raise ValueError("not a finite number")
+    return n
+
+
 def minutes_or_none(v: Any) -> float | None:
     """A minute countdown from the car, or None when it has no estimate.
 
@@ -351,14 +369,10 @@ def minutes_or_none(v: Any) -> float | None:
     zero would render as "now".
     """
     try:
-        m = float(v)
+        m = number(v)
     except (TypeError, ValueError):
         return None
-    # NaN slips through ordinary comparisons (every one is False), and a NaN
-    # minute count would blow up in timedelta() inside a state write.
-    if not math.isfinite(m) or m <= 0 or m >= SIGNAL_UNAVAILABLE_MINUTES:
-        return None
-    return m
+    return m if 0 < m < SIGNAL_UNAVAILABLE_MINUTES else None
 
 
 def steering_wheel_fitted(caps: dict | None, data: Any) -> bool:
@@ -533,7 +547,7 @@ def windows_position(data: Any) -> int | None:
         if v is None:
             continue
         try:
-            n = int(float(v))
+            n = int(number(v))
         except (TypeError, ValueError):
             continue
         n = max(0, min(100, n))

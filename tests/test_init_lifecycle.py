@@ -2443,6 +2443,19 @@ def test_the_last_fix_of_a_drive_is_taken_once_the_car_has_parked():
     assert _wakes(api) == parked, "it kept waking a car that had already parked"
 
 
+def test_an_odometer_no_float_can_hold_costs_one_poll_and_no_more():
+    """The poller reads the last snapshot's odometer before it asks the car
+    again, so one that raised there stopped every poll after it."""
+    import copy
+    m = _mod()
+    _, _, _, api, coord, _ = _setup(m)
+    good, bad = _snap("0", "3678"), _snap("0", 10 ** 400)
+    api.status_results = [copy.deepcopy(good), bad, copy.deepcopy(good), copy.deepcopy(good)]
+    for _ in range(4):
+        asyncio.run(coord.refresh())
+    assert m._odometer(coord.data) == 3678.0
+
+
 def test_a_trip_this_integration_never_saw_still_refreshes_the_fix():
     """A drive can begin and end inside one parked back-off window - fifteen
     minutes on Normal - leaving speed at zero on both sides of it. The odometer

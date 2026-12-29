@@ -202,6 +202,14 @@ def test_an_exterior_temperature_the_car_disowns_is_no_attribute_either():
     assert e.extra_state_attributes == {"exterior_temperature": None}
 
 
+def test_a_cabin_temperature_that_is_no_finite_number_is_unknown():
+    _ha()
+    for odd in ("NaN", "Infinity", float("nan"), 10 ** 400):
+        e, _, _ = _entity(_status(interior=odd, exterior=odd))
+        assert e.current_temperature is None, odd
+        assert e.extra_state_attributes == {"exterior_temperature": None}, odd
+
+
 def test_the_exterior_temperature_rides_along_as_an_attribute():
     _ha()
     e, _, _ = _entity(_status(exterior="31.5"))

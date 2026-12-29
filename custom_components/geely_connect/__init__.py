@@ -88,6 +88,9 @@ from .helpers import (api_can_send, api_reads_charge_server, api_serves,
                       vehicle_metadata, schedule_refresh, speed_is_stale,
                       schedule_read_due, schedule_read_missed,
                       schedule_read_result)
+# Under another name: a platform module becomes an attribute of this package
+# when Home Assistant loads it, and `number` is a platform's name (#72).
+from .helpers import number as finite_number
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -378,7 +381,7 @@ def _odometer(d: dict) -> float | None:
     add = (d.get("vehicleStatus") or {}).get("additionalVehicleStatus") or {}
     raw = (add.get("maintenanceStatus") or {}).get("odometer")
     try:
-        return float(raw)
+        return finite_number(raw)
     except (TypeError, ValueError):
         return None
 
@@ -419,7 +422,7 @@ def _poll_flags(d: dict) -> tuple[bool, bool]:
         moving = False
     else:
         try:
-            moving = float(basic.get("speed")) > 0
+            moving = finite_number(basic.get("speed")) > 0
         except (TypeError, ValueError):
             moving = False
     # Speed legitimately reads 0 while a trip is under way - every red light,
