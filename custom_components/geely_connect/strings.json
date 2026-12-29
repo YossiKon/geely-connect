@@ -61,7 +61,7 @@
       "network_unreachable": "Home Assistant could not reach the Geely EM platform (zeekrlife.com). Check the network and try again.",
       "no_answer": "Geely's server gave no answer Home Assistant could use. The log names the cause. Check the network, then submit the same code again. If it is refused, close this form and start again for a new code.",
       "invalid_code": "That code wasn't accepted. It may have expired (codes are single-use). Check it, or close this form and start again for a new code.",
-      "invalid_credentials": "That email or password wasn't accepted. If your account is new to the new Geely app, open the app on your phone first and complete the setup there (it sets your password and links your vehicle), then try again.",
+      "invalid_credentials": "That email or password wasn't accepted. A European account needs Europe as the server region. If your account is new to the new Geely app, open the app on your phone first and complete the setup there (it sets your password and links your vehicle), then try again.",
       "no_vehicles": "Login succeeded but no vehicles were found on this account. Open the new Geely app on your phone and make sure your vehicle is linked there, then try again.",
       "not_on_this_backend": "The code was accepted, but your vehicle is not in the existing Geely backend's list. Close this form and start again. If the new Geely app shows your vehicle, pick \"New Geely EM app platform\" this time. If it does not, link it to your account in that app first.",
       "unknown": "Something went wrong. Check the logs.",
