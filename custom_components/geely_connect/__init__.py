@@ -550,6 +550,12 @@ def _car_unknown_repair(hass: HomeAssistant, entry: ConfigEntry, *, unknown: boo
         ir.async_delete_issue(hass, DOMAIN, _car_unknown_issue_id(entry))
 
 
+def _server(data) -> tuple:
+    """The platform and the server a stored session belongs to."""
+    return (data.get(CONF_PLATFORM, DEFAULT_PLATFORM),
+            data.get(CONF_ZEEKR_REGION, DEFAULT_ZEEKR_REGION))
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Geely (international) from a config entry."""
     await cards.async_register_cards(hass)
@@ -634,10 +640,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                               api.without_secrets(e))
             if derived:
                 api.adopt_enc_vin(derived)
-                hass.config_entries.async_update_entry(
-                    entry, data={**d, CONF_ZEEKR_ENC_VIN: derived})
-                _LOGGER.info("derived a working new-platform x-vin for this "
-                             "vehicle at setup; stored in the entry")
+                # Not over an entry that changed since this start read it:
+                # a sign-in that ended while the gateway was asked wrote
+                # its session there, and has the entry set up again.
+                if entry.data is d:
+                    hass.config_entries.async_update_entry(
+                        entry, data={**d, CONF_ZEEKR_ENC_VIN: derived})
+                    _LOGGER.info("derived a working new-platform x-vin for this "
+                                 "vehicle at setup; stored in the entry")
                 _x_vin_repair(hass, entry, missing=False)
             elif derived == "":
                 # A car the new gateway turns away (079001) has, on the cars
@@ -918,7 +928,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if renewed is not None:
             hf_token, hf_expiry, access_token, refresh_token = (
                 renewed() or ("", 0, "", ""))
-            if hf_token:
+            # Not into an entry that a sign-in moved to another server while
+            # this read was out: there the session is of no use.
+            if hf_token and _server(entry.data) == _server(d):
                 new_data = dict(entry.data)
                 new_data[CONF_ZEEKR_HF_TOKEN] = hf_token
                 new_data[CONF_ZEEKR_HF_EXPIRY] = hf_expiry

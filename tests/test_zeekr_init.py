@@ -377,6 +377,52 @@ def test_setup_derives_a_missing_x_vin_and_stores_it_before_the_first_refresh():
     assert "_skip_reload_once" not in hass.data["geely_connect"]["e1"]
 
 
+def test_a_sign_in_that_ends_during_a_start_is_not_written_over():
+    """The vehicle token took seconds to derive, and was then stored with the
+    entry as the start had read it: a sign-in that ended meanwhile lost its
+    session, its owner told that it had worked. This start goes on with what
+    it read, the token included; the sign-in has the entry set up again, and
+    that start derives for itself."""
+    m = _mod()
+    entry = _zeekr_entry()
+    signed_in = {**entry.data, "zeekr_access_token": "at-of-the-sign-in"}
+
+    def _meanwhile(api):
+        api._hf_takes = []
+
+        def probe(vin):
+            entry.data = signed_in
+            return "DERIVED-XVIN=="
+        api.probe_x_vin = probe
+
+    ok, hass, entry, api = _setup_zeekr(m, entry=entry, api_tweak=_meanwhile)
+    assert ok and api.adopted == ["DERIVED-XVIN=="] and api.kw["access_token"] == "mock-at"
+    assert entry.data is signed_in and hass.config_entries.updates == [], entry.data
+
+
+def test_a_renewed_session_stays_out_of_an_entry_that_moved_to_another_server():
+    """A sign-in that moved the entry to Europe, or back to the existing
+    platform, while a read was out: the session that read renewed went into
+    the entry, over the new one. On the same server it is the newer of the
+    two, and is stored - also in an entry that did not name its server until
+    that sign-in."""
+    m = _mod()
+    for moved in ({"zeekr_region": "EU"}, {"platform": "legacy"}):
+        ok, hass, entry, api = _setup_zeekr(m)
+        assert ok and entry.data["zeekr_hf_token"] == "mock-hf-new"
+        entry.data = there = {**entry.data, **moved, "zeekr_hf_token": "of-the-sign-in"}
+        hass.config_entries.updates = []
+        api._hf_takes = [("mock-hf-2", 1750000002, "mock-at-2", "mock-rt-2")]
+        asyncio.run(_FakeCoordinator.instance.refresh())
+        assert api._hf_takes == [] and entry.data is there, entry.data
+        assert hass.config_entries.updates == [], hass.config_entries.updates
+        assert "_skip_reload_once" not in hass.data["geely_connect"]["e1"]
+    entry.data = {**_zeekr_entry().data, "zeekr_region": m.DEFAULT_ZEEKR_REGION}
+    api._hf_takes = [("mock-hf-3", 1750000003, "mock-at-3", "mock-rt-3")]
+    asyncio.run(_FakeCoordinator.instance.refresh())
+    assert entry.data["zeekr_access_token"] == "mock-at-3", entry.data
+
+
 def test_the_notice_on_a_car_the_existing_backend_lost_is_not_for_this_platform():
     """It points to Reconfigure and to this platform. An entry that moved here
     keeps its id, so its setup takes the notice down - also where the first
