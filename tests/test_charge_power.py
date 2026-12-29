@@ -520,16 +520,68 @@ def test_pack_power_still_reports_both_directions_of_a_real_flow():
 
 
 def test_the_dc_leg_gets_the_same_voltage_wall_as_the_pack():
-    """#22 follow-through: with the contactor open and the AC pair not yet
+    """#22 follow-through: with no contactor reported and the AC pair not yet
     plausible, the impossible 1586 V could still win the leg election by the
     fallback branch and publish it as Charge Voltage. The wall is on both
     legs now, so the reading is refused rather than repackaged."""
     data = _charging(chargeUAct="0.0", chargeIAct="0.2",
-                     dcChargeUAct="1586", dcChargeIAct="-16.1",
-                     dcDcConnectStatus="0")
-    volts = _make("GeelyChargeVoltageSensor", data).native_value
-    assert volts != 1586.0, "an impossible pack voltage must not be published"
-    assert _power(data) in (0.0, None), _power(data)
+                     dcChargeUAct="1586", dcChargeIAct="-16.1")
+    assert _make("GeelyChargeVoltageSensor", data).native_value is None
+    assert _power(data) is None
+    # A pack voltage that can be real is still taken there: with nothing said
+    # of a contactor, or a blank, this is how a fast charge reads.
+    for said in ({}, {"dcDcConnectStatus": ""}, {"chargeUAct": "231.0", "chargeIAct": "0.0"}):
+        data = _charging(**{"chargeUAct": "0.0", "chargeIAct": "0.2",
+                            "dcChargeUAct": "400.0", "dcChargeIAct": "-25.0", **said})
+        assert _make("GeelyChargeVoltageSensor", data).native_value == 400.0, said
+        assert _power(data) == 10.0, said
+
+
+def test_a_charge_from_the_wall_does_not_begin_as_a_fast_charge():
+    """An EX5's owner found the first readings of a charge from the wall to be
+    the battery's, marked DC. The car says it is charging before its AC pair
+    has come up, and the pack's pair reads all the time."""
+    for volts, amps, pack in (("0.0", "0.2", "-15.9"), ("0.0", "0.000", "3.1"),
+                              ("231.0", "0.0", "-0.4"), ("0.0", "0.0", "-56.0")):
+        data = _charging(chargeUAct=volts, chargeIAct=amps,
+                         dcChargeUAct="388.0", dcChargeIAct=pack, dcDcConnectStatus="0")
+        power = _make("GeelyChargePowerSensor", data)
+        assert power.native_value == 0.0, (volts, amps, pack)
+        assert power.extra_state_attributes["supply"] == "AC"
+        # The port's own readings, less a current with no voltage behind it.
+        assert _make("GeelyChargeVoltageSensor", data).native_value == float(volts)
+        assert _make("GeelyChargeCurrentSensor", data).native_value == 0.0
+        assert _make("GeelyDCChargeCurrentSensor", data).native_value is None
+        # The pack's flow keeps its own entity.
+        assert _make("GeelyPackPowerSensor", data).native_value == round(
+            388.0 * float(pack) / 1000, 2)
+
+
+def test_more_than_a_wall_gives_is_a_fast_charge_with_the_contactor_open():
+    """An EX2 held the contactor at 0 through a fast charge of 54 kW (#79)."""
+    data = _charging(chargeUAct="0.0", chargeIAct="0.0", dcChargeUAct="400.0",
+                     dcChargeIAct="-135.0", dcDcConnectStatus="0")
+    power = _make("GeelyChargePowerSensor", data)
+    assert (power.native_value, power.extra_state_attributes["supply"]) == (54.0, "DC")
+    # Out of the pack, it is not a charge at all.
+    data = _charging(chargeUAct="0.0", chargeIAct="0.0", dcChargeUAct="400.0",
+                     dcChargeIAct="135.0", dcDcConnectStatus="0")
+    assert _power(data) == 0.0
+
+
+def test_an_open_contactor_leaves_an_unusable_ac_pair_unknown():
+    """No reading of the port to go by: a gap, where the pack's flow used to
+    be published as the charge."""
+    pack = dict(dcChargeUAct="388.0", dcChargeIAct="-15.9", dcDcConnectStatus="0")
+    for bad in ({"chargeUAct": "1581.0", "chargeIAct": "16.3"},
+                {"chargeUAct": "231.0", "chargeIAct": "-10.0"},
+                {"chargeUAct": "231.0", "chargeIAct": "151.0"},
+                {"chargeUAct": "n/a"}):
+        data = _charging(**{**pack, **bad})
+        assert _power(data) is None, bad
+        assert _make("GeelyChargePowerSensor", data).extra_state_attributes is None
+        assert _make("GeelyChargeCurrentSensor", data).native_value is None
+        assert _make("GeelyDCChargeCurrentSensor", data).native_value is None
 
 
 def test_a_real_dc_fast_charge_still_passes_the_wall():

@@ -236,7 +236,7 @@ action:
       finish: >-
         {{ as_timestamp(states(complete_entity), 0) | timestamp_custom('%-I:%M %p', true) }}
       power_txt: >-
-        {% if power_entity not in [none, ''] and has_value(power_entity) %} · {{ states(power_entity) }} {{ state_attr(power_entity, 'unit_of_measurement') or 'kW' }}{% endif %}
+        {% if power_entity not in [none, ''] and states(power_entity) | float(0) > 0 %} · {{ states(power_entity) }} {{ state_attr(power_entity, 'unit_of_measurement') or 'kW' }}{% endif %}
       full_txt: >-
         {% if range_entity not in [none, ''] and has_value(range_entity) %}{{ states(range_entity, rounded=True) }} {{ state_attr(range_entity, 'unit_of_measurement') or 'km' }} range{% else %}Fully charged.{% endif %}
       stop_txt: >-

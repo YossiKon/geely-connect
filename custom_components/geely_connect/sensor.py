@@ -1304,7 +1304,7 @@ def _charge_leg(data: dict) -> tuple[float, float, bool] | None:
     So the gate comes first - not charging reads 0 kW, because a gap in a power
     graph is indistinguishable from a failed poll - and the leg is then chosen
     by the DC contactor rather than by comparing the two pairs. See the rule
-    below. None only when the fields are absent.
+    below. None when the fields are absent, or read what no charge can.
 
     One resolver for all three charge sensors: split across them, power could
     report the DC leg while current reported the AC one.
@@ -1340,8 +1340,10 @@ def _charge_leg(data: dict) -> tuple[float, float, bool] | None:
     # would otherwise reach these entities by the other branch (#22).
     dc_ok = (dc is not None and abs(dc[1]) > 0
              and _PACK_VOLTS_MIN <= dc[0] <= _PACK_VOLTS_MAX)
-    ac_ok = ac is not None and 0 < ac[0] <= 500 and 0 < ac[1] <= 150
-    if str(_walk(data, (*_EV, "dcDcConnectStatus"))) == "3":
+    ac_fits = ac is not None and 0 <= ac[0] <= 500 and 0 <= ac[1] <= 150
+    ac_ok = ac_fits and ac[0] > 0 and ac[1] > 0
+    contactor = _walk(data, (*_EV, "dcDcConnectStatus"))
+    if str(contactor) == "3":
         if dc_ok:
             return (dc[0], abs(dc[1]), False)
         if ac_ok:
@@ -1353,13 +1355,27 @@ def _charge_leg(data: dict) -> tuple[float, float, bool] | None:
         # about one payload is worse than a gap.
         return None
     # Contactor open or absent: an AC session when the AC pair is plausible.
-    # The DC pair stays as fallback for trims that fast-charge without
-    # reporting the contactor at all.
     if ac_ok:
         return (*ac, True)
+    fast = dc_ok and dc[0] * dc[1] < -1000 * _WALL_KW_MAX
+    if contactor not in (None, "") and not fast:
+        # Reported, and not closed: a charge from the wall, whose own pair has
+        # not come up yet. The pack's never stops reading, and passed for a
+        # fast charge until the next report: the first readings of an EX5's
+        # charge could be the battery's, marked DC. Nothing is measured at the
+        # port yet, which is 0 kW; the amps behind 0 V are the sense current
+        # again. A pack that takes in more than a wall gives is fast charged,
+        # whatever the contactor reads.
+        return (ac[0], ac[1] if ac[0] else 0.0, True) if ac_fits else None
+    # The DC pair stays as fallback for trims that fast-charge without
+    # reporting the contactor at all.
     if dc_ok:
         return (dc[0], abs(dc[1]), False)
     return None
+
+
+# The most a charger on the wall gives, in kW: three phases of 32 A.
+_WALL_KW_MAX = 22.0
 
 
 def _dc_leg(data: dict) -> tuple[float, float, bool] | None:

@@ -230,9 +230,16 @@ def test_the_countdown_starts_with_the_power_of_this_poll():
     """The connection changes first and the power last, and the message was
     made in between: every charge began with "0 kW"."""
     for automation in _countdowns():
-        (start,), = _said(automation, _at_the_charger(60, "Disconnected"),
-                          [_at_the_charger(60, "Charging", "6.8")])
+        (start,), (early, then) = _said(
+            automation, _at_the_charger(60, "Disconnected"),
+            [_at_the_charger(60, "Charging", "6.8")],
+            [_at_the_charger(60, "Charging", "0.0"),
+             {**_at_the_charger(60, "Charging", "6.8"),
+              "sensor.charge_complete": "2030-01-01T10:01:00+00:00"}])
         assert start and all(m.startswith("Ready by") and m.endswith(" \u00b7 6.8 kW") for m in start), start
+        # Before the car has measured what comes in, there is nothing to say.
+        assert early and all(m.startswith("Ready by") and "kW" not in m for m in early), early
+        assert then and all(m.endswith(" \u00b7 6.8 kW") for m in then), then
 
 
 def test_a_full_battery_is_told_of_once():

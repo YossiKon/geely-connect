@@ -326,7 +326,9 @@
                   Ready by
                   {{ as_timestamp(states('sensor.my_geely_ex5_charge_complete'),
                   0) | timestamp_custom('%-I:%M %p', true) }}
+                  {%- if states('sensor.my_geely_ex5_charging_power') | float(0) > 0 %}
                   · {{ states('sensor.my_geely_ex5_charging_power', rounded=True, with_unit=True) }}
+                  {%- endif %}
                 data:
                   tag: geely_charging
                   # Android freezes a channel's importance once it is created.
