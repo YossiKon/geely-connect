@@ -3424,7 +3424,7 @@
      *
      * `sensor.engine_state` is a display value ("Running"), but a trim whose
      * raw value is not in the map passes it through unchanged, so both
-     * spellings count.
+     * spellings count - and Geely EM's, which has a hyphen: engine-running.
      */
     _isDriving() {
       // An escape hatch, because the failure mode is total: this integration
@@ -3438,7 +3438,7 @@
       // No unit needed here: "is it moving" is the same question in mph.
       if (speed != null && speed > 0) return true;
       const eng = this._st("sensor.engine_state", hass);
-      const raw = eng ? String(eng.state).trim().toLowerCase() : "";
+      const raw = eng ? String(eng.state).trim().toLowerCase().replace(/-/g, "_") : "";
       if (!DRIVING_STATES.has(raw)) return false;
       const brake = this._st("binary_sensor.park_brake_engaged", hass);
       const preClimate = this._climateOn(this._st("climate.climate", hass));

@@ -578,6 +578,25 @@ def test_a_car_stopped_at_a_light_is_still_driving():
         assert got["live"] in ([], ["refresh"]), (tag, got["live"])
 
 
+def test_a_geely_em_car_with_its_engine_on_is_driving():
+    """The new gateway says engine-running, with a hyphen, and its speed falls
+    to 0 between the car's uploads as well as at a red light. The cards read
+    that spelling for an hour and a half in August: the next change to land
+    put the older line back, and took this test with it. So a moving car read
+    Parked at every 0, with its buttons live."""
+    for tag in ("geely-card", "geely-card-mini"):
+        got = _mount(tag, _driving_probe(), speed="0", engine="engine-running")
+        assert "Driving" in got["text"], (tag, got)
+        assert got["live"] in ([], ["refresh"]), (tag, got["live"])
+        got = _mount(tag, _driving_probe(), speed="0", engine="engine-off")
+        assert "Driving" not in got["text"], (tag, got["text"])
+        assert got["live"] not in ([], ["refresh"]), (tag, got["live"])
+    # Remote climate on the park brake stays the one exception.
+    got = _mount("geely-card", _driving_probe(), speed="0", engine="engine-running",
+                 parkBrake="on", climate="heat_cool")
+    assert got["banner"] is False and "Driving" not in got["text"], got
+
+
 def test_remote_climate_on_the_park_brake_is_not_driving():
     """An E2 reports its engine running for as long as remote climate runs,
     and the card locked every control - the climate-off button included -
