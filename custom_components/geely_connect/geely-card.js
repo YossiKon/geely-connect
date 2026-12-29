@@ -5393,8 +5393,10 @@
         .title em { font-style:normal; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .dot { width:5px; height:5px; border-radius:50%; background:${ACCENT}; flex:none; }
         .dot.off { background:${AMBER}; }
+        /* In the climate stepper's frame, which has buttons to keep its words
+         * off the edge. */
         .temp { font-size:12px; color: var(--secondary-text-color); flex:none;
-                font-variant-numeric: tabular-nums; }
+                font-variant-numeric: tabular-nums; padding:2px 8px; }
         .mid { margin:8px 0 2px; }
         .mid .n { font-size:34px; }
         .mid .u { font-size:12px; color: var(--secondary-text-color); margin-left:2px; }

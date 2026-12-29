@@ -5675,6 +5675,30 @@ def test_the_active_label_darkens_on_a_light_theme_and_stays_bright_on_a_dark_on
     assert on_light[1] > on_light[0] and on_light[1] > on_light[2], on_light
 
 
+def test_the_mini_cards_reading_does_not_touch_its_frame():
+    """The battery and the cabin stand in the frame of the climate stepper,
+    whose buttons keep its number off the edge. With none, the words met the
+    line at both ends - and at half the width of a phone's section too."""
+    script = """() => [420, 176].map((width) => {
+        const el = document.createElement("geely-card-mini");
+        el.style.cssText = `display:block;width:${width}px`;
+        document.body.appendChild(el);
+        el.setConfig({});
+        el.hass = window.mkHass({});
+        const box = el.shadowRoot.querySelector(".temp"), range = document.createRange();
+        range.selectNodeContents(box);
+        const frame = box.getBoundingClientRect(), words = range.getBoundingClientRect();
+        const card = el.shadowRoot.querySelector(".shell").getBoundingClientRect();
+        return { left: words.left - frame.left, right: frame.right - words.right,
+                 framed: getComputedStyle(box).borderTopStyle, inside: frame.right < card.right,
+                 name: el.shadowRoot.querySelector(".title em").clientWidth };
+    })"""
+    for got in _evaluate(script):
+        assert got["framed"] == "solid" and got["inside"], got
+        assert got["left"] >= 6 and got["right"] >= 6, got
+        assert got["name"] > 20, got
+
+
 # The words of a card that are under 4.5 to 1 with what is behind them, WCAG's
 # least for text this small. Left out: the theme's own greys, which are not the
 # card's to choose; a control that is off, greyed on purpose and exempt there;
