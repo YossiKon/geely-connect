@@ -290,6 +290,115 @@ def test_turning_on_sends_ac_with_the_cached_setpoint():
     assert e.hvac_mode == HVACMode.HEAT_COOL, "optimistic state must follow"
 
 
+def test_a_temperature_that_comes_with_an_off_starts_nothing():
+    """A scene is put back in two calls, the mode and then the temperature, and
+    HomeKit sends both together and says Off in each. The temperature went to
+    the car as a start: with the climate Off in the scene, it was asked to
+    start right after it was asked to stop."""
+    _ha()
+    from homeassistant.components.climate import HVACMode, reproduce_state
+    from homeassistant.core import State
+
+    def run(*steps, **kw):
+        e, api, c = _entity(_status(pre="true"), **kw)
+
+        async def call(domain, service, data, **_):
+            data = {k: v for k, v in data.items() if k != "entity_id"}
+            await getattr(e, {"set_hvac_mode": "async_set_hvac_mode",
+                              "set_temperature": "async_set_temperature"}[service])(**data)
+
+        async def go():
+            hass = types.SimpleNamespace(services=types.SimpleNamespace(async_call=call))
+            for step in steps:
+                if isinstance(step, State):
+                    await reproduce_state.async_reproduce_states(hass, [step])
+                else:
+                    await step(e)
+        with _quiet_refresh(c):
+            asyncio.run(go())
+        return [command for _, _, command, _ in api.calls], e
+
+    scene = State("climate.car_climate", "off", {"temperature": 24.0})
+    sent, e = run(scene)
+    assert sent == ["stop"] and e.target_temperature == 24.0, (sent, e.target_temperature)
+    assert e.hvac_mode == HVACMode.OFF
+
+    async def homekit(e):
+        await asyncio.gather(e.async_set_hvac_mode(HVACMode.OFF),
+                             e.async_set_temperature(temperature=25, hvac_mode=HVACMode.OFF))
+    sent, e = run(homekit)
+    assert sent == ["stop"] and e.target_temperature == 25.0, sent
+    # Off beside a temperature is an Off by itself as well.
+    sent, e = run(lambda e: e.async_set_temperature(temperature=21, hvac_mode=HVACMode.OFF))
+    assert sent == ["stop"] and e.target_temperature == 21.0, sent
+    # A scene that has it on starts it, a mode of its own beside the temperature
+    # is followed, and later a temperature is a start again.
+    off = lambda e: e.async_turn_off()
+    sent, _ = run(State("climate.car_climate", "heat_cool", {"temperature": 24.0}))
+    assert sent == ["start", "start"], sent
+    sent, _ = run(off, lambda e: e.async_set_temperature(temperature=21, hvac_mode=HVACMode.HEAT_COOL))
+    assert sent == ["stop", "start"], sent
+
+    async def later(e):
+        e._off_until = time.monotonic() - .01
+        await e.async_set_temperature(temperature=21)
+    sent, _ = run(off, later)
+    assert sent == ["stop", "start"], sent
+
+
+def test_a_start_ends_what_an_off_had_begun():
+    """Off, and within five seconds a scene that has the climate on at 26: Home
+    Assistant sends the mode and then the number, which was only remembered.
+    The car stood at the old one, and Home Assistant showed 26."""
+    _ha()
+    from homeassistant.components.climate import HVACMode
+    e, api, c = _entity(_status(pre="true"))
+    numbers = lambda: [(command, params[-1]["value"]) for _, params, command, _ in api.calls]
+
+    async def by_hand():
+        await e.async_turn_off()
+        await e.async_turn_on()
+        await e.async_set_temperature(temperature=26)
+
+    async def at_once():
+        job, gate = e._hass.async_add_executor_job, asyncio.Event()
+
+        async def slow(fn, *args):
+            answer = await job(fn, *args)
+            await gate.wait()
+            return answer
+        e._hass.async_add_executor_job = slow
+        off = asyncio.ensure_future(e.async_turn_off())
+        await asyncio.sleep(0)
+        on = asyncio.ensure_future(e.async_set_hvac_mode(HVACMode.HEAT_COOL))
+        await asyncio.sleep(0)
+        gate.set()
+        await asyncio.gather(off, on)
+        await e.async_set_temperature(temperature=27)
+
+    with _quiet_refresh(c):
+        asyncio.run(by_hand())
+        assert numbers() == [("stop", "22.0"), ("start", "22.0"), ("start", "26.0")], api.calls
+        asyncio.run(at_once())
+        assert numbers()[-1] == ("start", "27.0") and e.target_temperature == 27, api.calls
+
+
+def test_a_temperature_after_an_off_the_car_refused_is_a_start():
+    _ha()
+    from homeassistant.exceptions import HomeAssistantError
+    api_mod = load("api")
+    e, api, c = _entity(_status(pre="true"), fail=api_mod.GeelyControlError("8070", "busy"))
+    with _quiet_refresh(c):
+        try:
+            asyncio.run(e.async_turn_off())
+            raise AssertionError("a refused Off passed for one")
+        except HomeAssistantError:
+            pass
+        api.fail = None
+        asyncio.run(e.async_set_temperature(temperature=24))
+    assert [command for _, _, command, _ in api.calls] == ["stop", "start"], api.calls
+
+
 def test_a_1_0_car_gets_the_ac_request_its_own_app_sends():
     """An E2's app, captured on the owner's phone (#72): RCE with the setpoint
     as a whole number under `rce`, duration 60 on start and stop alike, and a

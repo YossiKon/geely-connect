@@ -97,6 +97,12 @@ from .helpers import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# A temperature goes to the car as a start, so one that comes with an Off, or
+# this many seconds after it, is only remembered. Home Assistant puts a climate
+# back as a scene has it in two calls, the mode and then the temperature, and
+# HomeKit sends the two together: with the climate off, the second started it.
+_OFF_KEEPS_S = 5
+
 _CLIMATE_PATH       = ("vehicleStatus", "additionalVehicleStatus", "climateStatus")
 _INTERIOR_TEMP_PATH = (*_CLIMATE_PATH, "interiorTemp")
 _EXTERIOR_TEMP_PATH = (*_CLIMATE_PATH, "exteriorTemp")
@@ -213,6 +219,9 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         )
         self._optimistic_hvac_mode: HVACMode | None = None
         self._optimistic_until: float = 0.0
+        # Until when a temperature belongs to an Off (_OFF_KEEPS_S); 0 once a
+        # start was asked for.
+        self._off_until: float = 0.0
 
     @property
     def extra_restore_state_data(self) -> GeelyClimateExtraData:
@@ -354,11 +363,20 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         # Fire FIRST, then apply optimistic state - so a server-rejected
         # command doesn't leave the UI showing a state the car never reached.
         if hvac_mode == HVACMode.HEAT_COOL:
+            self._off_until = 0.0
             await self._fire_ac("start", self._cached_target_temp)
             self._commands_accepted += 1
             self._set_optimistic(HVACMode.HEAT_COOL)
         elif hvac_mode == HVACMode.OFF:
-            await self._fire_ac("stop", self._cached_target_temp)
+            self._off_until, taken = time.monotonic() + _OFF_KEEPS_S, False
+            try:
+                await self._fire_ac("stop", self._cached_target_temp)
+                taken = True
+            finally:
+                if not taken:
+                    self._off_until = 0.0
+                elif self._off_until:
+                    self._off_until = time.monotonic() + _OFF_KEEPS_S
             self._commands_accepted += 1
             # One command, and no optimistic Off while the defroster is still
             # running. This used to chain a second stop for the defroster, so
@@ -394,6 +412,16 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         if temp is None:
             return
         clamped = self._clamp_temp(float(temp))
+        mode = kwargs.get("hvac_mode")
+        going_off = time.monotonic() < self._off_until
+        if mode == HVACMode.OFF or (going_off and mode is None):
+            self._cached_target_temp = clamped
+            if going_off:
+                self.async_write_ha_state()
+            else:
+                await self.async_set_hvac_mode(HVACMode.OFF)
+            return
+        self._off_until = 0.0
         # Fire FIRST - only update cached target + optimistic action if
         # the server accepts. Avoids the UI showing a temp the car never
         # received.
@@ -449,6 +477,7 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         an accepted request needs a fix in the request, not a second request
         racing the first.
         """
+        self._off_until = 0.0
         target = self._attr_max_temp if warming else self._attr_min_temp
         # The app's own rapid-warming body carries the steering wheel as
         # "sw": "true" (captured on a real car, #4). Sent only when the car
