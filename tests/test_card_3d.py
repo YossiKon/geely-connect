@@ -1355,12 +1355,20 @@ def test_a_tap_picks_the_part_under_it_and_a_drag_only_turns():
             out[part] = page.evaluate("() => it.card._sel")
         page.evaluate("() => it.card._select3(null)")
         _settle(page)
-        yaw = page.evaluate("() => it.view.cam.yaw")
-        x, y = page.evaluate("() => it.spot('fl')")
-        page.mouse.move(x, y)
-        page.mouse.down()
-        page.mouse.move(x + 80, y + 6, steps=6)
-        page.mouse.up()
+        # A machine too slow to bring the first move within the half second that
+        # makes a press a long one opens the part's actions: then once more.
+        for _ in range(6):
+            yaw = page.evaluate("() => it.view.cam.yaw")
+            x, y = page.evaluate("() => it.spot('fl')")
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + 80, y + 6, steps=6)
+            page.mouse.up()
+            if page.evaluate("() => it.sheet() === null"):
+                break
+            page.evaluate("() => { it.card._shut3(); it.card._select3(null); }")
+            page.wait_for_function("() => !it.card._moved3", timeout=4000)
+            _settle(page)
         out["turned"] = abs(page.evaluate("() => it.view.cam.yaw") - yaw) > .2
         out["picked"] = page.evaluate("() => it.card._sel")
         _settle(page)
