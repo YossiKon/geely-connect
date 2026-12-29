@@ -6,6 +6,7 @@ encrypted ("enc:" prefix); without one it degrades to plaintext with a
 warning - the same posture as the integration's existing private-key storage.
 """
 
+import logging
 import os
 import tempfile
 
@@ -100,6 +101,46 @@ def test_decrypt_without_the_key_returns_empty():
     hass_no_key = _Hass()
     stored = h.password_encrypt(hass_key, "hunter2")
     assert h.password_decrypt(hass_no_key, stored) == ""
+
+
+def test_a_password_kept_in_the_clear_is_sealed_once_a_key_exists():
+    """A key added after the entry did nothing until the password was typed
+    in again. What is sealed already, not there, or without a key to seal it
+    with, is left as it is without a word. Where it cannot be told, or the
+    sealing fails, the log says that the password stays as it is, and
+    nothing is raised: the car has a password to go on with."""
+    h = _helpers()
+    hass = _Hass(secrets_content="geely_password_key: key-a\n")
+
+    class _Lines(logging.Handler):
+        def emit(self, record):
+            said.append((record.levelname, record.getMessage()))
+
+    said, handler, plain_seal = [], _Lines(), h._sealed
+    h._LOGGER.addHandler(handler)
+    try:
+        sealed = h.password_seal(hass, "hunter2")
+        assert sealed.startswith("enc:") and "hunter2" not in sealed, sealed
+        assert h.password_decrypt(hass, sealed) == "hunter2"
+        assert h.password_seal(hass, sealed) == "", "sealed twice"
+        assert h.password_seal(hass, "") == "", "an entry that keeps none"
+        for contents in (None, "", "some_other_key: 12345\n"):
+            assert h.password_seal(_Hass(secrets_content=contents), "hunter2") == "", contents
+        assert said == [], said
+        for contents in ("::: this is not yaml :::\n\tbroken", "- a\n- b\n"):
+            assert h.password_seal(_Hass(secrets_content=contents), "hunter2") == "", contents
+
+        def refuses(key, plain):
+            raise ValueError(f"{plain} cannot be sealed")
+        h._sealed = refuses
+        assert h.password_seal(hass, "hunter2") == ""
+    finally:
+        h._sealed = plain_seal
+        h._LOGGER.removeHandler(handler)
+    assert [level for level, _ in said] == ["WARNING"] * 3, said
+    assert all("stays in plain text" in text and "hunter2" not in text
+               for _, text in said), said
+    assert "secrets.yaml" in said[0][1] and "ValueError" in said[2][1], said
 
 
 def test_a_secrets_file_without_the_key_falls_back_to_plaintext():

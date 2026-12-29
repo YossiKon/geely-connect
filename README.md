@@ -1101,13 +1101,15 @@ those six are left out instead, and Parking Comfort reads unknown.
   reads those as written), never a word or a password you use elsewhere. The
   encryption protects the password in a copy of `.storage` that leaves
   without `secrets.yaml` (the session tokens beside it stay readable), not in
-  one that leaves with it. A value added after the entry applies only when the
-  password is next stored, which the silent renewals never do: run the
-  entry's **Reconfigure** and sign in again. A changed or removed value leaves
-  the stored password unreadable from the integration's next start, and the
-  log says so; Home Assistant then asks you to re-authenticate when the
-  session next needs renewing, and the password you enter is stored under the
-  new value, or in plain text if there is none. You can decline to store it
+  one that leaves with it. A value added after the entry applies from the next
+  restart: the stored password is encrypted then, and the log says so once. A
+  backup made before that still holds it in plain text. A changed or removed
+  value leaves the stored password unreadable from the integration's next
+  start, and the log says so; Home Assistant then asks you to re-authenticate
+  when the session next needs renewing, and the password you enter is stored
+  under the new value, or in plain text if there is none. A `secrets.yaml` that
+  can no longer be read has the same effect until it is repaired; meanwhile a
+  sign-in that would store the password is refused. You can decline to store it
   and re-authenticate by hand every couple of days instead, or stay on the
   existing backend.
 

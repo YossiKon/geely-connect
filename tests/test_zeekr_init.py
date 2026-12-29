@@ -213,6 +213,47 @@ def test_zeekr_entry_builds_the_adapter_with_its_tokens():
     assert kw["vehicle_model"] == "E245-J1"
 
 
+def test_a_key_added_after_the_entry_encrypts_the_stored_password_at_the_next_start():
+    """Once, before the listener that reloads the entry exists, with the rest
+    of the entry as it was; the car goes on with the password itself, and the
+    vehicle token derived in the same start does not bring the clear one
+    back. The one line on it shows in a default log and quotes nothing."""
+    m = _mod()
+    h = load("helpers")
+
+    def _match(api):
+        api.probe_result = "DERIVED-XVIN=="
+
+    entry, before = _zeekr_entry(), _zeekr_entry().data
+    hass = _Hass()
+    with tempfile.TemporaryDirectory() as root:
+        hass.config.path = lambda *p: str(Path(root).joinpath(*p))
+        ok, hass, entry, api = _setup_zeekr(m, hass=hass, entry=entry)
+        assert ok and entry.data["zeekr_password"] == "hunter2", "no key, no change"
+
+        (Path(root) / "secrets.yaml").write_text("geely_password_key: key-a\n")
+        entry, hass.config_entries.updates = _zeekr_entry(), []
+        (ok, hass, entry, api), records = _with_logs(
+            lambda: _setup_zeekr(m, hass=hass, entry=entry, api_tweak=_match))
+        stored = entry.data["zeekr_password"]
+        assert ok and api.kw["password"] == "hunter2"
+        assert stored.startswith("enc:") and h.password_decrypt(hass, stored) == "hunter2"
+        first, token = [u["data"] for u in hass.config_entries.updates[:2]]
+        assert first == {**before, "zeekr_password": stored}, first
+        assert token == {**first, "zeekr_enc_vin": "DERIVED-XVIN=="}, token
+        assert "_skip_reload_once" not in hass.data["geely_connect"]["e1"]
+        (said,) = [r for r in records if "encrypted now" in r.getMessage()]
+        assert said.levelno == logging.WARNING
+        assert not [r for r in records if "hunter2" in r.getMessage()]
+
+        hass.config_entries.updates = []
+        (ok, hass, entry, api), records = _with_logs(
+            lambda: _setup_zeekr(m, hass=hass, entry=entry))
+    assert ok and api.kw["password"] == "hunter2"
+    assert entry.data["zeekr_password"] == stored, "sealed again"
+    assert not [r for r in records if "encrypted now" in r.getMessage()]
+
+
 def test_european_entry_restores_from_the_local_file_without_storing_app_keys():
     from test_zeekr_europe import FAKE_KEYS, FAKE_PROFILE
 
@@ -382,7 +423,8 @@ def test_a_sign_in_that_ends_during_a_start_is_not_written_over():
     entry as the start had read it: a sign-in that ended meanwhile lost its
     session, its owner told that it had worked. This start goes on with what
     it read, the token included; the sign-in has the entry set up again, and
-    that start derives for itself."""
+    that start derives for itself. So where a password is encrypted, which
+    takes a moment."""
     m = _mod()
     entry = _zeekr_entry()
     signed_in = {**entry.data, "zeekr_access_token": "at-of-the-sign-in"}
@@ -397,6 +439,17 @@ def test_a_sign_in_that_ends_during_a_start_is_not_written_over():
 
     ok, hass, entry, api = _setup_zeekr(m, entry=entry, api_tweak=_meanwhile)
     assert ok and api.adopted == ["DERIVED-XVIN=="] and api.kw["access_token"] == "mock-at"
+    assert entry.data is signed_in and hass.config_entries.updates == [], entry.data
+
+    def seal(hass, stored):
+        entry.data = signed_in
+        return "enc:the-old-one"
+
+    entry = _zeekr_entry()
+    with _Patched(m, password_seal=seal):
+        ok, hass, entry, api = _setup_zeekr(
+            m, entry=entry, api_tweak=lambda api: setattr(api, "_hf_takes", []))
+    assert ok and api.kw["access_token"] == "mock-at" and api.kw["password"] == "hunter2"
     assert entry.data is signed_in and hass.config_entries.updates == [], entry.data
 
 

@@ -84,9 +84,10 @@ from .const import (
     region_config,
 )
 from .helpers import (api_can_send, api_reads_charge_server, api_serves,
-                      legacy_material_dirs, password_decrypt, vehicle_metadata,
-                      schedule_refresh, speed_is_stale, schedule_read_due,
-                      schedule_read_missed, schedule_read_result)
+                      legacy_material_dirs, password_decrypt, password_seal,
+                      vehicle_metadata, schedule_refresh, speed_is_stale,
+                      schedule_read_due, schedule_read_missed,
+                      schedule_read_result)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -586,8 +587,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # password_decrypt reads secrets.yaml (and may run AES-GCM), so it goes
         # to the executor - a blocking file read on the event loop is exactly
         # what Home Assistant now warns about.
+        stored = d.get(CONF_ZEEKR_PASSWORD) or ""
         zeekr_password = await hass.async_add_executor_job(
-            password_decrypt, hass, d.get(CONF_ZEEKR_PASSWORD) or "")
+            password_decrypt, hass, stored)
+        # Kept in the clear, with a key in secrets.yaml by now: encrypted
+        # here, once. Like the x-vin below, which is stored with the rest of
+        # `d`, it is written before the update listener is registered, so it
+        # reloads nothing, and not over an entry that changed meanwhile.
+        sealed = await hass.async_add_executor_job(password_seal, hass, stored)
+        if sealed and entry.data is d:
+            hass.config_entries.async_update_entry(
+                entry, data={**d, CONF_ZEEKR_PASSWORD: sealed})
+            d = entry.data
+            _LOGGER.warning(
+                "the stored account password was in plain text; it is encrypted "
+                "now, with the key in secrets.yaml. A backup made before this "
+                "still holds it in plain text")
         try:
             profile = await hass.async_add_executor_job(
                 load_region_profile, hass.config.path(""),

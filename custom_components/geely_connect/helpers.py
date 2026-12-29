@@ -177,7 +177,8 @@ def vehicle_metadata(vehicle: dict) -> dict[str, str]:
 # user provides a key in secrets.yaml ("geely_password_key"), the value is
 # AES-256-GCM encrypted ("enc:" + base64). Without a key the value is stored
 # plaintext with a warning - identical to the integration's existing posture
-# (the legacy flow stores the mTLS private key in .storage). The key lives in
+# (the legacy flow stores the mTLS private key in .storage) - and encrypted
+# at the first start that finds one (password_seal). The key lives in
 # secrets.yaml, OUTSIDE .storage, so a copy of .storage alone does not carry
 # it. The AES key is one SHA-256 of the secrets.yaml value, with no salt and
 # no stretching, so the encryption is only as strong as that value (README
@@ -235,10 +236,36 @@ def password_encrypt(hass: HomeAssistant, plain: str) -> str:
     if key is None:
         _LOGGER.warning(
             "no '%s' key in secrets.yaml - storing the zeekr password "
-            "plaintext; add the key to encrypt it at rest",
+            "plaintext; add the key and restart to encrypt it at rest",
             _SECRET_KEY_NAME,
         )
         return plain
+    return _sealed(key, plain)
+
+
+def password_seal(hass: HomeAssistant, stored: str) -> str:
+    """What to store in place of a password kept in the clear, now that
+    secrets.yaml holds a key; "" where there is nothing to change.
+
+    The form and the warning above speak of the key to somebody who is
+    adding the car at that moment, so it can well be added after the
+    entry; the password then stayed in the clear until it was typed in
+    again. The car has a password to go on with, so a failure is said and
+    raises nothing."""
+    if not stored or stored.startswith(_ENC_PREFIX):
+        return ""
+    try:
+        key = _encryption_key(hass)
+        return _sealed(key, stored) if key is not None else ""
+    except PasswordKeyError as e:
+        _LOGGER.warning("the stored account password stays in plain text: %s", e)
+    except Exception as e:  # noqa: BLE001 - said by its class, never its words
+        _LOGGER.warning("the stored account password could not be encrypted (%s); "
+                        "it stays in plain text", type(e).__name__)
+    return ""
+
+
+def _sealed(key: bytes, plain: str) -> str:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
     nonce = os.urandom(12)
