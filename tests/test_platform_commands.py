@@ -545,7 +545,8 @@ def test_unlock_frunk_on_geely_em_goes_out_as_rdu_start_hood():
         enc_vin="opaque-token")
     sent = []
 
-    def _request(method, path, *, body=b"", query="", hide=()):
+    def _request(method, path, *, body=b"", query="", hide=(), command=False):
+        assert command, "a press is a command"
         sent.append((method, path, json.loads(body or b"{}")))
         return {"code": "000000", "msg": "ok", "data": {"sessionId": "s1"}}
 

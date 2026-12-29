@@ -930,6 +930,52 @@ def test_a_refused_command_and_a_refused_catalogue_are_quoted_short():
         assert rows == [] and line.partition(": ")[2] == want, (len(line), line[-20:])
 
 
+def test_a_command_is_taken_only_when_its_answer_says_so():
+    """What comes back as taken goes into the trail as accepted, and the
+    entity shows it as done: Locked, on the lock. An answer with another code
+    and no mark, or with nothing in it, used to come back so."""
+    for token, good in ((TOKEN, "000000"), ("", "1000")):
+        a = _adapter()
+        a._client.enc_vin = token
+        calls = [lambda: a.control("RDL_2", [], "start"),
+                 lambda: a.rapid_climate(ac=True, temp="22.0")]
+        if token:
+            calls += [lambda: a.control("RCS", [{"key": "rcs.restart", "value": "1"}]),
+                      lambda: a.scheduled_charging_set(
+                          command="start", start_time="23:00", end_time="05:00")]
+        for call in calls:
+            for body, code, words in (
+                    ({"code": "037005", "msg": "execution failed"}, "037005",
+                     "code=037005 message=execution failed"),
+                    ({}, "8500", "the answer does not say that the command was taken"),
+                    ({"status": 200, "path": "/x", "code": None}, "8500",
+                     "the answer does not say that the command was taken")):
+                e = _raises(_through, _says(200, body), call)
+                assert isinstance(e, ad.GeelyControlError), repr(e)
+                assert (e.code, e.message) == (code, words), e
+                note = a.command_trail[-1]
+                assert (note["outcome"], note["code"]) == ("rejected", code), note
+            for body in ({"code": good}, {"success": True}, {"success": "true", "code": "7"}):
+                _through(_says(200, body), call)
+                assert a.command_trail[-1]["outcome"] == "accepted", body
+        # Nor is a command taken by a session that another sign-in has
+        # replaced: it is renewed - here with no password to renew it by.
+        e = _raises(_through, _says(200, {
+            "code": "079021", "msg": "The account is currently logged in elsewhere"}), calls[0])
+        assert isinstance(e, ad.GeelyAuthError), repr(e)
+        assert a.command_trail[-1]["outcome"] == "session-expired"
+
+
+def test_a_wake_that_was_not_taken_is_let_be():
+    """The poller asks the car for its position, and shows nobody what came
+    of it. A refusal worded like a dead session would sign in anew at every
+    start, and end the setup with a request to sign in."""
+    a = _adapter()
+    for body in ({"code": "037010", "msg": "the remote service has expired"}, {}):
+        assert _through(_says(200, body), a.request_position_refresh) == body
+    assert not getattr(a, "command_trail", None)
+
+
 def test_a_failed_poll_quotes_an_outside_error_without_the_token():
     """An error raised outside the client - here a socket's that repeats
     what was sent - was never scrubbed where it was raised: the retries'

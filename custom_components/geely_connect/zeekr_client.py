@@ -245,14 +245,15 @@ def _hf_request(method: str, path: str, *, query: str = "", body: bytes = b"",
                 vehicle_model: str = "", timezone: str = "UTC",
                 device_identifier: str | None = None,
                 gateway: str | None = None,
-                hide: Iterable[Any] = ()) -> dict:
+                hide: Iterable[Any] = (), command: bool = False) -> dict:
     """Signed call to the old Ecarx platform (api.ecloudkr.com) with the HF
     identity (GEELY-APP-NEW + new-app secret + device headers), mirroring the
     new app's own HF client (HFOkHttpClientUtil.RequestInterceptor + SignUtil).
 
     An error built from the answer leaves out the JWT and the VIN this call
     sent, the VIN in any case (AnyCase), and each of `hide` (see
-    hide_values).
+    hide_values). The answer to a `command` has to say that it was taken
+    (_check_taken).
     """
     hide = (*hide, token, AnyCase(vin or ""))
     nonce = _make_nonce()
@@ -310,7 +311,8 @@ def _hf_request(method: str, path: str, *, query: str = "", body: bytes = b"",
             raise ZeekrApiError(f"HF HTTP {resp.status}: {_safe_detail(raw, hide=hide)}")
         # Strict here: 1000 is capture-verified on this gateway, so a 200-wrapped
         # non-1000 code is a real error the adapter must see (renewal / reauth).
-        return _check_resp(json.loads(raw), ok_codes=_OK_CODES, hide=hide)
+        check = _check_taken if command else _check_resp
+        return check(json.loads(raw), ok_codes=_OK_CODES, hide=hide)
     finally:
         conn.close()
 
@@ -538,6 +540,10 @@ def snc_sign(*, method: str, url: str, headers: dict, body: bytes,
 # differ per backend and guessing one would raise on a good login.
 _OK_CODES: set = {"1000", 1000}
 
+# What the new gateway answers a command it took with: 000000 on every one of
+# them that was captured.
+_NEW_OK_CODES: set = {"000000", "0", 0, *_OK_CODES}
+
 
 def _check_resp(resp: dict, *, ok_codes: set | None = None,
                 hide: Iterable[Any] = ()) -> dict:
@@ -545,8 +551,9 @@ def _check_resp(resp: dict, *, ok_codes: set | None = None,
 
     Business failures (bad/expired token, rejected params) arrive inside an HTTP
     200 envelope, so the HTTP status alone is not enough. An explicit `success`
-    decides it either way. When `ok_codes` is given - only the HF/vehicle gateway,
-    where code 1000 is capture-verified - a *present* code outside that set is a
+    decides it either way. When `ok_codes` is given - only where the success code
+    is capture-verified: the HF/vehicle gateway's 1000, and what a command draws
+    (_check_taken) - a *present* code outside that set is a
     200-wrapped error too. It is omitted for the IDaaS / ms-user-auth legs, whose
     success code is unverified; there the callers detect failure by the specific
     field they expect (tokenValue, accessToken), so treating an
@@ -575,6 +582,22 @@ def _check_resp(resp: dict, *, ok_codes: set | None = None,
             msg = redact(msg)
         raise ZeekrApiError(hide_values(f"code={code} message={msg}", hide))
     return _without_echo(resp, hide)
+
+
+def _check_taken(resp: dict, *, ok_codes: set, hide: Iterable[Any] = ()) -> dict:
+    """_check_resp for a command, whose answer has to say that it was taken.
+
+    An answer that comes back from here goes into the command trail as
+    accepted, and the entity shows the command as done: Locked, on a lock. So
+    a code that is no success is a refusal even where nothing marks it as
+    one, and so is an answer with neither a code nor `success`, which says
+    nothing. The original platform's client asks for as much
+    (api._check_control_resp).
+    """
+    resp = _check_resp(resp, ok_codes=ok_codes, hide=hide)
+    if resp.get("code") is None and resp.get("success") not in (True, "true", "1"):
+        raise ZeekrApiError("the answer does not say that the command was taken")
+    return resp
 
 
 def _without_echo(resp: dict, hide: tuple) -> dict:
@@ -911,10 +934,12 @@ class ZeekrClient:
     # ---- transport ----------------------------------------------------------
 
     def _request(self, method: str, path: str, *, body: bytes = b"",
-                 query: str = "", hide: Iterable[Any] = ()) -> dict:
+                 query: str = "", hide: Iterable[Any] = (),
+                 command: bool = False) -> dict:
         """One snc-signed call to the new gateway. Its error text leaves out
         what hidden() names as the call goes out, and each of `hide` - a
-        sign-in code the body carries."""
+        sign-in code the body carries. The answer to a `command` has to say
+        that it was taken (_check_taken)."""
         hide = (*hide, *self.hidden())
         p = urlparse(self.gateway)
         port = p.port or (443 if p.scheme == "https" else 80)
@@ -973,6 +998,8 @@ class ZeekrClient:
             raw = _read_answer(resp)
             if resp.status != 200:
                 raise ZeekrApiError(f"HTTP {resp.status}: {_safe_detail(raw, hide=hide)}")
+            if command:
+                return _check_taken(json.loads(raw), ok_codes=_NEW_OK_CODES, hide=hide)
             return _check_resp(json.loads(raw), hide=hide)
         finally:
             conn.close()
@@ -1084,7 +1111,7 @@ class ZeekrClient:
         if not self.hf_token:
             raise ZeekrAuthError("not logged in (no HF session)")
         return self._hf_request(
-            "PUT", f"/remote-control/vehicle/telematics/{vin}",
+            "PUT", f"/remote-control/vehicle/telematics/{vin}", command=True,
             body=json.dumps(body).encode(),
             token=self.hf_token, vin=vin, vehicle_model=self.vehicle_model,
             timezone=self.timezone, device_identifier=self.hf_device_id)
@@ -1096,7 +1123,7 @@ class ZeekrClient:
         if not self.hf_token:
             raise ZeekrAuthError("not logged in (no HF session)")
         return self._hf_request(
-            "POST", f"/charge-server/ecarx_charge_set/{vin}",
+            "POST", f"/charge-server/ecarx_charge_set/{vin}", command=True,
             body=json.dumps(body).encode(),
             token=self.hf_token, vin=vin, vehicle_model=self.vehicle_model,
             timezone=self.timezone, device_identifier=self.hf_device_id)
@@ -1296,7 +1323,9 @@ class ZeekrClient:
         }
         return self._request(
             "POST", "/ms-remote-control/v1.0/remoteControl/control",
-            body=json.dumps(body).encode())
+            # The poller's wake goes through here too. Nobody is shown what
+            # came of it, and a refusal of it must not set off a sign-in.
+            body=json.dumps(body).encode(), command=service_id != "PAI")
 
     def set_smart_temp_new(self, setting: dict, command: str = "immediately") -> dict:
         """Rapid warm/cool on the NEW gateway (capture-verified 2026-08-29).
@@ -1314,7 +1343,7 @@ class ZeekrClient:
         body = {"command": command, "serviceId": "PAA", "setting": setting}
         return self._request(
             "POST", "/ms-remote-control/v1.0/remoteControl/setSmartTemp",
-            body=json.dumps(body).encode())
+            body=json.dumps(body).encode(), command=True)
 
     def charge_control_new(self, command: str,
                            parameters: list[dict] | None = None) -> dict:
@@ -1341,7 +1370,7 @@ class ZeekrClient:
         }
         return self._request(
             "POST", "/ms-charge-manage/api/v1.0/charge/control",
-            body=json.dumps(body).encode())
+            body=json.dumps(body).encode(), command=True)
 
     def charging_plan_new(self) -> dict:
         """The car's charging schedule on the NEW gateway (capture-verified).
@@ -1407,7 +1436,7 @@ class ZeekrClient:
             body.update(startTime=start_time, endTime=end_time, scheduledTime="")
         return self._request(
             "POST", "/ms-charge-manage/api/v1.0/charge/setChargingPlan",
-            body=json.dumps(body).encode())
+            body=json.dumps(body).encode(), command=True)
 
     def vehicle_status_new_resp(self) -> dict:
         """Live status from the NEW gateway, for vehicles that live there.
