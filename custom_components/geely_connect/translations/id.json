@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "platform": {
+        "title": "Server Geely yang mana?",
+        "description": "Pilih platform tempat akun Anda berada.\n\nServer yang sudah ada: integrasi Geely Global saat ini (email + kode, sertifikat tersendiri untuk setiap perangkat).\n\nPlatform Geely EM yang baru: server di balik aplikasi Geely EM yang baru (email + kata sandi, cloud Zeekr) - eksperimental. Selesaikan terlebih dahulu penyiapan di aplikasi itu pada ponsel Anda.",
+        "data": {
+          "platform": "Platform"
+        }
+      },
+      "user": {
+        "title": "Geely Connect",
+        "description": "Integrasi komunitas tidak resmi - tidak berafiliasi dengan Geely. Pilih server yang digunakan akun Anda (default: server Geely yang sudah ada, email + kode). Jika akun Anda berada di platform aplikasi Geely EM yang baru (email + kata sandi, eksperimental), pilih opsi itu sebagai gantinya - selesaikan terlebih dahulu penyiapan di aplikasi itu pada ponsel Anda.\n\nMode pengambilan data menentukan seberapa sering mobil dihubungi. Geely hanya mengizinkan satu sesi per akun, sehingga setiap pengambilan data membuat aplikasi Geely di ponsel keluar dari akun untuk sesaat - pilih Manual jika hal itu mengganggu Anda.",
+        "data": {
+          "platform": "Platform",
+          "email": "Email",
+          "country_code": "Negara",
+          "pressure_unit": "Satuan tekanan ban",
+          "poll_mode": "Mode pengambilan data"
+        }
+      },
+      "code": {
+        "title": "Masukkan kode dari kotak masuk email Anda",
+        "description": "Kami telah mengirimkan kode 6 digit ke {email}. Tempelkan di sini.",
+        "data": {
+          "code": "Kode 6 digit"
+        }
+      },
+      "pick_vehicle": {
+        "title": "Pilih mobil",
+        "description": "Akun Geely Anda memiliki beberapa mobil. Pilih mobil yang akan ditambahkan. Mobil yang sudah dikonfigurasi tidak ditampilkan.",
+        "data": {
+          "vin": "Mobil"
+        }
+      },
+      "zeekr_login": {
+        "title": "Platform Geely EM (aplikasi baru)",
+        "description": "Eksperimental: server platform baru masih diverifikasi pada mobil sungguhan, jadi anggaplah sebagai versi beta.\n\nMasukkan email dan kata sandi yang Anda gunakan di aplikasi Geely yang baru. Jika Anda belum menyiapkan aplikasi itu, buka terlebih dahulu aplikasi Geely yang baru di ponsel Anda dan selesaikan penyiapannya di sana (aplikasi akan memandu Anda menetapkan kata sandi dan menautkan mobil Anda). Integrasi ini masuk hanya dengan email + kata sandi.\n\nMenyimpan kata sandi memungkinkan sesi diperpanjang secara otomatis (seperti yang dilakukan aplikasi). Ini adalah kata sandi akun Geely Anda: kata sandi ini disamarkan di log dan diagnostik, dan disimpan dalam bentuk terenkripsi jika Anda menambahkan 'geely_password_key' ke secrets.yaml (jika tidak, kata sandi disimpan sebagai teks biasa tanpa enkripsi di penyimpanan Home Assistant). Jika kotaknya tidak dicentang, Anda harus masuk lagi sendiri kira-kira setiap 2 hari.",
+        "data": {
+          "email": "Email",
+          "password": "Kata sandi",
+          "country_code": "Negara",
+          "pressure_unit": "Satuan tekanan ban",
+          "poll_mode": "Mode pengambilan data",
+          "store_password": "Simpan kata sandi saya agar sesi diperpanjang secara otomatis",
+          "zeekr_region": "Wilayah server aplikasi baru"
+        }
+      },
+      "zeekr_pick": {
+        "title": "Pilih mobil",
+        "description": "Pilih mobil yang harus digunakan entri integrasi ini. Saat melakukan autentikasi ulang atau konfigurasi ulang, pastikan mobilnya benar sebelum beralih ke VIN yang berbeda.",
+        "data": {
+          "vin": "Mobil"
+        }
+      }
+    },
+    "error": {
+      "other_account": "Entri integrasi ini dibuat dengan alamat yang ditampilkan di sini, bukan dengan alamat yang Anda masukkan. Masuk dengan alamat yang ditampilkan di sini, atau hapus entri ini dan tambahkan mobilnya lagi.",
+      "send_code_failed": "Gagal mengirimkan kode lewat email. Tunggu satu menit, lalu coba lagi.",
+      "captcha_unreachable": "Home Assistant tidak dapat menjangkau server captcha Geely (captcha4.geely.com). Penyiapan dijalankan dari mesin Home Assistant, sedangkan server captcha ini berada di Tiongkok daratan - pastikan jaringan atau DNS Anda tidak memblokirnya (daftar blokir Pi-hole/AdGuard, filter geografis pada router), lalu coba lagi.",
+      "network_unreachable": "Home Assistant tidak dapat menjangkau platform Geely EM (zeekrlife.com). Periksa jaringan, lalu coba lagi.",
+      "no_answer": "Server Geely tidak memberikan jawaban yang dapat digunakan Home Assistant. Penyebabnya disebutkan di log. Periksa jaringan, lalu kirimkan formulir ini lagi dengan kode yang sama. Jika kode itu ditolak, tutup formulir ini dan mulai lagi dari awal untuk mendapatkan kode baru.",
+      "invalid_code": "Kode itu tidak diterima. Kode tersebut mungkin sudah kedaluwarsa (setiap kode hanya dapat dipakai sekali). Periksa kodenya, atau tutup formulir ini dan mulai lagi dari awal untuk mendapatkan kode baru.",
+      "invalid_credentials": "Email atau kata sandi itu tidak diterima. Akun Eropa memerlukan Europe sebagai wilayah server. Jika akun Anda belum pernah digunakan di aplikasi Geely yang baru, buka terlebih dahulu aplikasinya di ponsel Anda dan selesaikan penyiapannya di sana (penyiapan ini menetapkan kata sandi Anda dan menautkan mobil Anda), lalu coba lagi.",
+      "no_vehicles": "Berhasil masuk, tetapi tidak ada mobil yang ditemukan di akun ini. Buka aplikasi Geely yang baru di ponsel Anda dan pastikan mobil Anda sudah ditautkan di sana, lalu coba lagi.",
+      "not_on_this_backend": "Kode diterima, tetapi mobil Anda tidak ada dalam daftar server Geely yang sudah ada. Tutup formulir ini dan mulai lagi dari awal. Jika aplikasi Geely yang baru menampilkan mobil Anda, kali ini pilih “New Geely EM app platform”. Jika tidak, tautkan terlebih dahulu mobil itu ke akun Anda di aplikasi tersebut.",
+      "unknown": "Terjadi kesalahan. Periksa log.",
+      "eu_app_keys_required": "Kunci (app key) untuk aplikasi Eropa tidak ada atau tidak valid. Letakkan file geely_eu_app_keys.json milik Anda sendiri di direktori konfigurasi Home Assistant, lalu coba lagi. Lihat docs/LOCAL-EU-KEYS.md."
+    },
+    "abort": {
+      "already_configured": "Mobil Geely ini sudah dikonfigurasi.",
+      "already_in_progress": "Penyiapan mobil Geely ini sedang berlangsung. Selesaikan atau batalkan penyiapan yang lain itu terlebih dahulu.",
+      "all_configured": "Semua mobil di akun ini sudah dikonfigurasi.",
+      "cert_failed": "Gagal memperoleh sertifikat mTLS untuk perangkat ini. Periksa log.",
+      "wrong_region": "Akun Geely ini dilayani oleh server regional yang kredensialnya tidak dimiliki integrasi ini. Integrasi ini mendukung cloud EU/Internasional, Amerika Utara, dan APAC; wilayah lain memerlukan kredensial aplikasinya sendiri, yang tidak tersedia untuk umum. Baris log menyebutkan wilayah yang terdeteksi.",
+      "reauth_successful": "Autentikasi ulang berhasil. Token telah diperbarui.",
+      "reconfigure_successful": "Konfigurasi ulang berhasil. Entri integrasi telah diperbarui dan dimuat ulang.",
+      "unknown": "Terjadi kesalahan. Periksa log.",
+      "reauth_account_mismatch": "Autentikasi ulang menggunakan akun Geely yang berbeda dari akun yang dipakai saat entri integrasi ini dibuat. Masuk dengan akun semula, atau hapus entri ini dan tambahkan mobilnya lagi."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opsi",
+        "description": "Ubah satuan tekanan ban, entitas mana yang ditampilkan, dan seberapa sering Home Assistant mengambil data mobil.\n\nEco, Normal, dan Live mengambil data menurut timer, dari yang paling jarang hingga yang paling sering. Manual tidak pernah mengambil data dengan sendirinya: data hanya diperbarui saat Anda menekan tombol Refresh Data, memanggil homeassistant.update_entity, atau mengirimkan perintah ke mobil. Di antara waktu itu tidak ada yang dihubungi, sehingga aplikasi Geely di ponsel tetap masuk ke akun - tetapi nilainya hanya sebaru pembaruan terakhir Anda.",
+        "data": {
+          "poll_mode": "Mode pengambilan data",
+          "pressure_unit": "Satuan tekanan ban",
+          "full_exposure": "Tampilkan setiap bidang data mentah (menambahkan ~180 entitas diagnostik)",
+          "battery_capacity_kwh": "Kapasitas baterai yang dapat digunakan (kWh) - dengan 0, Range At Full Charge tetap memakai perkiraan mobil itu sendiri",
+          "exterior_temp_offset": "Koreksi suhu luar (°C) - derajat yang ditambahkan ke Exterior Temperature, default 0",
+          "zeekr_enc_vin": "Token mobil untuk platform baru (x-vin) - lanjutan. Biasanya dibuat otomatis saat penyiapan; isi kolom ini hanya untuk menggantinya, atau jika versi aplikasi Geely Anda belum dikenal"
+        }
+      }
+    }
+  },
+  "issues": {
+    "x_vin_missing": {
+      "title": "{name}: token mobil untuk platform baru tidak dapat dibuat",
+      "description": "Entri integrasi ini menggunakan platform Geely EM yang baru, dan tidak satu pun versi aplikasi Geely yang dikenal integrasi ini menghasilkan token mobil (x-vin) yang diterima gateway untuk mobil ini. Selama entri ini belum memiliki token, pembacaan status melalui gateway baru tetap nonaktif.\n\nBuka **Konfigurasikan** pada entri Geely Connect dan tempelkan token dari ponsel Anda ke **Token mobil untuk platform baru (x-vin)**. Pembuatan token dicoba lagi setiap kali integrasi dimulai, sehingga rilis integrasi yang menambahkan versi aplikasi Geely Anda akan menyelesaikan masalah ini dengan sendirinya."
+    },
+    "car_unknown": {
+      "title": "{name}: server Geely yang sudah ada tidak lagi mengenal mobil ini",
+      "description": "Saat dimintai data mobil ini, server Geely yang sudah ada menjawab dengan kode 8060: mobil ini tidak ada di sana.\n\nItulah jawaban yang diberikan setelah akun sebuah mobil berpindah ke aplikasi Geely yang baru. Jika aplikasi Geely yang baru menampilkan mobil Anda, buka **Konfigurasi ulang** di menu entri Geely Connect untuk mobil itu, pilih **New Geely EM app platform**, lalu masuk dengan email dan kata sandi Geely Anda. Akun Eropa juga memerlukan kunci (app key) sendiri, dan **Europe** harus dipilih sebagai wilayah server: lihat docs/LOCAL-EU-KEYS.md.\n\nJika mobil sudah dijual atau dikeluarkan dari akun Anda, hapus entri integrasi itu sebagai gantinya. Pemberitahuan ini hilang dengan sendirinya setelah data mobil masuk lagi."
+    }
+  },
+  "services": {
+    "set_scheduled_trip": {
+      "fields": {
+        "entity_id": {
+          "name": "Entitas mobil",
+          "description": "Pilih entitas dari Geely yang dituju. Jika VIN juga diisi, keduanya harus menunjuk ke mobil yang sama."
+        }
+      },
+      "name": "Atur perjalanan terjadwal",
+      "description": "Aktifkan atau nonaktifkan perjalanan terjadwal pada mobil yang didukung di server Geely yang sudah ada, dengan mempertahankan setelan kabin dan baterai yang tersimpan (perjalanan tidak dapat diatur di platform Geely EM). Start mengaktifkan perjalanan satu kali dan tidak dapat mengaktifkan kembali jadwal mingguan yang diatur di aplikasi; Stop menonaktifkan jadwal mingguan yang diatur di aplikasi (hanya aplikasi yang dapat mengaktifkannya kembali). Pengaruh Start terhadap jadwal mingguan yang sedang aktif belum diuji. Periksa hasilnya di layar Perjalanan terjadwal di aplikasi, jangan pernah mengandalkan respons yang diterima."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "engine_state": {
+        "state": {
+          "engine-off": "Mati",
+          "engine-running": "Menyala"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_vehicle_entity": {
+      "message": "Pilih entitas milik mobil Geely yang sudah disiapkan di Home Assistant."
+    },
+    "conflicting_vehicle_target": {
+      "message": "Entitas yang dipilih dan VIN merujuk ke mobil yang berbeda."
+    }
+  }
+}

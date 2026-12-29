@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "platform": {
+        "title": "Která platforma Geely?",
+        "description": "Vyberte platformu, na které je váš účet.\n\nStávající platforma: současná integrace Geely Global (e-mail + kód, samostatný certifikát pro každé zařízení).\n\nNová platforma Geely EM: ta, kterou používá nová aplikace Geely EM (e-mail + heslo, cloud Zeekr) - experimentální. Nejprve dokončete nastavení této aplikace v telefonu.",
+        "data": {
+          "platform": "Platforma"
+        }
+      },
+      "user": {
+        "title": "Geely Connect",
+        "description": "Neoficiální komunitní integrace - není spojena se společností Geely. Vyberte platformu, kterou používá váš účet (výchozí: stávající platforma Geely, e-mail + kód). Pokud je váš účet na nové platformě aplikace Geely EM (e-mail + heslo, experimentální), vyberte tuto možnost místo výchozí - nejprve dokončete nastavení aplikace v telefonu.\n\nRežim načítání dat určuje, jak často se integrace spojuje s autem. Geely povoluje jen jednu relaci na účet, takže každé načtení dat na chvíli odhlásí aplikaci v telefonu - pokud vám to vadí, vyberte režim Manual.",
+        "data": {
+          "platform": "Platforma",
+          "email": "E-mail",
+          "country_code": "Země",
+          "pressure_unit": "Jednotka tlaku v pneumatikách",
+          "poll_mode": "Režim načítání dat"
+        }
+      },
+      "code": {
+        "title": "Zadejte kód z e-mailu",
+        "description": "Na adresu {email} jsme poslali 6místný kód. Vložte ho sem.",
+        "data": {
+          "code": "6místný kód"
+        }
+      },
+      "pick_vehicle": {
+        "title": "Vyberte auto",
+        "description": "Ve vašem účtu Geely je více aut. Vyberte to, které chcete přidat. Již nastavená auta se nezobrazují.",
+        "data": {
+          "vin": "Auto"
+        }
+      },
+      "zeekr_login": {
+        "title": "Platforma Geely EM (nová aplikace)",
+        "description": "Experimentální: podpora nové platformy se stále ověřuje na skutečných autech, považujte ji proto za beta verzi.\n\nZadejte e-mail a heslo, které používáte v nové aplikaci Geely. Pokud nastavení v této aplikaci ještě není hotové, nejprve v telefonu otevřete novou aplikaci Geely a dokončete v ní nastavení (aplikace vás provede nastavením hesla a propojením auta). Tato integrace se přihlašuje pouze pomocí e-mailu a hesla.\n\nUložené heslo umožňuje, aby se relace obnovovala automaticky (stejně jako v aplikaci). Je to heslo k vašemu účtu Geely: v protokolech a diagnostických datech je skryté. Na disku je zašifrované, pokud do souboru secrets.yaml přidáte klíč „geely_password_key“ (jinak je v úložišti systému Home Assistant uložené jako prostý, nešifrovaný text). Pokud políčko pro uložení hesla není zaškrtnuté, musíte se zhruba každé 2 dny znovu ručně přihlásit.",
+        "data": {
+          "email": "E-mail",
+          "password": "Heslo",
+          "country_code": "Země",
+          "pressure_unit": "Jednotka tlaku v pneumatikách",
+          "poll_mode": "Režim načítání dat",
+          "store_password": "Uložit mé heslo, aby se relace obnovovala automaticky",
+          "zeekr_region": "Oblast serverů nové aplikace"
+        }
+      },
+      "zeekr_pick": {
+        "title": "Vyberte auto",
+        "description": "Vyberte auto, které má tato položka integrace používat. Při opětovném ověření nebo přenastavení potvrďte auto, než přejdete na jiný VIN.",
+        "data": {
+          "vin": "Auto"
+        }
+      }
+    },
+    "error": {
+      "other_account": "Tato položka integrace byla vytvořena s adresou zobrazenou zde, ne s tou, která byla zadána. Přihlaste se pomocí adresy zobrazené zde, nebo položku smažte a přidejte auto znovu.",
+      "send_code_failed": "Kód se nepodařilo odeslat e-mailem. Zkuste to znovu za minutu.",
+      "captcha_unreachable": "Home Assistant se nemohl připojit k serveru captcha společnosti Geely (captcha4.geely.com). Nastavení probíhá ze zařízení, na kterém běží Home Assistant, a tento server captcha je v pevninské Číně - zkontrolujte, zda ho neblokuje vaše síť nebo DNS (seznamy blokovaných adres v Pi-hole/AdGuard, geografické filtry routeru), a pak to zkuste znovu.",
+      "network_unreachable": "Home Assistant se nemohl připojit k platformě Geely EM (zeekrlife.com). Zkontrolujte síť a zkuste to znovu.",
+      "no_answer": "Server Geely nedal odpověď, kterou by Home Assistant mohl použít. Příčina je uvedena v protokolu. Zkontrolujte síť a pak odešlete stejný kód znovu. Pokud bude kód odmítnut, zavřete tento formulář a začněte znovu, aby vám přišel nový kód.",
+      "invalid_code": "Tento kód nebyl přijat. Možná vypršela jeho platnost (každý kód je jednorázový). Zkontrolujte ho, nebo zavřete tento formulář a začněte znovu, aby vám přišel nový kód.",
+      "invalid_credentials": "Tento e-mail nebo heslo nebyly přijaty. U evropského účtu je třeba jako oblast serverů vybrat Europe. Pokud váš účet ještě nebyl v nové aplikaci Geely použit, nejprve tuto aplikaci otevřete v telefonu a dokončete v ní nastavení (nastaví se při něm heslo a propojí auto), a pak to zkuste znovu.",
+      "no_vehicles": "Přihlášení proběhlo úspěšně, ale v tomto účtu nebyla nalezena žádná auta. Otevřete novou aplikaci Geely v telefonu a ujistěte se, že je v ní vaše auto propojené, a pak to zkuste znovu.",
+      "not_on_this_backend": "Kód byl přijat, ale vaše auto není v seznamu stávající platformy Geely. Zavřete tento formulář a začněte znovu. Pokud nová aplikace Geely vaše auto zobrazuje, vyberte tentokrát „New Geely EM app platform“. Pokud ho nezobrazuje, nejprve v této aplikaci propojte auto se svým účtem.",
+      "unknown": "Něco se pokazilo. Zkontrolujte protokoly.",
+      "eu_app_keys_required": "Klíče evropské aplikace chybí nebo jsou neplatné. Vložte vlastní soubor geely_eu_app_keys.json do konfiguračního adresáře systému Home Assistant a pak to zkuste znovu. Viz docs/LOCAL-EU-KEYS.md."
+    },
+    "abort": {
+      "already_configured": "Toto auto Geely je již nastavené.",
+      "already_in_progress": "Nastavení tohoto auta Geely již probíhá. Nejprve dokončete nebo zrušte to druhé nastavení.",
+      "all_configured": "Všechna auta v tomto účtu jsou již nastavená.",
+      "cert_failed": "Nepodařilo se získat certifikát mTLS pro toto zařízení. Zkontrolujte protokoly.",
+      "wrong_region": "Tento účet Geely je obsluhován regionálním serverem, ke kterému tato integrace nemá přístupové údaje. Integrace podporuje cloudy pro EU/mezinárodní oblast, Severní Ameriku a APAC; ostatní oblasti potřebují vlastní přístupové údaje aplikace, které nejsou veřejné. Zjištěná oblast je uvedena v řádku protokolu.",
+      "reauth_successful": "Opětovné ověření bylo úspěšné. Token byl obnoven.",
+      "reconfigure_successful": "Přenastavení bylo úspěšné. Položka integrace byla aktualizována a znovu načtena.",
+      "unknown": "Něco se pokazilo. Zkontrolujte protokoly.",
+      "reauth_account_mismatch": "Při opětovném ověření byl použit jiný účet Geely než ten, se kterým byla tato položka integrace vytvořena. Přihlaste se k původnímu účtu, nebo položku smažte a přidejte auto znovu."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Volby",
+        "description": "Změňte, jak často Home Assistant načítá data z auta, jednotku tlaku v pneumatikách a to, které entity jsou k dispozici.\n\nEco, Normal a Live načítají data podle časovače, v pořadí od nejméně častého načítání po nejčastější. Manual sám nikdy nic nenačte: data se načtou, jen když stisknete tlačítko Refresh Data, zavoláte homeassistant.update_entity nebo pošlete autu příkaz. Mezitím se nenavazuje žádné spojení, takže aplikace v telefonu zůstává přihlášená - hodnoty ale zůstávají tak staré jako poslední synchronizace.",
+        "data": {
+          "poll_mode": "Režim načítání dat",
+          "pressure_unit": "Jednotka tlaku v pneumatikách",
+          "full_exposure": "Zobrazit každé nezpracované pole (přidá ~180 diagnostických entit)",
+          "battery_capacity_kwh": "Využitelná kapacita baterie (kWh) - 0 znamená, že Range At Full Charge zůstane na odhadu samotného auta",
+          "exterior_temp_offset": "Korekce venkovní teploty (°C) - stupně přičtené k Exterior Temperature, výchozí hodnota 0",
+          "zeekr_enc_vin": "Token auta pro novou platformu (x-vin) - pokročilé. Obvykle se odvodí automaticky při nastavení; zadejte ho, jen pokud chcete odvozený token nahradit nebo pokud verze vaší aplikace ještě není známá"
+        }
+      }
+    }
+  },
+  "issues": {
+    "x_vin_missing": {
+      "title": "{name}: token auta pro novou platformu se nepodařilo odvodit",
+      "description": "Tato položka integrace používá novou platformu Geely EM a žádná verze aplikace Geely, kterou tato integrace zná, nevytvořila token auta (x-vin), který by server nové platformy pro toto auto přijal. Dokud položka takový token nemá, zůstává čtení stavu přes nový server vypnuté.\n\nU položky Geely Connect otevřete **Nastavit** a token z telefonu vložte do pole **Token auta pro novou platformu (x-vin)**. Odvození se zkouší znovu při každém spuštění, takže toto oznámení zmizí samo s vydáním integrace, které přidá verzi vaší aplikace."
+    },
+    "car_unknown": {
+      "title": "{name}: stávající platforma Geely už toto auto nezná",
+      "description": "Na dotaz na data tohoto auta odpověděla stávající platforma Geely kódem 8060: auto tam neexistuje.\n\nTaková odpověď přichází, když účet auta přešel do nové aplikace Geely. Pokud nová aplikace Geely vaše auto zobrazuje, otevřete **Přenastavit** v nabídce jeho položky Geely Connect, vyberte **New Geely EM app platform** a přihlaste se e-mailem a heslem ke svému účtu Geely. Evropský účet potřebuje také vlastní klíče aplikace a jako oblast serverů je třeba vybrat **Europe**: viz docs/LOCAL-EU-KEYS.md.\n\nPokud bylo auto prodáno nebo odebráno z vašeho účtu, položku místo toho smažte. Toto oznámení zmizí samo, jakmile budou data auta znovu přicházet."
+    }
+  },
+  "services": {
+    "set_scheduled_trip": {
+      "fields": {
+        "entity_id": {
+          "name": "Entita auta",
+          "description": "Vyberte entitu cílového auta Geely. Pokud je zadán i VIN, musí obojí označovat totéž auto."
+        }
+      },
+      "name": "Nastavit plánovanou jízdu",
+      "description": "Aktivuje nebo deaktivuje plánovanou jízdu u podporovaných aut na stávající platformě a zachová uložená nastavení kabiny a baterie (zápis jízd na platformě EM není k dispozici). „Start“ aktivuje jednorázovou jízdu a nemůže znovu aktivovat týdenní plán nastavený v aplikaci; „Stop“ vypne týdenní plán nastavený v aplikaci (znovu ho může zapnout jen aplikace). Co „Start“ udělá s aktivním týdenním plánem, nebylo ověřeno. Výsledek posuzujte podle obrazovky plánované jízdy v aplikaci, nikdy podle vrácené odpovědi."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "engine_state": {
+        "state": {
+          "engine-off": "Vypnutý",
+          "engine-running": "Běží"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_vehicle_entity": {
+      "message": "Vyberte entitu patřící k autu Geely, které je nastavené v systému Home Assistant."
+    },
+    "conflicting_vehicle_target": {
+      "message": "Vybraná entita a VIN označují různá auta."
+    }
+  }
+}

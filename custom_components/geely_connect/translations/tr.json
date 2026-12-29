@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "platform": {
+        "title": "Hangi Geely sunucusu?",
+        "description": "Hesabınızın bulunduğu platformu seçin.\n\nMevcut sunucu: şu anki Geely Global entegrasyonu (e-posta + kod, her cihaz için ayrı sertifika).\n\nYeni Geely EM platformu: yeni Geely EM uygulamasının arkasındaki sunucu (e-posta + şifre, Zeekr bulutu) - deneysel. Önce telefonunuzda bu uygulamadaki kurulumu tamamlayın.",
+        "data": {
+          "platform": "Platform"
+        }
+      },
+      "user": {
+        "title": "Geely Connect",
+        "description": "Resmi olmayan topluluk entegrasyonu - Geely şirketiyle bağlantılı değildir. Hesabınızın kullandığı sunucuyu seçin (varsayılan: mevcut Geely sunucusu, e-posta + kod). Hesabınız yeni Geely EM uygulamasının platformundaysa (e-posta + şifre, deneysel) bunun yerine ilgili seçeneği seçin - önce telefonunuzda bu uygulamadaki kurulumu tamamlayın.\n\nSorgulama modu, araçla ne sıklıkta iletişim kurulacağını belirler. Geely, hesap başına tek bir oturuma izin verir; bu nedenle her sorgulama, telefondaki Geely uygulamasının oturumunu kısa süreliğine kapatır - bu sizi rahatsız ediyorsa Manual seçeneğini seçin.",
+        "data": {
+          "platform": "Platform",
+          "email": "E-posta",
+          "country_code": "Ülke",
+          "pressure_unit": "Lastik basıncı birimi",
+          "poll_mode": "Sorgulama modu"
+        }
+      },
+      "code": {
+        "title": "E-posta kutunuza gelen kodu girin",
+        "description": "{email} adresine 6 haneli bir kod gönderdik. Kodu buraya yapıştırın.",
+        "data": {
+          "code": "6 haneli kod"
+        }
+      },
+      "pick_vehicle": {
+        "title": "Araç seçin",
+        "description": "Geely hesabınızda birden fazla araç var. Eklenecek aracı seçin. Zaten yapılandırılmış araçlar gösterilmez.",
+        "data": {
+          "vin": "Araç"
+        }
+      },
+      "zeekr_login": {
+        "title": "Geely EM platformu (yeni uygulama)",
+        "description": "Deneysel: yeni platformun sunucusu hâlâ gerçek araçlarda doğrulanıyor, bu nedenle onu beta sürümü olarak değerlendirin.\n\nYeni Geely uygulamasında kullandığınız e-posta adresini ve şifreyi girin. Bu uygulamadaki kurulumu henüz yapmadıysanız önce telefonunuzda yeni Geely uygulamasını açın ve kurulumu orada tamamlayın (uygulama, şifre belirleme ve aracınızı hesabınıza bağlama adımlarında size yol gösterir). Bu entegrasyon yalnızca e-posta + şifre ile oturum açar.\n\nŞifrenin saklanması, oturumun kendiliğinden yenilenmesini sağlar (uygulamanın yaptığı gibi). Bu, Geely hesabınızın şifresidir: günlüklerde ve tanılama verilerinde gizlenir; secrets.yaml dosyasına bir 'geely_password_key' eklerseniz şifrelenmiş olarak saklanır (aksi takdirde Home Assistant'ın depolama alanında şifrelenmeden, düz metin olarak saklanır). Onay kutusu işaretli değilse yaklaşık her 2 günde bir kendiniz yeniden oturum açmanız gerekir.",
+        "data": {
+          "email": "E-posta",
+          "password": "Şifre",
+          "country_code": "Ülke",
+          "pressure_unit": "Lastik basıncı birimi",
+          "poll_mode": "Sorgulama modu",
+          "store_password": "Oturumun otomatik yenilenmesi için şifremi sakla",
+          "zeekr_region": "Yeni uygulamanın sunucu bölgesi"
+        }
+      },
+      "zeekr_pick": {
+        "title": "Araç seçin",
+        "description": "Bu entegrasyon girişinin kullanacağı aracı seçin. Yeniden kimlik doğrulama veya yeniden yapılandırma sırasında, farklı bir VIN'e geçmeden önce doğru aracı seçtiğinizden emin olun.",
+        "data": {
+          "vin": "Araç"
+        }
+      }
+    },
+    "error": {
+      "other_account": "Bu entegrasyon girişi, girdiğiniz e-posta adresiyle değil, burada gösterilen adresle oluşturuldu. Burada gösterilen adresle oturum açın veya entegrasyon girişini silip aracı yeniden ekleyin.",
+      "send_code_failed": "Kod e-postayla gönderilemedi. Bir dakika sonra tekrar deneyin.",
+      "captcha_unreachable": "Home Assistant, Geely'nin captcha sunucusuna (captcha4.geely.com) ulaşamadı. Kurulum, Home Assistant'ın çalıştığı makineden yapılır; captcha sunucusu ise Çin anakarasındadır - ağınızın veya DNS hizmetinizin onu engellemediğinden emin olun (Pi-hole/AdGuard engelleme listeleri, yönlendiricinin coğrafi filtreleri), ardından tekrar deneyin.",
+      "network_unreachable": "Home Assistant, Geely EM platformuna (zeekrlife.com) ulaşamadı. Ağı kontrol edin ve tekrar deneyin.",
+      "no_answer": "Geely'nin sunucusu, Home Assistant'ın kullanabileceği bir yanıt vermedi. Nedeni günlükte belirtilir. Ağı kontrol edin, ardından formu aynı kodla yeniden gönderin. Kod reddedilirse bu formu kapatın ve yeni bir kod almak için baştan başlayın.",
+      "invalid_code": "Bu kod kabul edilmedi. Süresi dolmuş olabilir (kodlar tek kullanımlıktır). Kodu kontrol edin veya bu formu kapatın ve yeni bir kod almak için baştan başlayın.",
+      "invalid_credentials": "Bu e-posta veya şifre kabul edilmedi. Avrupa hesapları için sunucu bölgesi olarak Europe seçilmelidir. Hesabınız yeni Geely uygulamasında henüz kullanılmadıysa önce telefonunuzda uygulamayı açın ve kurulumu orada tamamlayın (bu kurulum şifrenizi belirler ve aracınızı hesabınıza bağlar), ardından tekrar deneyin.",
+      "no_vehicles": "Oturum açıldı, ancak bu hesapta araç bulunamadı. Telefonunuzda yeni Geely uygulamasını açın ve aracınızın orada hesabınıza bağlı olduğundan emin olun, ardından tekrar deneyin.",
+      "not_on_this_backend": "Kod kabul edildi, ancak aracınız mevcut Geely sunucusunun listesinde yok. Bu formu kapatın ve baştan başlayın. Yeni Geely uygulaması aracınızı gösteriyorsa bu kez “New Geely EM app platform” seçeneğini seçin. Göstermiyorsa önce o uygulamada aracınızı hesabınıza bağlayın.",
+      "unknown": "Bir şeyler ters gitti. Günlükleri kontrol edin.",
+      "eu_app_keys_required": "Avrupa uygulamasının anahtarları eksik veya geçersiz. Kendi geely_eu_app_keys.json dosyanızı Home Assistant yapılandırma dizinine koyun, ardından tekrar deneyin. Bkz. docs/LOCAL-EU-KEYS.md."
+    },
+    "abort": {
+      "already_configured": "Bu Geely aracı zaten yapılandırılmış.",
+      "already_in_progress": "Bu Geely aracının kurulumu zaten devam ediyor. Önce diğer kurulumu tamamlayın veya iptal edin.",
+      "all_configured": "Bu hesaptaki tüm araçlar zaten yapılandırılmış.",
+      "cert_failed": "Bu cihaza özel mTLS sertifikası alınamadı. Günlükleri kontrol edin.",
+      "wrong_region": "Bu Geely hesabı bölgesel bir sunucu üzerinden hizmet alıyor ve bu entegrasyonda o sunucunun kimlik bilgileri yok. Entegrasyon EU/Uluslararası, Kuzey Amerika ve APAC bulutlarını destekler; diğer bölgeler kendi uygulama kimlik bilgilerini gerektirir ve bunlar herkese açık değildir. Algılanan bölge, günlükteki ilgili satırda belirtilir.",
+      "reauth_successful": "Yeniden kimlik doğrulama başarılı oldu. Belirteç yenilendi.",
+      "reconfigure_successful": "Yeniden yapılandırıldı. Entegrasyon girişi güncellendi ve yeniden yüklendi.",
+      "unknown": "Bir şeyler ters gitti. Günlükleri kontrol edin.",
+      "reauth_account_mismatch": "Yeniden kimlik doğrulamada, bu entegrasyon girişinin oluşturulduğu hesaptan farklı bir Geely hesabı kullanıldı. Orijinal hesapla oturum açın veya entegrasyon girişini silip aracı yeniden ekleyin."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Seçenekler",
+        "description": "Home Assistant'ın aracınızı ne sıklıkta sorguladığını, lastik basıncı birimini ve hangi varlıkların gösterildiğini değiştirin.\n\nEco, Normal ve Live bir zamanlayıcıyla sorgular; sıralama en seyrekten en sık olana doğrudur. Manual hiçbir zaman kendiliğinden sorgulamaz: veriler yalnızca Refresh Data düğmesine bastığınızda, homeassistant.update_entity eylemini çağırdığınızda veya araca bir komut gönderdiğinizde yenilenir. Bunların arasında hiçbir bağlantı kurulmaz, bu nedenle telefondaki Geely uygulamasının oturumu açık kalır - ancak değerler son yenilemeniz kadar eski kalır.",
+        "data": {
+          "poll_mode": "Sorgulama modu",
+          "pressure_unit": "Lastik basıncı birimi",
+          "full_exposure": "Tüm ham alanları göster (~180 tanılama varlığı ekler)",
+          "battery_capacity_kwh": "Kullanılabilir batarya kapasitesi (kWh) - 0 değerinde Range At Full Charge aracın kendi tahmininde kalır",
+          "exterior_temp_offset": "Dış sıcaklık düzeltmesi (°C) - Exterior Temperature değerine eklenen derece, varsayılan 0",
+          "zeekr_enc_vin": "Yeni platform için araç belirteci (x-vin) - gelişmiş. Genellikle kurulumda otomatik olarak oluşturulur; bu alanı yalnızca onu değiştirmek için veya Geely uygulamanızın sürümü henüz tanınmıyorsa doldurun"
+        }
+      }
+    }
+  },
+  "issues": {
+    "x_vin_missing": {
+      "title": "{name}: yeni platform için araç belirteci oluşturulamadı",
+      "description": "Bu entegrasyon girişi yeni Geely EM platformunu kullanıyor ve bu entegrasyonun tanıdığı Geely uygulaması sürümlerinden hiçbiri, ağ geçidinin bu araç için kabul ettiği bir araç belirteci (x-vin) üretmedi. Entegrasyon girişinin bir belirteci olana kadar yeni ağ geçidi üzerinden durum okuma kapalı kalır.\n\nGeely Connect entegrasyon girişinde **Yapılandır** seçeneğini açın ve telefonunuzdaki belirteci **Yeni platform için araç belirteci (x-vin)** alanına yapıştırın. Belirteç oluşturma, entegrasyon her başladığında yeniden denenir; bu nedenle Geely uygulamanızın sürümünü ekleyen yeni bir entegrasyon sürümü bu sorunu kendiliğinden giderir."
+    },
+    "car_unknown": {
+      "title": "{name}: Geely'nin mevcut sunucusu bu aracı artık tanımıyor",
+      "description": "Bu aracın verileri istendiğinde Geely'nin mevcut sunucusu 8060 koduyla yanıt verdi: araç orada yok.\n\nBir aracın hesabı yeni Geely uygulamasına taşındıktan sonra gelen yanıt budur. Yeni Geely uygulaması aracınızı gösteriyorsa aracın Geely Connect entegrasyon girişinin menüsünde **Yeniden Yapılandır** seçeneğini açın, **New Geely EM app platform** seçeneğini seçin ve Geely e-postanız ve şifrenizle oturum açın. Avrupa hesapları için ayrıca kendi uygulama anahtarları gerekir ve sunucu bölgesi olarak **Europe** seçilmelidir: bkz. docs/LOCAL-EU-KEYS.md.\n\nAraç satıldıysa veya hesabınızdan çıkarıldıysa bunun yerine entegrasyon girişini silin. Aracın verileri yeniden geldiğinde bu bildirim kendiliğinden kaybolur."
+    }
+  },
+  "services": {
+    "set_scheduled_trip": {
+      "fields": {
+        "entity_id": {
+          "name": "Araç varlığı",
+          "description": "Hedef Geely'nin bir varlığını seçin. VIN de girilirse ikisi de aynı aracı göstermelidir."
+        }
+      },
+      "name": "Planlı yolculuğu ayarla",
+      "description": "Mevcut Geely sunucusundaki desteklenen araçlarda planlı yolculuğu, kayıtlı kabin ve batarya ayarlarını koruyarak etkinleştirin veya devre dışı bırakın (Geely EM platformunda yolculuk ayarlanamaz). Start tek seferlik bir yolculuğu etkinleştirir ve uygulamada ayarlanmış haftalık bir planı yeniden etkinleştiremez; Stop uygulamada ayarlanmış haftalık bir planı kapatır (planı yalnızca uygulama yeniden açabilir). Start komutunun etkin bir haftalık plana ne yaptığı test edilmedi. Sonucu uygulamanın Planlı yolculuk ekranına göre değerlendirin, asla gelen yanıta göre değil."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "engine_state": {
+        "state": {
+          "engine-off": "Kapalı",
+          "engine-running": "Çalışıyor"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_vehicle_entity": {
+      "message": "Home Assistant'ta yapılandırılmış bir Geely aracına ait bir varlık seçin."
+    },
+    "conflicting_vehicle_target": {
+      "message": "Seçilen varlık ile VIN farklı araçlara ait."
+    }
+  }
+}

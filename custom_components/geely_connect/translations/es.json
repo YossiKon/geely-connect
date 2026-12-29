@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "platform": {
+        "title": "¿Qué backend de Geely?",
+        "description": "Elige la plataforma en la que está tu cuenta.\n\nBackend existente: la integración actual de Geely Global (correo electrónico + código, un certificado por dispositivo).\n\nNueva plataforma Geely EM: el backend de la nueva aplicación Geely EM (correo electrónico + contraseña, nube de Zeekr) - experimental. Completa primero la configuración de esa aplicación en tu teléfono.",
+        "data": {
+          "platform": "Plataforma"
+        }
+      },
+      "user": {
+        "title": "Geely Connect",
+        "description": "Integración no oficial de la comunidad - sin relación con Geely. Elige el backend que usa tu cuenta (predeterminado: el backend existente de Geely, correo electrónico + código). Si tu cuenta está en la plataforma de la nueva aplicación Geely EM (correo electrónico + contraseña, experimental), elige esa opción en su lugar - completa primero la configuración de la aplicación en tu teléfono.\n\nEl modo de actualización de datos determina con qué frecuencia se contacta con el vehículo. Geely permite una sola sesión por cuenta, así que cada actualización cierra por un momento la sesión de la aplicación de Geely en el teléfono - elige Manual si eso te molesta.",
+        "data": {
+          "platform": "Plataforma",
+          "email": "Correo electrónico",
+          "country_code": "País",
+          "pressure_unit": "Unidad de presión de los neumáticos",
+          "poll_mode": "Modo de actualización de datos"
+        }
+      },
+      "code": {
+        "title": "Introduce el código recibido por correo electrónico",
+        "description": "Hemos enviado un código de 6 dígitos a {email}. Pégalo aquí.",
+        "data": {
+          "code": "Código de 6 dígitos"
+        }
+      },
+      "pick_vehicle": {
+        "title": "Elige un vehículo",
+        "description": "Tu cuenta de Geely tiene varios vehículos. Elige el que quieres añadir. Los vehículos ya configurados no se muestran.",
+        "data": {
+          "vin": "Vehículo"
+        }
+      },
+      "zeekr_login": {
+        "title": "Plataforma Geely EM (nueva aplicación)",
+        "description": "Experimental: el backend de la nueva plataforma todavía se está verificando en vehículos reales, así que considéralo una versión beta.\n\nIntroduce el correo electrónico y la contraseña que usas en la nueva aplicación de Geely. Si aún no has configurado la nueva aplicación de Geely, primero ábrela en tu teléfono y completa allí la configuración (la aplicación te guiará para establecer una contraseña y vincular tu vehículo). Esta integración inicia sesión solo con correo electrónico + contraseña.\n\nGuardar la contraseña permite que la sesión se renueve automáticamente (como hace la aplicación). Es la contraseña de tu cuenta de Geely: se oculta en los registros y en los diagnósticos, y se guarda cifrada si añades 'geely_password_key' a secrets.yaml (de lo contrario, se guarda como texto sin cifrar en el almacenamiento de Home Assistant). Si dejas la casilla sin marcar, tendrás que volver a iniciar sesión manualmente cada 2 días aproximadamente.",
+        "data": {
+          "email": "Correo electrónico",
+          "password": "Contraseña",
+          "country_code": "País",
+          "pressure_unit": "Unidad de presión de los neumáticos",
+          "poll_mode": "Modo de actualización de datos",
+          "store_password": "Guardar mi contraseña para que la sesión se renueve automáticamente",
+          "zeekr_region": "Región del servidor de la nueva aplicación"
+        }
+      },
+      "zeekr_pick": {
+        "title": "Elige un vehículo",
+        "description": "Elige el vehículo que debe usar esta entrada de integración. Al volver a autenticarte o al reconfigurar, confirma que es el vehículo correcto antes de cambiar a un VIN distinto.",
+        "data": {
+          "vin": "Vehículo"
+        }
+      }
+    },
+    "error": {
+      "other_account": "Esta entrada de integración se creó con la dirección de correo que se muestra aquí, no con la que has introducido. Inicia sesión con la dirección que se muestra aquí, o elimina la entrada y vuelve a añadir el vehículo.",
+      "send_code_failed": "No se pudo enviar el código por correo electrónico. Inténtalo de nuevo dentro de un minuto.",
+      "captcha_unreachable": "Home Assistant no pudo conectar con el servidor de captcha de Geely (captcha4.geely.com). La configuración se ejecuta desde el equipo donde funciona Home Assistant, y el servidor de captcha está en China continental - comprueba que tu red o tu DNS no lo estén bloqueando (listas de bloqueo de Pi-hole/AdGuard, filtros geográficos del router) y vuelve a intentarlo.",
+      "network_unreachable": "Home Assistant no pudo conectar con la plataforma Geely EM (zeekrlife.com). Comprueba la red y vuelve a intentarlo.",
+      "no_answer": "El servidor de Geely no dio ninguna respuesta que Home Assistant pudiera usar. La causa aparece en los registros. Comprueba la red y después envía de nuevo el mismo código. Si el código se rechaza, cierra este formulario y empieza de nuevo para recibir un código nuevo.",
+      "invalid_code": "Ese código no se ha aceptado. Puede que haya caducado (cada código se puede usar una sola vez). Compruébalo, o cierra este formulario y empieza de nuevo para recibir un código nuevo.",
+      "invalid_credentials": "No se ha aceptado ese correo electrónico o esa contraseña. Una cuenta europea necesita Europe como región del servidor. Si tu cuenta es nueva en la nueva aplicación de Geely, abre primero la aplicación en tu teléfono y completa allí la configuración (así se establece tu contraseña y se vincula tu vehículo) y después vuelve a intentarlo.",
+      "no_vehicles": "Se inició sesión correctamente, pero no se encontró ningún vehículo en esta cuenta. Abre la nueva aplicación de Geely en tu teléfono, asegúrate de que tu vehículo esté vinculado allí y vuelve a intentarlo.",
+      "not_on_this_backend": "El código se ha aceptado, pero tu vehículo no está en la lista del backend existente de Geely. Cierra este formulario y empieza de nuevo. Si la nueva aplicación de Geely muestra tu vehículo, elige esta vez «New Geely EM app platform». Si no lo muestra, vincúlalo primero a tu cuenta en esa aplicación.",
+      "unknown": "Algo salió mal. Consulta los registros.",
+      "eu_app_keys_required": "Las claves de la aplicación europea faltan o no son válidas. Coloca tu propio archivo geely_eu_app_keys.json en el directorio de configuración de Home Assistant y vuelve a intentarlo. Consulta docs/LOCAL-EU-KEYS.md."
+    },
+    "abort": {
+      "already_configured": "Este vehículo Geely ya está configurado.",
+      "already_in_progress": "La configuración de este vehículo Geely ya está en curso. Termina o cancela primero la otra configuración.",
+      "all_configured": "Todos los vehículos de esta cuenta ya están configurados.",
+      "cert_failed": "No se pudo obtener el certificado mTLS para este dispositivo. Consulta los registros.",
+      "wrong_region": "Esta cuenta de Geely está en un backend regional para el que esta integración no tiene credenciales. La integración es compatible con las nubes de EU/Internacional, Norteamérica y APAC; las demás regiones necesitan sus propias credenciales de aplicación, que no son públicas. La línea del registro indica qué región se detectó.",
+      "reauth_successful": "Reautenticación completada. Token renovado.",
+      "reconfigure_successful": "Reconfiguración completada. La entrada se ha actualizado y recargado.",
+      "unknown": "Algo salió mal. Consulta los registros.",
+      "reauth_account_mismatch": "En la reautenticación se usó una cuenta de Geely distinta de aquella con la que se creó esta entrada de integración. Inicia sesión con la cuenta original, o elimina la entrada y vuelve a añadir el vehículo."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones",
+        "description": "Cambia con qué frecuencia actualiza Home Assistant los datos del vehículo, en qué unidad se muestra la presión de los neumáticos y qué entidades se crean.\n\nEco, Normal y Live actualizan los datos con un temporizador, de menor a mayor frecuencia. Manual nunca los actualiza por su cuenta: los datos solo se actualizan cuando pulsas el botón Refresh Data, llamas a homeassistant.update_entity o envías un comando al vehículo. Entretanto no se contacta con nada, así que la aplicación de Geely en el teléfono mantiene la sesión iniciada - pero los valores son tan antiguos como tu última sincronización.",
+        "data": {
+          "poll_mode": "Modo de actualización de datos",
+          "pressure_unit": "Unidad de presión de los neumáticos",
+          "full_exposure": "Crear una entidad para cada campo sin procesar (añade ~180 entidades de diagnóstico)",
+          "battery_capacity_kwh": "Capacidad útil de la batería (kWh) - con 0, Range At Full Charge sigue usando la estimación del propio vehículo",
+          "exterior_temp_offset": "Ajuste de la temperatura exterior (°C) - grados que se suman a Exterior Temperature, 0 de forma predeterminada",
+          "zeekr_enc_vin": "Token del vehículo para la nueva plataforma (x-vin) - avanzado. Normalmente se obtiene de forma automática durante la configuración; rellena este campo solo para reemplazarlo, o si la versión de tu aplicación de Geely aún no se conoce"
+        }
+      }
+    }
+  },
+  "issues": {
+    "x_vin_missing": {
+      "title": "{name}: no se pudo obtener el token del vehículo para la nueva plataforma",
+      "description": "Esta entrada de integración usa la nueva plataforma Geely EM, y ninguna de las versiones de la aplicación de Geely que conoce la integración ha dado un token del vehículo (el x-vin) que la puerta de enlace haya aceptado para este vehículo. Mientras no haya uno, la lectura del estado a través de la nueva puerta de enlace sigue desactivada.\n\nAbre **Configurar** en la entrada de Geely Connect y pega el token obtenido de tu teléfono en **Token del vehículo para la nueva plataforma (x-vin)**. En cada inicio se vuelve a intentar obtenerlo, así que este aviso desaparecerá por sí solo en cuanto una nueva versión de la integración incluya la versión de tu aplicación."
+    },
+    "car_unknown": {
+      "title": "{name}: el backend existente de Geely ya no conoce este vehículo",
+      "description": "Al pedirle los datos de este vehículo, el backend existente de Geely respondió con el código 8060: el vehículo no existe allí.\n\nEsa es la respuesta cuando la cuenta de un vehículo ha pasado a la nueva aplicación de Geely. Si la nueva aplicación de Geely muestra tu vehículo, abre **Reconfigurar** en el menú de su entrada de Geely Connect, elige **New Geely EM app platform** e inicia sesión con el correo electrónico y la contraseña de tu cuenta de Geely. Una cuenta europea también necesita sus propias claves de aplicación, y hay que elegir **Europe** como región del servidor: consulta docs/LOCAL-EU-KEYS.md.\n\nSi el vehículo se ha vendido o se ha quitado de tu cuenta, elimina la entrada en lugar de reconfigurarla. Este aviso desaparecerá por sí solo en cuanto vuelvan a llegar los datos del vehículo."
+    }
+  },
+  "services": {
+    "set_scheduled_trip": {
+      "fields": {
+        "entity_id": {
+          "name": "Entidad del vehículo",
+          "description": "Selecciona una entidad del vehículo Geely al que va dirigida la acción. Si también se indica el VIN, ambos deben corresponder al mismo vehículo."
+        }
+      },
+      "name": "Establecer viaje programado",
+      "description": "Activa o desactiva un viaje programado en los vehículos compatibles que usan el backend original y conserva los ajustes guardados del interior y de la batería (en Geely EM no se pueden modificar los viajes). «start» activa un viaje único y no puede volver a activar una programación semanal configurada en la aplicación de Geely; «stop» desactiva una programación semanal configurada en la aplicación (solo la aplicación puede volver a activarla). No se ha comprobado qué hace «start» con una programación semanal activa. Para saber si ha funcionado, mira la pantalla del viaje programado en la aplicación, nunca la respuesta."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "engine_state": {
+        "state": {
+          "engine-off": "Apagado",
+          "engine-running": "En marcha"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_vehicle_entity": {
+      "message": "Selecciona una entidad de un vehículo Geely configurado en Home Assistant."
+    },
+    "conflicting_vehicle_target": {
+      "message": "La entidad seleccionada y el VIN corresponden a vehículos distintos."
+    }
+  }
+}

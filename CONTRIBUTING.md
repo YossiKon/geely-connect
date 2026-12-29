@@ -41,8 +41,8 @@ code.
 - Match Home Assistant core conventions - this repo aims to be ready for a
   future submission as an official integration.
 - User-facing text goes through `strings.json` and every file in
-  `translations/` (en, he, ar, fr, ru, th, bg, pt-BR) - never hard-code UI
-  strings. The eight files must have identical key sets, and a value of three
+  `translations/`, a file for each language - never hard-code UI
+  strings. The files must have identical key sets, and a value of three
   words or more copied unchanged from en.json fails the tests until it is
   translated or its key is listed for that file in `SAME_AS_ENGLISH_OK` in
   `tests/test_translations.py`. What a card says goes into each language's

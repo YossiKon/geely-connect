@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "platform": {
+        "title": "要使用哪個 Geely 伺服器？",
+        "description": "請選擇您的帳號所在的平台。\n\n現有伺服器：目前的 Geely Global 整合（電子郵件 + 驗證碼，每個裝置使用各自的憑證）。\n\n新的 Geely EM 平台：新 Geely EM App 背後的伺服器（電子郵件 + 密碼，Zeekr 雲端） - 實驗性。請先在手機上完成該 App 的設定。",
+        "data": {
+          "platform": "平台"
+        }
+      },
+      "user": {
+        "title": "Geely Connect",
+        "description": "非官方社群整合 - 與 Geely 公司沒有關聯。請選擇您的帳號使用的伺服器（預設：現有的 Geely 伺服器，電子郵件 + 驗證碼）。如果您的帳號位於新 Geely EM App 的平台（電子郵件 + 密碼，實驗性），請改選對應的選項 - 請先在手機上完成該 App 的設定。\n\n輪詢模式決定與車輛連線的頻率。Geely 每個帳號只允許一個登入工作階段，因此每次輪詢都會讓手機上的 Geely App 短暫登出 - 如果這造成您的困擾，請選擇 Manual。",
+        "data": {
+          "platform": "平台",
+          "email": "電子郵件",
+          "country_code": "國家",
+          "pressure_unit": "胎壓單位",
+          "poll_mode": "輪詢模式"
+        }
+      },
+      "code": {
+        "title": "輸入信箱收到的驗證碼",
+        "description": "我們已將 6 位數驗證碼寄到 {email}。請將驗證碼貼到此處。",
+        "data": {
+          "code": "6 位數驗證碼"
+        }
+      },
+      "pick_vehicle": {
+        "title": "選擇車輛",
+        "description": "您的 Geely 帳號中有多輛車。請選擇要新增的車輛。已經設定的車輛不會顯示。",
+        "data": {
+          "vin": "車輛"
+        }
+      },
+      "zeekr_login": {
+        "title": "Geely EM 平台（新 App）",
+        "description": "實驗性：新平台的伺服器仍在實車上進行驗證，因此請將其視為測試版。\n\n請輸入您在新 Geely App 中使用的電子郵件與密碼。如果尚未設定過該 App，請先在手機上開啟新的 Geely App，並在 App 內完成設定（App 會引導您設定密碼並綁定車輛）。此整合僅以電子郵件 + 密碼登入。\n\n儲存密碼可讓工作階段自動延續（與該 App 的做法相同）。這是您的 Geely 帳號密碼：它在日誌與診斷資料中會被遮蔽；若您在 secrets.yaml 中加入 'geely_password_key'，密碼會加密儲存（否則會以明文儲存在 Home Assistant 的儲存空間中）。若未勾選此方塊，您大約每 2 天就需要自行重新登入一次。",
+        "data": {
+          "email": "電子郵件",
+          "password": "密碼",
+          "country_code": "國家",
+          "pressure_unit": "胎壓單位",
+          "poll_mode": "輪詢模式",
+          "store_password": "儲存我的密碼，讓工作階段自動延續",
+          "zeekr_region": "新 App 的伺服器區域"
+        }
+      },
+      "zeekr_pick": {
+        "title": "選擇車輛",
+        "description": "請選擇此條目要使用的車輛。重新認證或重新設定時，請先確認車輛無誤，再切換到不同的 VIN。",
+        "data": {
+          "vin": "車輛"
+        }
+      }
+    },
+    "error": {
+      "other_account": "此條目是以此處顯示的電子郵件地址建立，而不是您輸入的地址。請使用此處顯示的地址登入，或刪除此條目並再次新增車輛。",
+      "send_code_failed": "無法寄出驗證碼郵件。請於一分鐘後再試一次。",
+      "captcha_unreachable": "Home Assistant 無法連線至 Geely 的人機驗證伺服器（captcha4.geely.com）。設定是從執行 Home Assistant 的主機進行，而這台人機驗證伺服器位於中國大陸 - 請確認您的網路或 DNS 沒有封鎖它（Pi-hole/AdGuard 封鎖清單、路由器的地理位置過濾），然後再試一次。",
+      "network_unreachable": "Home Assistant 無法連線至 Geely EM 平台（zeekrlife.com）。請檢查網路，然後再試一次。",
+      "no_answer": "Geely 的伺服器沒有給出 Home Assistant 可以使用的回應。日誌中會註明原因。請檢查網路，然後以同一組驗證碼再按一次「傳送」。如果驗證碼遭到拒絕，請關閉此表單並重新開始，以取得新的驗證碼。",
+      "invalid_code": "該驗證碼未被接受。驗證碼可能已過期（每組驗證碼只能使用一次）。請檢查驗證碼，或關閉此表單並重新開始，以取得新的驗證碼。",
+      "invalid_credentials": "該電子郵件或密碼未被接受。歐洲帳號需要將伺服器區域選為 Europe。如果您的帳號尚未在新的 Geely App 中使用過，請先在手機上開啟該 App，並在 App 內完成設定（此過程會設定您的密碼並綁定您的車輛），然後再試一次。",
+      "no_vehicles": "登入成功，但在此帳號中找不到車輛。請在手機上開啟新的 Geely App，確認您的車輛已在 App 中綁定，然後再試一次。",
+      "not_on_this_backend": "驗證碼已被接受，但您的車輛不在現有 Geely 伺服器的清單中。請關閉此表單並重新開始。如果新的 Geely App 有顯示您的車輛，這次請選擇「New Geely EM app platform」。如果沒有顯示，請先在該 App 中將車輛綁定到您的帳號。",
+      "unknown": "發生錯誤。請檢查日誌。",
+      "eu_app_keys_required": "缺少歐洲 App 的金鑰，或金鑰無效。請將您自己的 geely_eu_app_keys.json 放入 Home Assistant 的設定目錄，然後再試一次。請參閱 docs/LOCAL-EU-KEYS.md。"
+    },
+    "abort": {
+      "already_configured": "此 Geely 車輛已經設定完成。",
+      "already_in_progress": "此 Geely 車輛的設定已經在進行中。請先完成或取消另一個設定。",
+      "all_configured": "此帳號中的所有車輛都已經設定完成。",
+      "cert_failed": "無法取得此裝置專屬的 mTLS 憑證。請檢查日誌。",
+      "wrong_region": "此 Geely 帳號由某個區域的伺服器提供服務，而此整合沒有該伺服器的存取憑證。此整合支援 EU/國際、北美與 APAC 雲端；其他區域需要各自的 App 存取憑證，而這些憑證並未公開。日誌中的訊息會註明偵測到的區域。",
+      "reauth_successful": "重新認證成功。權杖已更新。",
+      "reconfigure_successful": "重新設定完成。條目已更新並重新載入。",
+      "unknown": "發生錯誤。請檢查日誌。",
+      "reauth_account_mismatch": "重新認證時使用的 Geely 帳號，與建立此條目時使用的帳號不同。請使用原本的帳號登入，或刪除此條目並再次新增車輛。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "選項",
+        "description": "變更 Home Assistant 輪詢車輛的頻率、胎壓單位，以及要顯示哪些實體。\n\nEco、Normal 與 Live 會依計時器輪詢，頻率依序由低到高。Manual 絕不會自行輪詢：只有在您按下 Refresh Data 按鈕、呼叫 homeassistant.update_entity，或傳送指令給車輛時，資料才會更新。這之間不會進行任何連線，因此手機上的 Geely App 會保持登入 - 但數值也只會停留在您上次更新時的狀態。",
+        "data": {
+          "poll_mode": "輪詢模式",
+          "pressure_unit": "胎壓單位",
+          "full_exposure": "顯示所有原始欄位（增加 ~180 個診斷實體）",
+          "battery_capacity_kwh": "可用電池容量（kWh） - 填 0 時，Range At Full Charge 維持使用車輛本身的估算值",
+          "exterior_temp_offset": "車外溫度校正（°C） - 加到 Exterior Temperature 上的度數，預設為 0",
+          "zeekr_enc_vin": "新平台的車輛權杖（x-vin） - 進階。通常會在設定時自動產生；只有在要取代它，或是您的 Geely App 版本尚未被識別時才需要填寫"
+        }
+      }
+    }
+  },
+  "issues": {
+    "x_vin_missing": {
+      "title": "{name}：無法產生新平台的車輛權杖",
+      "description": "此條目使用新的 Geely EM 平台，而此整合已知的 Geely App 版本中，沒有一個能為此車輛產生閘道接受的車輛權杖（x-vin）。在此條目取得權杖之前，透過新閘道讀取狀態的功能會維持關閉。\n\n請在 Geely Connect 條目中開啟**設定**，並將您手機中的權杖貼到**新平台的車輛權杖（x-vin）**。此整合每次啟動時都會重新嘗試產生權杖，因此只要整合的某個新版本加入了您的 Geely App 版本，這個問題就會自行解決。"
+    },
+    "car_unknown": {
+      "title": "{name}：Geely 的現有伺服器已不再認得此車輛",
+      "description": "在要求此車輛的資料時，Geely 的現有伺服器回應了代碼 8060：該伺服器上不存在此車輛。\n\n車輛的帳號移轉到新的 Geely App 之後，得到的就是這個回應。如果新的 Geely App 有顯示您的車輛，請在該車輛的 Geely Connect 條目選單中開啟**重新設定**，選擇 **New Geely EM app platform**，並使用您的 Geely 電子郵件與密碼登入。歐洲帳號還需要自己的 App 金鑰，並且需要將伺服器區域選為 **Europe**：請參閱 docs/LOCAL-EU-KEYS.md。\n\n如果車輛已售出，或已從您的帳號中移除，請改為刪除此條目。一旦再次收到車輛資料，此通知就會自行消失。"
+    }
+  },
+  "services": {
+    "set_scheduled_trip": {
+      "fields": {
+        "entity_id": {
+          "name": "車輛實體",
+          "description": "請選擇目標 Geely 車輛的一個實體。如果同時提供 VIN，兩者必須指向同一輛車。"
+        }
+      },
+      "name": "設定預約行程",
+      "description": "在使用 Geely 現有伺服器且受支援的車輛上啟用或停用預約行程，並保留已儲存的座艙與電池設定（在 Geely EM 平台上無法設定行程）。Start 會啟用單次的預約行程，不能重新啟用在 App 中設定的每週排程；Stop 會關閉在 App 中設定的每週排程（只有 App 能重新開啟它）。Start 對已啟用的每週排程有何影響，尚未實測。請以 App 的「預約行程」畫面來判斷結果，切勿以收到的回應來判斷。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "engine_state": {
+        "state": {
+          "engine-off": "未啟動",
+          "engine-running": "運轉中"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_vehicle_entity": {
+      "message": "請選擇一個實體，該實體須屬於已在 Home Assistant 中設定的 Geely 車輛。"
+    },
+    "conflicting_vehicle_target": {
+      "message": "所選實體與 VIN 指向不同的車輛。"
+    }
+  }
+}

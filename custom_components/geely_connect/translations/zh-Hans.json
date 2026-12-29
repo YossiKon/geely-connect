@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "platform": {
+        "title": "使用哪个 Geely 服务器？",
+        "description": "请选择您的账户所在的平台。\n\n现有服务器：当前的 Geely Global 集成（电子邮箱 + 验证码，每台设备使用单独的证书）。\n\n新的 Geely EM 平台：新的 Geely EM 应用背后的服务器（电子邮箱 + 密码，Zeekr 云） - 实验性。请先在手机上完成该应用的设置。",
+        "data": {
+          "platform": "平台"
+        }
+      },
+      "user": {
+        "title": "Geely Connect",
+        "description": "非官方社区集成 - 与 Geely 公司没有关联。请选择您的账户使用的服务器（默认：现有的 Geely 服务器，电子邮箱 + 验证码）。如果您的账户在新的 Geely EM 应用平台上（电子邮箱 + 密码，实验性），请改选对应的选项 - 请先在手机上完成该应用的设置。\n\n轮询模式决定与车辆通信的频率。Geely 只允许每个账户有一个登录会话，因此每次轮询都会使手机上的 Geely 应用短暂退出登录 - 如果这给您带来不便，请选择 Manual。",
+        "data": {
+          "platform": "平台",
+          "email": "电子邮箱",
+          "country_code": "国家/地区",
+          "pressure_unit": "胎压单位",
+          "poll_mode": "轮询模式"
+        }
+      },
+      "code": {
+        "title": "输入邮箱中收到的验证码",
+        "description": "我们已将 6 位验证码发送至 {email}。请将其粘贴到此处。",
+        "data": {
+          "code": "6 位验证码"
+        }
+      },
+      "pick_vehicle": {
+        "title": "选择车辆",
+        "description": "您的 Geely 账户中有多辆车。请选择要添加的车辆。已配置的车辆不会显示。",
+        "data": {
+          "vin": "车辆"
+        }
+      },
+      "zeekr_login": {
+        "title": "Geely EM 平台（新应用）",
+        "description": "实验性：新平台的服务器仍在实车上进行验证，因此请将其视为测试版。\n\n请输入您在新的 Geely 应用中使用的电子邮箱和密码。如果您还没有设置过该应用，请先在手机上打开新的 Geely 应用，并在其中完成设置（应用会引导您设置密码并绑定车辆）。此集成仅使用电子邮箱 + 密码登录。\n\n保存密码后，会话可以自动续期（与该应用的做法相同）。这是您的 Geely 账户密码：它在日志和诊断信息中会被隐去；如果您在 secrets.yaml 中添加 'geely_password_key'，密码会加密保存（否则会以明文形式保存在 Home Assistant 的存储中）。如果不勾选此框，您需要大约每 2 天自行重新登录一次。",
+        "data": {
+          "email": "电子邮箱",
+          "password": "密码",
+          "country_code": "国家/地区",
+          "pressure_unit": "胎压单位",
+          "poll_mode": "轮询模式",
+          "store_password": "保存我的密码，以便会话自动续期",
+          "zeekr_region": "新应用的服务器区域"
+        }
+      },
+      "zeekr_pick": {
+        "title": "选择车辆",
+        "description": "请选择此条目要使用的车辆。在重新认证或重新配置时，请先确认车辆无误，再切换到其他 VIN。",
+        "data": {
+          "vin": "车辆"
+        }
+      }
+    },
+    "error": {
+      "other_account": "此条目是使用此处显示的邮箱地址创建的，而不是您输入的地址。请使用此处显示的地址登录，或者删除此条目并重新添加车辆。",
+      "send_code_failed": "未能发送邮件验证码。请一分钟后重试。",
+      "captcha_unreachable": "Home Assistant 无法连接到 Geely 的人机验证服务器（captcha4.geely.com）。设置过程在运行 Home Assistant 的机器上进行，而这台人机验证服务器位于中国大陆 - 请确认您的网络或 DNS 没有屏蔽它（Pi-hole/AdGuard 拦截列表、路由器的地理位置过滤），然后重试。",
+      "network_unreachable": "Home Assistant 无法连接到 Geely EM 平台（zeekrlife.com）。请检查网络，然后重试。",
+      "no_answer": "Geely 的服务器没有给出 Home Assistant 可以使用的应答。日志中注明了原因。请检查网络，然后再次提交同一个验证码。如果该验证码被拒绝，请关闭此表单并重新开始，以获取新的验证码。",
+      "invalid_code": "该验证码未被接受。它可能已过期（每个验证码只能使用一次）。请检查验证码，或者关闭此表单并重新开始，以获取新的验证码。",
+      "invalid_credentials": "该电子邮箱或密码未被接受。欧洲账户需要将服务器区域选为 Europe。如果您的账户还没有在新的 Geely 应用中使用过，请先在手机上打开该应用，并在其中完成设置（此过程会设定您的密码并绑定您的车辆），然后重试。",
+      "no_vehicles": "登录成功，但在此账户中没有找到车辆。请在手机上打开新的 Geely 应用，确认您的车辆已在其中绑定，然后重试。",
+      "not_on_this_backend": "验证码已被接受，但您的车辆不在现有 Geely 服务器的列表中。请关闭此表单并重新开始。如果新的 Geely 应用中显示了您的车辆，这次请选择“New Geely EM app platform”。如果没有显示，请先在该应用中将车辆绑定到您的账户。",
+      "unknown": "出了点问题。请检查日志。",
+      "eu_app_keys_required": "欧洲应用密钥缺失或无效。请将您自己的 geely_eu_app_keys.json 放入 Home Assistant 的配置目录，然后重试。参见 docs/LOCAL-EU-KEYS.md。"
+    },
+    "abort": {
+      "already_configured": "此 Geely 车辆已配置。",
+      "already_in_progress": "此 Geely 车辆的设置已在进行中。请先完成或取消另一个设置。",
+      "all_configured": "此账户中的所有车辆均已配置。",
+      "cert_failed": "未能获取此设备专用的 mTLS 证书。请检查日志。",
+      "wrong_region": "此 Geely 账户由某个区域服务器提供服务，而此集成没有该服务器的凭据。此集成支持 EU/国际、北美和 APAC 云；其他区域需要各自的应用凭据，而这些凭据并不公开。日志行中注明了检测到的区域。",
+      "reauth_successful": "重新认证成功。令牌已刷新。",
+      "reconfigure_successful": "重新配置成功。条目已更新并重新加载。",
+      "unknown": "出了点问题。请检查日志。",
+      "reauth_account_mismatch": "重新认证时使用的 Geely 账户与创建此条目时使用的账户不同。请使用原来的账户登录，或者删除此条目并重新添加车辆。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "选项",
+        "description": "更改 Home Assistant 轮询车辆的频率、胎压单位以及显示哪些实体。\n\nEco、Normal 和 Live 按定时器轮询，频率依次从低到高。Manual 从不自行轮询：只有当您按下 Refresh Data 按钮、调用 homeassistant.update_entity 或向车辆发送指令时，数据才会刷新。其间不会进行任何通信，因此手机上的 Geely 应用会保持登录状态 - 但数值也只会停留在您上次刷新时的状态。",
+        "data": {
+          "poll_mode": "轮询模式",
+          "pressure_unit": "胎压单位",
+          "full_exposure": "显示所有原始字段（增加 ~180 个诊断实体）",
+          "battery_capacity_kwh": "可用电池容量（kWh） - 填 0 时，Range At Full Charge 沿用车辆自身的估算值",
+          "exterior_temp_offset": "车外温度修正（°C） - 加到 Exterior Temperature 上的度数，默认为 0",
+          "zeekr_enc_vin": "新平台的车辆令牌（x-vin） - 高级。通常在设置时自动生成；仅当需要替换它，或者您的 Geely 应用版本尚未被识别时才填写"
+        }
+      }
+    }
+  },
+  "issues": {
+    "x_vin_missing": {
+      "title": "{name}：无法生成新平台的车辆令牌",
+      "description": "此条目使用新的 Geely EM 平台，而此集成已知的 Geely 应用版本中，没有一个能为此车辆生成网关接受的车辆令牌（x-vin）。在此条目获得令牌之前，通过新网关读取状态的功能会保持关闭。\n\n请在 Geely Connect 条目中打开**配置**，将您手机中的令牌粘贴到**新平台的车辆令牌（x-vin）**。此集成每次启动时都会重新尝试生成令牌，因此只要集成的某个新版本加入了您的 Geely 应用版本，此问题就会自行解决。"
+    },
+    "car_unknown": {
+      "title": "{name}：Geely 的现有服务器已不再识别此车辆",
+      "description": "在请求此车辆的数据时，Geely 的现有服务器返回了代码 8060：该服务器上不存在此车辆。\n\n车辆的账户迁移到新的 Geely 应用之后，得到的就是这个应答。如果新的 Geely 应用中显示了您的车辆，请在该车辆的 Geely Connect 条目的菜单中打开**重新配置**，选择 **New Geely EM app platform**，并使用您的 Geely 电子邮箱和密码登录。欧洲账户还需要自己的应用密钥，并且需要将服务器区域选为 **Europe**：参见 docs/LOCAL-EU-KEYS.md。\n\n如果车辆已售出或已从您的账户中移除，请改为删除此条目。一旦重新收到车辆数据，此通知就会自行消失。"
+    }
+  },
+  "services": {
+    "set_scheduled_trip": {
+      "fields": {
+        "entity_id": {
+          "name": "车辆实体",
+          "description": "请选择目标 Geely 车辆的一个实体。如果同时提供了 VIN，两者必须指向同一辆车。"
+        }
+      },
+      "name": "设置预约出行",
+      "description": "在使用 Geely 现有服务器的受支持车辆上启用或停用预约出行，并保留已保存的座舱和电池设置（在 Geely EM 平台上无法设置出行）。Start 启用一次性的预约出行，不能重新启用在应用中设置的每周计划；Stop 关闭在应用中设置的每周计划（只有应用才能重新开启它）。Start 对已启用的每周计划有何影响，尚未实测。请根据应用中的“预约出行”界面判断结果，切勿根据返回的响应判断。"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "engine_state": {
+        "state": {
+          "engine-off": "未启动",
+          "engine-running": "运转中"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_vehicle_entity": {
+      "message": "请选择属于 Home Assistant 中已设置的 Geely 车辆的实体。"
+    },
+    "conflicting_vehicle_target": {
+      "message": "所选实体与 VIN 指向不同的车辆。"
+    }
+  }
+}

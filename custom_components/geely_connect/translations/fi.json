@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "platform": {
+        "title": "Kumpi Geelyn palvelin?",
+        "description": "Valitse alusta, jolla tilisi on.\n\nNykyinen palvelin: tämänhetkinen Geely Global -integraatio (sähköposti + koodi, laitekohtainen varmenne).\n\nUusi Geely EM -alusta: uuden Geely EM -sovelluksen taustalla toimiva palvelin (sähköposti + salasana, Zeekrin pilvipalvelu) - kokeellinen. Suorita ensin sovelluksen käyttöönotto loppuun puhelimessasi.",
+        "data": {
+          "platform": "Alusta"
+        }
+      },
+      "user": {
+        "title": "Geely Connect",
+        "description": "Epävirallinen yhteisön tekemä integraatio - ei sidoksissa Geelyyn. Valitse palvelin, jota tilisi käyttää (oletus: Geelyn nykyinen palvelin, sähköposti + koodi). Jos tilisi on uuden Geely EM -sovelluksen alustalla (sähköposti + salasana, kokeellinen), valitse sen sijaan kyseinen vaihtoehto - suorita ensin sovelluksen käyttöönotto loppuun puhelimessasi.\n\nTietojen päivitystapa määrää, kuinka usein autoon otetaan yhteyttä. Geely sallii vain yhden istunnon tiliä kohden, joten jokainen tietojen päivitys kirjaa sinut hetkeksi ulos puhelimesi Geely-sovelluksesta - valitse Manual, jos se häiritsee sinua.",
+        "data": {
+          "platform": "Alusta",
+          "email": "Sähköposti",
+          "country_code": "Maa",
+          "pressure_unit": "Rengaspaineen yksikkö",
+          "poll_mode": "Tietojen päivitystapa"
+        }
+      },
+      "code": {
+        "title": "Anna sähköpostiisi saapunut koodi",
+        "description": "Lähetimme 6-numeroisen koodin osoitteeseen {email}. Liitä se tähän.",
+        "data": {
+          "code": "6-numeroinen koodi"
+        }
+      },
+      "pick_vehicle": {
+        "title": "Valitse auto",
+        "description": "Geely-tililläsi on useita autoja. Valitse se, jonka haluat lisätä. Jo määritettyjä autoja ei näytetä.",
+        "data": {
+          "vin": "Auto"
+        }
+      },
+      "zeekr_login": {
+        "title": "Geely EM -alusta (uusi sovellus)",
+        "description": "Kokeellinen: uuden alustan palvelimen toimintaa varmistetaan vielä oikeilla autoilla, joten pidä sitä beetaversiona.\n\nAnna sähköpostiosoite ja salasana, joita käytät uudessa Geely-sovelluksessa. Jos et ole vielä ottanut sovellusta käyttöön, avaa ensin uusi Geely-sovellus puhelimessasi ja suorita käyttöönotto siellä loppuun (sovellus opastaa sinua salasanan asettamisessa ja auton liittämisessä tiliin). Tämä integraatio kirjautuu sisään vain sähköpostiosoitteella + salasanalla.\n\nKun salasana tallennetaan, istunto voi uusiutua automaattisesti (kuten sovelluksessakin). Kyseessä on Geely-tilisi salasana: se peitetään lokeissa ja diagnostiikassa, ja se tallennetaan salattuna, jos lisäät avaimen 'geely_password_key' tiedostoon secrets.yaml (muuten se tallennetaan salaamattomana tekstinä Home Assistantin tallennustilaan). Jos ruutua ei ole valittu, sinun on itse kirjauduttava sisään uudelleen noin 2 päivän välein.",
+        "data": {
+          "email": "Sähköposti",
+          "password": "Salasana",
+          "country_code": "Maa",
+          "pressure_unit": "Rengaspaineen yksikkö",
+          "poll_mode": "Tietojen päivitystapa",
+          "store_password": "Tallenna salasanani, jotta istunto uusiutuu automaattisesti",
+          "zeekr_region": "Uuden sovelluksen palvelinalue"
+        }
+      },
+      "zeekr_pick": {
+        "title": "Valitse auto",
+        "description": "Valitse auto, jota tämän integraation esiintymän tulee käyttää. Varmista uudelleentodennuksen tai uudelleenmäärityksen yhteydessä, että auto on oikea, ennen kuin vaihdat toiseen VIN-numeroon.",
+        "data": {
+          "vin": "Auto"
+        }
+      }
+    },
+    "error": {
+      "other_account": "Tämä integraation esiintymä luotiin tässä näkyvällä osoitteella, ei sillä, jonka annoit. Kirjaudu sisään tässä näkyvällä osoitteella tai poista esiintymä ja lisää auto uudelleen.",
+      "send_code_failed": "Koodin lähettäminen sähköpostiin epäonnistui. Yritä uudelleen minuutin kuluttua.",
+      "captcha_unreachable": "Home Assistant ei saanut yhteyttä Geelyn captcha-palvelimeen (captcha4.geely.com). Käyttöönotto tehdään siltä koneelta, jolla Home Assistant toimii, ja captcha-palvelin sijaitsee Manner-Kiinassa - tarkista, ettei verkkosi tai DNS estä sitä (Pi-hole/AdGuard-estolistat, reitittimen maakohtaiset suodattimet), ja yritä sitten uudelleen.",
+      "network_unreachable": "Home Assistant ei saanut yhteyttä Geely EM -alustaan (zeekrlife.com). Tarkista verkkoyhteys ja yritä uudelleen.",
+      "no_answer": "Geelyn palvelin ei antanut vastausta, jota Home Assistant olisi voinut käyttää. Syy on kirjattu lokiin. Tarkista verkkoyhteys ja lähetä sitten sama koodi uudelleen. Jos se hylätään, sulje tämä lomake ja aloita alusta, niin saat uuden koodin.",
+      "invalid_code": "Koodia ei hyväksytty. Se on voinut vanhentua (koodit ovat kertakäyttöisiä). Tarkista koodi tai sulje tämä lomake ja aloita alusta, niin saat uuden koodin.",
+      "invalid_credentials": "Sähköpostiosoitetta tai salasanaa ei hyväksytty. Eurooppalaisella tilillä palvelinalueeksi on valittava Europe. Jos et ole vielä käyttänyt tiliäsi uudessa Geely-sovelluksessa, avaa ensin sovellus puhelimessasi ja suorita käyttöönotto siellä loppuun (siinä asetetaan salasanasi ja liitetään autosi tiliin), ja yritä sitten uudelleen.",
+      "no_vehicles": "Kirjautuminen onnistui, mutta tältä tililtä ei löytynyt autoja. Avaa uusi Geely-sovellus puhelimessasi, varmista, että autosi on liitetty siellä tiliisi, ja yritä sitten uudelleen.",
+      "not_on_this_backend": "Koodi hyväksyttiin, mutta autosi ei ole Geelyn nykyisen palvelimen luettelossa. Sulje tämä lomake ja aloita alusta. Jos autosi näkyy uudessa Geely-sovelluksessa, valitse tällä kertaa ”New Geely EM app platform”. Jos se ei näy, liitä se ensin tiliisi siinä sovelluksessa.",
+      "unknown": "Jokin meni pieleen. Tarkista lokit.",
+      "eu_app_keys_required": "Eurooppalaisen sovelluksen avaimet puuttuvat tai ovat virheelliset. Lisää oma geely_eu_app_keys.json-tiedostosi Home Assistantin määrityskansioon ja yritä sitten uudelleen. Katso docs/LOCAL-EU-KEYS.md."
+    },
+    "abort": {
+      "already_configured": "Tämä Geely-auto on jo määritetty.",
+      "already_in_progress": "Tämän Geely-auton käyttöönotto on jo kesken. Suorita ensin toinen käyttöönotto loppuun tai peruuta se.",
+      "all_configured": "Kaikki tämän tilin autot on jo määritetty.",
+      "cert_failed": "Laitekohtaisen mTLS-varmenteen hankkiminen epäonnistui. Tarkista lokit.",
+      "wrong_region": "Tätä Geely-tiliä palvelee alueellinen palvelin, johon tällä integraatiolla ei ole tunnistetietoja. Integraatio tukee EU:n/kansainvälistä, Pohjois-Amerikan ja APAC-alueen pilvipalvelua; muut alueet tarvitsevat omat sovelluksen tunnistetietonsa, jotka eivät ole julkisia. Lokirivi kertoo, mikä alue havaittiin.",
+      "reauth_successful": "Uudelleentodennus onnistui. Token päivitettiin.",
+      "reconfigure_successful": "Uudelleenmääritys onnistui. Esiintymä päivitettiin ja ladattiin uudelleen.",
+      "unknown": "Jokin meni pieleen. Tarkista lokit.",
+      "reauth_account_mismatch": "Uudelleentodennuksessa käytettiin eri Geely-tiliä kuin sitä, jolla tämä integraation esiintymä luotiin. Kirjaudu sisään alkuperäisellä tilillä tai poista esiintymä ja lisää auto uudelleen."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Asetukset",
+        "description": "Muuta sitä, kuinka usein Home Assistant hakee auton tiedot, sekä rengaspaineen yksikköä ja sitä, mitkä entiteetit näytetään.\n\nEco, Normal ja Live hakevat tiedot ajastetusti, harvimmasta tiheimpään. Manual ei koskaan hae tietoja itsestään: tiedot päivittyvät vain, kun painat Refresh Data -painiketta, kutsut toimintoa homeassistant.update_entity tai lähetät autolle komennon. Muulloin mihinkään ei oteta yhteyttä, joten puhelimesi Geely-sovellus pysyy kirjautuneena sisään - mutta arvot ovat yhtä vanhoja kuin viimeisin päivityksesi.",
+        "data": {
+          "poll_mode": "Tietojen päivitystapa",
+          "pressure_unit": "Rengaspaineen yksikkö",
+          "full_exposure": "Näytä kaikki raakakentät (lisää ~180 diagnostista entiteettiä)",
+          "battery_capacity_kwh": "Akun käytettävissä oleva kapasiteetti (kWh) - kun arvo on 0, Range At Full Charge perustuu edelleen auton omaan arvioon",
+          "exterior_temp_offset": "Ulkolämpötilan korjaus (°C) - asteet, jotka lisätään arvoon Exterior Temperature, oletus 0",
+          "zeekr_enc_vin": "Auton token uutta alustaa varten (x-vin) - edistyneille. Muodostetaan yleensä automaattisesti käyttöönotossa; täytä tämä vain, jos haluat korvata sen tai jos sovelluksesi versiota ei vielä tunneta"
+        }
+      }
+    }
+  },
+  "issues": {
+    "x_vin_missing": {
+      "title": "{name}: auton tokenia uutta alustaa varten ei voitu muodostaa",
+      "description": "Tämä integraation esiintymä käyttää uutta Geely EM -alustaa, eikä mikään integraation tuntema sovellusversio tuottanut auton tokenia (x-vin), jonka uuden alustan palvelin olisi hyväksynyt tälle autolle. Kunnes esiintymällä on sellainen, tilan lukeminen uuden palvelimen kautta pysyy pois käytöstä.\n\nAvaa Geely Connect -esiintymän kohdalta **Määrittele** (Configure) ja liitä token puhelimestasi kenttään **Auton token uutta alustaa varten (x-vin)**. Tokenin muodostamista yritetään uudelleen jokaisella käynnistyksellä, joten integraation uusi versio, johon sovelluksesi versio on lisätty, poistaa tämän ilmoituksen itsestään."
+    },
+    "car_unknown": {
+      "title": "{name}: Geelyn nykyinen palvelin ei enää tunne tätä autoa",
+      "description": "Kun Geelyn nykyiseltä palvelimelta pyydettiin tämän auton tietoja, se vastasi koodilla 8060: autoa ei ole siellä.\n\nNäin palvelin vastaa, kun auton tili on siirtynyt uuteen Geely-sovellukseen. Jos uusi Geely-sovellus näyttää autosi, avaa auton Geely Connect -esiintymän valikosta **Uudelleenmääritä** (Reconfigure), valitse **New Geely EM app platform** ja kirjaudu sisään Geely-tilisi sähköpostiosoitteella ja salasanalla. Eurooppalainen tili tarvitsee lisäksi omat sovellusavaimet, ja palvelinalueeksi on valittava **Europe**: katso docs/LOCAL-EU-KEYS.md.\n\nJos auto on myyty tai poistettu tililtäsi, poista sen sijaan esiintymä. Tämä ilmoitus poistuu itsestään, kun auton tietoja saadaan taas."
+    }
+  },
+  "services": {
+    "set_scheduled_trip": {
+      "fields": {
+        "entity_id": {
+          "name": "Auton entiteetti",
+          "description": "Valitse jokin sen Geely-auton entiteetti, jota toiminto koskee. Jos myös VIN on annettu, molempien on osoitettava samaan autoon."
+        }
+      },
+      "name": "Aseta ajastettu matka",
+      "description": "Ota ajastettu matka käyttöön tai poista se käytöstä tuetuissa autoissa, jotka käyttävät alkuperäistä palvelinta; tallennetut matkustamon ja akun asetukset säilyvät (EM-alustalla matkojen asettaminen ei ole käytettävissä). ”Start” ottaa käyttöön kertaluonteisen matkan eikä voi ottaa uudelleen käyttöön sovelluksessa asetettua viikkoajastusta; ”Stop” poistaa käytöstä sovelluksessa asetetun viikkoajastuksen (vain sovellus voi ottaa sen takaisin käyttöön). Sitä, mitä ”Start” tekee käytössä olevalle viikkoajastukselle, ei ole mitattu. Arvioi tulos sovelluksen ajastetun matkan näytön perusteella, älä koskaan vastauksen perusteella."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "engine_state": {
+        "state": {
+          "engine-off": "Sammutettu",
+          "engine-running": "Käynnissä"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_vehicle_entity": {
+      "message": "Valitse entiteetti, joka kuuluu Home Assistantiin määritettyyn Geely-autoon."
+    },
+    "conflicting_vehicle_target": {
+      "message": "Valittu entiteetti ja VIN viittaavat eri autoihin."
+    }
+  }
+}

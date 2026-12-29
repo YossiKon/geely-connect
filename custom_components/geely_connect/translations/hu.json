@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "platform": {
+        "title": "Melyik Geely-szerver?",
+        "description": "Válassza ki azt a platformot, amelyen a fiókja található.\n\nMeglévő szerver: a jelenlegi Geely Global integráció (e-mail + kód, eszközönkénti tanúsítvány).\n\nÚj Geely EM platform: az új Geely EM alkalmazás mögött álló szerver (e-mail + jelszó, Zeekr-felhő) - kísérleti. Előbb fejezze be az alkalmazás beállítását a telefonján.",
+        "data": {
+          "platform": "Platform"
+        }
+      },
+      "user": {
+        "title": "Geely Connect",
+        "description": "Nem hivatalos, közösségi integráció - a Geelytől független. Válassza ki azt a szervert, amelyet a fiókja használ (alapértelmezés: a Geely meglévő szervere, e-mail + kód). Ha a fiókja az új Geely EM alkalmazás platformján található (e-mail + jelszó, kísérleti), akkor azt a lehetőséget válassza helyette - előbb fejezze be az alkalmazás beállítását a telefonján.\n\nA lekérdezési mód határozza meg, milyen gyakran történik kapcsolatfelvétel az autóval. A Geely fiókonként csak egy munkamenetet engedélyez, ezért minden lekérdezés rövid időre kijelentkezteti önt a telefonján lévő Geely alkalmazásból - ha ez zavarja, válassza a Manual módot.",
+        "data": {
+          "platform": "Platform",
+          "email": "E-mail",
+          "country_code": "Ország",
+          "pressure_unit": "Abroncsnyomás mértékegysége",
+          "poll_mode": "Lekérdezési mód"
+        }
+      },
+      "code": {
+        "title": "Adja meg az e-mailben kapott kódot",
+        "description": "Elküldtünk egy 6 számjegyű kódot erre a címre: {email}. Illessze be ide.",
+        "data": {
+          "code": "6 számjegyű kód"
+        }
+      },
+      "pick_vehicle": {
+        "title": "Válasszon egy autót",
+        "description": "A Geely-fiókjában több autó is van. Válassza ki azt, amelyet hozzá szeretne adni. A már beállított autók nem jelennek meg.",
+        "data": {
+          "vin": "Autó"
+        }
+      },
+      "zeekr_login": {
+        "title": "Geely EM platform (új alkalmazás)",
+        "description": "Kísérleti: az új platform szerverének ellenőrzése valódi autókon még folyamatban van, ezért tekintse béta állapotúnak.\n\nAdja meg azt az e-mail-címet és jelszót, amelyet az új Geely alkalmazásban használ. Ha az alkalmazást még nem állította be, előbb nyissa meg az új Geely alkalmazást a telefonján, és ott fejezze be a beállítást (az alkalmazás végigvezeti a jelszó megadásán és az autó fiókhoz kapcsolásán). Ez az integráció kizárólag e-mail-címmel + jelszóval jelentkezik be.\n\nHa a jelszó tárolva van, a munkamenet automatikusan meg tud újulni (ahogyan az alkalmazásban is). Ez a Geely-fiókjának a jelszava: a naplóban és a diagnosztikai adatokban ki van takarva, és ha a secrets.yaml fájlhoz hozzáad egy 'geely_password_key' kulcsot, akkor titkosítva tárolódik (egyébként titkosítatlan szövegként tárolódik a Home Assistant tárhelyén). Ha a jelölőnégyzet nincs bejelölve, körülbelül 2 naponta önnek kell újra bejelentkeznie.",
+        "data": {
+          "email": "E-mail",
+          "password": "Jelszó",
+          "country_code": "Ország",
+          "pressure_unit": "Abroncsnyomás mértékegysége",
+          "poll_mode": "Lekérdezési mód",
+          "store_password": "Jelszavam tárolása, hogy a munkamenet automatikusan megújuljon",
+          "zeekr_region": "Az új alkalmazás szerverrégiója"
+        }
+      },
+      "zeekr_pick": {
+        "title": "Válasszon egy autót",
+        "description": "Válassza ki, melyik autót használja ez az integrációs tétel. Újrahitelesítéskor vagy újrakonfiguráláskor győződjön meg arról, hogy ez a megfelelő autó, mielőtt másik VIN-re vált.",
+        "data": {
+          "vin": "Autó"
+        }
+      }
+    },
+    "error": {
+      "other_account": "Ez az integrációs tétel az itt látható címmel jött létre, nem azzal, amelyet megadott. Jelentkezzen be az itt látható címmel, vagy törölje a tételt, és adja hozzá újra az autót.",
+      "send_code_failed": "Nem sikerült elküldeni a kódot e-mailben. Próbálja újra egy perc múlva.",
+      "captcha_unreachable": "A Home Assistant nem érte el a Geely captcha-szerverét (captcha4.geely.com). A beállítás a Home Assistantot futtató gépről történik, a captcha-szerver pedig Kína szárazföldi részén található - ellenőrizze, hogy a hálózata vagy a DNS nem blokkolja-e (a Pi-hole/AdGuard tiltólistái, a router földrajzi szűrői), majd próbálja újra.",
+      "network_unreachable": "A Home Assistant nem érte el a Geely EM platformot (zeekrlife.com). Ellenőrizze a hálózatot, és próbálja újra.",
+      "no_answer": "A Geely szervere nem adott olyan választ, amelyet a Home Assistant fel tudott volna használni. Az ok a naplóban olvasható. Ellenőrizze a hálózatot, majd küldje be újra ugyanezt a kódot. Ha a szerver elutasítja, zárja be ezt az űrlapot, és kezdje elölről, hogy új kódot kapjon.",
+      "invalid_code": "A szerver nem fogadta el a kódot. Lehet, hogy lejárt (a kódok egyszer használatosak). Ellenőrizze a kódot, vagy zárja be ezt az űrlapot, és kezdje elölről, hogy új kódot kapjon.",
+      "invalid_credentials": "A szerver nem fogadta el az e-mail-címet vagy a jelszót. Európai fiókhoz az Europe szerverrégiót kell választani. Ha a fiókja új az új Geely alkalmazásban, előbb nyissa meg az alkalmazást a telefonján, és ott fejezze be a beállítást (ezzel beállítja a jelszavát, és a fiókjához kapcsolja az autóját), majd próbálja újra.",
+      "no_vehicles": "A bejelentkezés sikerült, de ebben a fiókban nem található autó. Nyissa meg az új Geely alkalmazást a telefonján, győződjön meg arról, hogy az autója ott hozzá van kapcsolva a fiókjához, majd próbálja újra.",
+      "not_on_this_backend": "A szerver elfogadta a kódot, de az autója nem szerepel a Geely meglévő szerverének listájában. Zárja be ezt az űrlapot, és kezdje elölről. Ha az új Geely alkalmazásban látható az autója, ezúttal a „New Geely EM app platform” lehetőséget válassza. Ha nem látható, előbb kapcsolja hozzá a fiókjához abban az alkalmazásban.",
+      "unknown": "Valami hiba történt. Ellenőrizze a naplót.",
+      "eu_app_keys_required": "Az európai alkalmazás kulcsai hiányoznak vagy érvénytelenek. Helyezze a saját geely_eu_app_keys.json fájlját a Home Assistant konfigurációs könyvtárába, majd próbálja újra. Lásd: docs/LOCAL-EU-KEYS.md."
+    },
+    "abort": {
+      "already_configured": "Ez a Geely autó már be van állítva.",
+      "already_in_progress": "Ennek a Geely autónak a beállítása már folyamatban van. Előbb fejezze be vagy szakítsa meg a másik beállítást.",
+      "all_configured": "Ebben a fiókban már minden autó be van állítva.",
+      "cert_failed": "Nem sikerült beszerezni az eszközhöz tartozó mTLS-tanúsítványt. Ellenőrizze a naplót.",
+      "wrong_region": "Ezt a Geely-fiókot olyan regionális szerver szolgálja ki, amelyhez ennek az integrációnak nincsenek hitelesítő adatai. Az integráció az EU/nemzetközi, az észak-amerikai és az APAC felhőt támogatja; más régiókhoz saját alkalmazás-hitelesítő adatok szükségesek, amelyek nem nyilvánosak. A naplóbejegyzés megnevezi az észlelt régiót.",
+      "reauth_successful": "Az újrahitelesítés sikerült. A token frissült.",
+      "reconfigure_successful": "Az újrakonfigurálás sikerült. A tétel frissült és újratöltődött.",
+      "unknown": "Valami hiba történt. Ellenőrizze a naplót.",
+      "reauth_account_mismatch": "Az újrahitelesítés nem azzal a Geely-fiókkal történt, amellyel ez az integrációs tétel létrejött. Jelentkezzen be az eredeti fiókkal, vagy törölje a tételt, és adja hozzá újra az autót."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Beállítások",
+        "description": "Módosítsa, hogy a Home Assistant milyen gyakran kérdezze le az autót, mi legyen az abroncsnyomás mértékegysége, és mely entitások jelenjenek meg.\n\nAz Eco, a Normal és a Live mód időzítve kérdez le, a legritkábbtól a leggyakoribbig. A Manual mód magától soha nem kérdez le: az adatok csak akkor frissülnek, ha megnyomja a Refresh Data gombot, meghívja a homeassistant.update_entity műveletet, vagy parancsot küld az autónak. A köztes időben semmivel sem történik kapcsolatfelvétel, ezért a telefonján lévő Geely alkalmazás bejelentkezve marad - az értékek viszont olyan régiek maradnak, mint a legutóbbi frissítés.",
+        "data": {
+          "poll_mode": "Lekérdezési mód",
+          "pressure_unit": "Abroncsnyomás mértékegysége",
+          "full_exposure": "Minden nyers mező megjelenítése (~180 diagnosztikai entitást ad hozzá)",
+          "battery_capacity_kwh": "Használható akkumulátorkapacitás (kWh) - 0 esetén a Range At Full Charge továbbra is az autó saját becslését követi",
+          "exterior_temp_offset": "Külső hőmérséklet korrekciója (°C) - az Exterior Temperature értékéhez hozzáadott fokok, alapértelmezés szerint 0",
+          "zeekr_enc_vin": "Járműtoken az új platformhoz (x-vin) - haladóknak. Általában automatikusan létrejön a beállításkor; csak akkor töltse ki, ha felül szeretné bírálni, vagy ha az alkalmazásának verziója még nem ismert"
+        }
+      }
+    }
+  },
+  "issues": {
+    "x_vin_missing": {
+      "title": "{name}: nem sikerült előállítani az új platformhoz való járműtokent",
+      "description": "Ez az integrációs tétel az új Geely EM platformot használja, és az integráció által ismert alkalmazásverziók egyike sem adott olyan járműtokent (x-vin), amelyet az új platform szervere ennél az autónál elfogadott volna. Amíg a tételnek nincs ilyen tokenje, az állapot olvasása az új szerveren keresztül kikapcsolva marad.\n\nNyissa meg a **Konfigurálás** menüpontot a Geely Connect tételénél, és illessze be a telefonjáról származó tokent a **Járműtoken az új platformhoz (x-vin)** mezőbe. A token előállítását az integráció minden indításkor újra megpróbálja, így egy olyan új verziója, amely már ismeri az ön alkalmazásának verzióját, magától megszünteti ezt az értesítést."
+    },
+    "car_unknown": {
+      "title": "{name}: a Geely meglévő szervere már nem ismeri ezt az autót",
+      "description": "Amikor az integráció lekérte ennek az autónak az adatait, a Geely meglévő szervere a 8060-as kóddal válaszolt: az autó ott nem létezik.\n\nEz a válasz érkezik, ha egy autó fiókja átkerült az új Geely alkalmazásba. Ha az új Geely alkalmazásban látható az autója, nyissa meg az **Újrakonfigurálás** menüpontot az autó Geely Connect tételének menüjében, válassza a **New Geely EM app platform** lehetőséget, és jelentkezzen be a Geely-fiókja e-mail-címével és jelszavával. Európai fiókhoz saját alkalmazáskulcsok is kellenek, és szerverrégiónak az **Europe** lehetőséget kell választani: lásd docs/LOCAL-EU-KEYS.md.\n\nHa az autót eladták, vagy eltávolították a fiókjából, akkor ehelyett törölje a tételt. Ez az értesítés magától eltűnik, amint újra érkeznek adatok az autóról."
+    }
+  },
+  "services": {
+    "set_scheduled_trip": {
+      "fields": {
+        "entity_id": {
+          "name": "Az autó entitása",
+          "description": "Válassza ki a kívánt Geely egyik entitását. Ha a VIN is meg van adva, mindkettőnek ugyanazt az autót kell jelölnie."
+        }
+      },
+      "name": "Időzített utazás beállítása",
+      "description": "Időzített utazás be- vagy kikapcsolása olyan támogatott autókon, amelyek az eredeti szervert használják, az utastér és az akkumulátor tárolt beállításainak megőrzésével (az EM platformon az utazások beállítása nem érhető el). A „Start” egyszeri utazást kapcsol be, és nem tudja újra bekapcsolni az alkalmazásban beállított heti időzítést; a „Stop” kikapcsolja az alkalmazásban beállított heti időzítést (csak az alkalmazás tudja újra bekapcsolni). Hogy a „Start” mit tesz egy bekapcsolt heti időzítéssel, azt még nem mérték. Az eredményt az alkalmazás időzített utazást mutató képernyője alapján ítélje meg, soha ne a válasz alapján."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "engine_state": {
+        "state": {
+          "engine-off": "Leállítva",
+          "engine-running": "Jár"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_vehicle_entity": {
+      "message": "Válasszon olyan entitást, amely egy, a Home Assistantban beállított Geely autóhoz tartozik."
+    },
+    "conflicting_vehicle_target": {
+      "message": "A kiválasztott entitás és a VIN különböző autókra vonatkozik."
+    }
+  }
+}

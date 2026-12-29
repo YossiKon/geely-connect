@@ -112,6 +112,38 @@ def test_no_translation_leaves_a_sentence_in_english():
             f"SAME_AS_ENGLISH_OK")
 
 
+# Home Assistant looks for a profile's own language and then for English, so a
+# language with a sister gets the sister's words in a file of its own.
+SHARED = {"es-419.json": "es.json", "pt.json": "pt-BR.json", "sr.json": "sr-Latn.json"}
+
+
+def test_the_setup_speaks_the_cards_languages():
+    names = {os.path.basename(p) for p in glob.glob(os.path.join(PKG, "translations", "*.json"))}
+    with open(os.path.join(PKG, "geely-card.js"), encoding="utf-8") as f:
+        src = f.read()
+    cards = {"en", "th", "it", "bg", "pt", "he", *re.findall(
+        r'"([a-z]{2})"', re.search(r"const MORE_WORDS = \[(.*?)\];", src, re.S)[1])}
+    assert {name.split(".")[0].split("-")[0] for name in names} == cards
+    for name, of in SHARED.items():
+        assert _load(os.path.join(PKG, "translations", name)) == _load(
+            os.path.join(PKG, "translations", of)), f"{name} is to be {of}"
+
+
+def test_what_stands_in_english_on_the_screen_is_named_so():
+    """The choices of the setup are in English in every language, and so are the
+    names of files and menu entries: a text that translates one sends its reader
+    to look for what is not there."""
+    english = _flat(_load(os.path.join(PKG, "translations", "en.json")))
+    fixed = ("New Geely EM app platform", "secrets.yaml", "geely_password_key", "geely_eu_app_keys.json",
+             "docs/LOCAL-EU-KEYS.md", "homeassistant.update_entity", "captcha4.geely.com", "zeekrlife.com", "x-vin")
+    for name, table in _tables().items():
+        for key, text in table.items():
+            for word in fixed:
+                assert (word in text) == (word in english[key]), (name, key, word)
+            assert text.count("**") == english[key].count("**"), (name, key)
+            assert text.count("\n\n") == english[key].count("\n\n"), (name, key)
+
+
 def test_geely_em_s_engine_states_are_shown_as_words():
     """Geely EM says engine-off and engine-running. The sensor leaves them as
     its state; these are what Home Assistant shows for them."""

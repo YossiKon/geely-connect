@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "platform": {
+        "title": "Ce server Geely?",
+        "description": "Alegeți platforma pe care se află contul dumneavoastră.\n\nServerul existent: integrarea Geely Global actuală (e-mail + cod, certificat pentru fiecare dispozitiv).\n\nNoua platformă Geely EM: serverul din spatele noii aplicații Geely EM (e-mail + parolă, cloudul Zeekr) - experimental. Finalizați mai întâi configurarea aplicației pe telefon.",
+        "data": {
+          "platform": "Platformă"
+        }
+      },
+      "user": {
+        "title": "Geely Connect",
+        "description": "Integrare neoficială, realizată de comunitate - fără legătură cu Geely. Alegeți serverul pe care îl folosește contul dumneavoastră (implicit: serverul Geely existent, e-mail + cod). Dacă aveți contul pe platforma noii aplicații Geely EM (e-mail + parolă, experimental), alegeți în schimb acea opțiune - finalizați mai întâi configurarea aplicației pe telefon.\n\nModul de actualizare a datelor stabilește cât de des este contactată mașina. Geely permite o singură sesiune pentru fiecare cont, așa că fiecare actualizare vă deconectează pentru scurt timp din aplicația Geely de pe telefon - alegeți Manual dacă acest lucru vă deranjează.",
+        "data": {
+          "platform": "Platformă",
+          "email": "E-mail",
+          "country_code": "Țară",
+          "pressure_unit": "Unitate de măsură a presiunii în anvelope",
+          "poll_mode": "Mod de actualizare a datelor"
+        }
+      },
+      "code": {
+        "title": "Introduceți codul primit pe e-mail",
+        "description": "Am trimis un cod din 6 cifre la adresa {email}. Lipiți-l aici.",
+        "data": {
+          "code": "Cod din 6 cifre"
+        }
+      },
+      "pick_vehicle": {
+        "title": "Alegeți o mașină",
+        "description": "Contul dumneavoastră Geely are mai multe mașini. Alegeți mașina pe care doriți să o adăugați. Mașinile deja configurate nu sunt afișate.",
+        "data": {
+          "vin": "Mașină"
+        }
+      },
+      "zeekr_login": {
+        "title": "Platforma Geely EM (aplicația nouă)",
+        "description": "Experimental: serverul noii platforme este încă în curs de verificare pe mașini reale, așa că tratați-l ca pe o versiune beta.\n\nIntroduceți adresa de e-mail și parola pe care le folosiți în noua aplicație Geely. Dacă nu ați configurat încă aplicația, deschideți mai întâi noua aplicație Geely pe telefon și finalizați configurarea acolo (aplicația vă ghidează la setarea unei parole și la asocierea mașinii cu contul). Această integrare se conectează numai cu e-mail + parolă.\n\nStocarea parolei îi permite sesiunii să se reînnoiască automat (așa cum face și aplicația). Este parola contului dumneavoastră Geely: este ascunsă în jurnale și în diagnostice, iar dacă adăugați o cheie 'geely_password_key' în secrets.yaml, este stocată criptat (altfel este stocată ca text simplu, necriptat, în spațiul de stocare al Home Assistant). Dacă lăsați caseta nebifată, trebuie să vă conectați din nou manual, aproximativ la fiecare 2 zile.",
+        "data": {
+          "email": "E-mail",
+          "password": "Parolă",
+          "country_code": "Țară",
+          "pressure_unit": "Unitate de măsură a presiunii în anvelope",
+          "poll_mode": "Mod de actualizare a datelor",
+          "store_password": "Stocarea parolei mele, pentru ca sesiunea să se reînnoiască automat",
+          "zeekr_region": "Regiunea serverului pentru aplicația nouă"
+        }
+      },
+      "zeekr_pick": {
+        "title": "Alegeți o mașină",
+        "description": "Alegeți mașina pe care trebuie să o folosească această intrare. La reautentificare sau la reconfigurare, asigurați-vă că este mașina corectă înainte de a trece la un alt VIN.",
+        "data": {
+          "vin": "Mașină"
+        }
+      }
+    },
+    "error": {
+      "other_account": "Această intrare a fost creată cu adresa afișată aici, nu cu cea pe care ați introdus-o. Conectați-vă cu adresa afișată aici sau ștergeți intrarea și adăugați din nou mașina.",
+      "send_code_failed": "Codul nu a putut fi trimis pe e-mail. Încercați din nou peste un minut.",
+      "captcha_unreachable": "Home Assistant nu a putut contacta serverul captcha al Geely (captcha4.geely.com). Configurarea se execută de pe dispozitivul pe care rulează Home Assistant, iar serverul captcha se află în China continentală - verificați că rețeaua sau DNS-ul dumneavoastră nu îl blochează (liste de blocare Pi-hole/AdGuard, filtre geografice ale routerului), apoi încercați din nou.",
+      "network_unreachable": "Home Assistant nu a putut contacta platforma Geely EM (zeekrlife.com). Verificați rețeaua și încercați din nou.",
+      "no_answer": "Serverul Geely nu a dat niciun răspuns pe care Home Assistant să îl poată folosi. Cauza este indicată în jurnal. Verificați rețeaua, apoi trimiteți din nou același cod. Dacă este refuzat, închideți acest formular și începeți din nou pentru a primi un cod nou.",
+      "invalid_code": "Codul nu a fost acceptat. Este posibil să fi expirat (codurile sunt de unică folosință). Verificați-l sau închideți acest formular și începeți din nou pentru a primi un cod nou.",
+      "invalid_credentials": "Adresa de e-mail sau parola nu a fost acceptată. Pentru un cont european, regiunea serverului trebuie să fie Europe. Dacă contul dumneavoastră este nou în noua aplicație Geely, deschideți mai întâi aplicația pe telefon și finalizați configurarea acolo (astfel vă setați parola și vă asociați mașina cu contul), apoi încercați din nou.",
+      "no_vehicles": "Conectarea a reușit, dar nu s-a găsit nicio mașină în acest cont. Deschideți noua aplicație Geely pe telefon și asigurați-vă că mașina este asociată acolo cu contul dumneavoastră, apoi încercați din nou.",
+      "not_on_this_backend": "Codul a fost acceptat, dar mașina dumneavoastră nu se află în lista serverului Geely existent. Închideți acest formular și începeți din nou. Dacă noua aplicație Geely vă arată mașina, alegeți de această dată „New Geely EM app platform”. Dacă nu o arată, asociați-o mai întâi cu contul dumneavoastră în acea aplicație.",
+      "unknown": "Ceva nu a mers bine. Verificați jurnalele.",
+      "eu_app_keys_required": "Cheile aplicației europene lipsesc sau nu sunt valide. Puneți propriul fișier geely_eu_app_keys.json în directorul de configurare al Home Assistant, apoi încercați din nou. Consultați docs/LOCAL-EU-KEYS.md."
+    },
+    "abort": {
+      "already_configured": "Această mașină Geely este deja configurată.",
+      "already_in_progress": "Configurarea acestei mașini Geely este deja în curs. Finalizați sau anulați mai întâi cealaltă configurare.",
+      "all_configured": "Toate mașinile din acest cont sunt deja configurate.",
+      "cert_failed": "Nu s-a putut obține certificatul mTLS pentru acest dispozitiv. Verificați jurnalele.",
+      "wrong_region": "Acest cont Geely este deservit de un server regional pentru care această integrare nu are date de autentificare. Integrarea acceptă cloudurile EU/internațional, America de Nord și APAC; alte regiuni au nevoie de propriile date de autentificare ale aplicației, care nu sunt publice. Linia din jurnal indică regiunea detectată.",
+      "reauth_successful": "Reautentificarea a reușit. Tokenul a fost reînnoit.",
+      "reconfigure_successful": "Reconfigurarea a reușit. Intrarea a fost actualizată și reîncărcată.",
+      "unknown": "Ceva nu a mers bine. Verificați jurnalele.",
+      "reauth_account_mismatch": "Reautentificarea s-a făcut cu un alt cont Geely decât cel cu care a fost creată această intrare. Conectați-vă cu contul inițial sau ștergeți intrarea și adăugați din nou mașina."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opțiuni",
+        "description": "Modificați cât de des actualizează Home Assistant datele mașinii, în ce unitate de măsură este afișată presiunea în anvelope și ce entități sunt expuse.\n\nEco, Normal și Live actualizează datele după un temporizator, de la cel mai rar la cel mai des. Manual nu actualizează niciodată datele de la sine: acestea se actualizează numai când apăsați butonul Refresh Data, apelați homeassistant.update_entity sau trimiteți o comandă mașinii. Între timp nu este contactat nimic, așa că aplicația Geely de pe telefon rămâne conectată - dar valorile rămân la fel de vechi ca ultima dumneavoastră actualizare.",
+        "data": {
+          "poll_mode": "Mod de actualizare a datelor",
+          "pressure_unit": "Unitate de măsură a presiunii în anvelope",
+          "full_exposure": "Expunerea tuturor câmpurilor brute (adaugă ~180 de entități de diagnosticare)",
+          "battery_capacity_kwh": "Capacitatea utilizabilă a bateriei (kWh) - cu 0, Range At Full Charge rămâne la estimarea proprie a mașinii",
+          "exterior_temp_offset": "Corecția temperaturii exterioare (°C) - grade adăugate la Exterior Temperature, implicit 0",
+          "zeekr_enc_vin": "Tokenul mașinii pentru noua platformă (x-vin) - avansat. De obicei este generat automat la configurare; completați câmpul numai pentru a-l înlocui sau dacă versiunea aplicației dumneavoastră nu este încă cunoscută"
+        }
+      }
+    }
+  },
+  "issues": {
+    "x_vin_missing": {
+      "title": "{name}: tokenul mașinii pentru noua platformă nu a putut fi generat",
+      "description": "Această intrare folosește noua platformă Geely EM, iar nicio versiune a aplicației cunoscută de această integrare nu a produs un token al mașinii (x-vin) pe care serverul noii platforme să îl accepte pentru această mașină. Până când intrarea va avea un astfel de token, citirea stării prin noul server rămâne dezactivată.\n\nDeschideți **Configurare** la intrarea Geely Connect și lipiți tokenul de pe telefonul dumneavoastră în câmpul **Tokenul mașinii pentru noua platformă (x-vin)**. Generarea tokenului este reîncercată la fiecare pornire, așa că o versiune nouă a integrării, care cunoaște versiunea aplicației dumneavoastră, face să dispară de la sine această notificare."
+    },
+    "car_unknown": {
+      "title": "{name}: serverul Geely existent nu mai cunoaște această mașină",
+      "description": "Când i s-au cerut datele acestei mașini, serverul Geely existent a răspuns cu codul 8060: mașina nu există acolo.\n\nAcesta este răspunsul după ce contul unei mașini a fost mutat în noua aplicație Geely. Dacă noua aplicație Geely vă arată mașina, deschideți **Reconfigurare** în meniul intrării Geely Connect a mașinii, alegeți **New Geely EM app platform** și conectați-vă cu adresa de e-mail și parola contului dumneavoastră Geely. Un cont european are nevoie și de propriile chei de aplicație, iar ca regiune a serverului trebuie aleasă **Europe**: consultați docs/LOCAL-EU-KEYS.md.\n\nDacă mașina a fost vândută sau scoasă din contul dumneavoastră, ștergeți în schimb intrarea. Această notificare dispare de la sine imediat ce datele mașinii sosesc din nou."
+    }
+  },
+  "services": {
+    "set_scheduled_trip": {
+      "fields": {
+        "entity_id": {
+          "name": "Entitatea mașinii",
+          "description": "Selectați o entitate a mașinii Geely vizate. Dacă este indicat și VIN-ul, ambele trebuie să desemneze aceeași mașină."
+        }
+      },
+      "name": "Setarea călătoriei programate",
+      "description": "Activați sau dezactivați o călătorie programată la mașinile compatibile care folosesc serverul inițial, păstrând setările salvate pentru habitaclu și baterie (setarea călătoriilor pe platforma EM nu este disponibilă). „Start” activează o călătorie programată o singură dată și nu poate reactiva un program săptămânal setat în aplicație; „Stop” dezactivează un program săptămânal setat în aplicație (numai aplicația îl poate activa din nou). Ce face „Start” cu un program săptămânal activ nu a fost măsurat. Judecați rezultatul după ecranul călătoriei programate din aplicație, niciodată după răspuns."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "engine_state": {
+        "state": {
+          "engine-off": "Oprit",
+          "engine-running": "În funcțiune"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_vehicle_entity": {
+      "message": "Selectați o entitate care aparține unei mașini Geely configurate în Home Assistant."
+    },
+    "conflicting_vehicle_target": {
+      "message": "Entitatea selectată și VIN-ul se referă la mașini diferite."
+    }
+  }
+}

@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "platform": {
+        "title": "Hvilken Geely-server?",
+        "description": "Velg plattformen som kontoen din ligger på.\n\nEksisterende server: den nåværende Geely Global-integrasjonen (e-post + kode, sertifikat for hver enhet).\n\nNy Geely EM-plattform: serveren bak den nye Geely EM-appen (e-post + passord, Zeekr-skyen) - eksperimentell. Fullfør først oppsettet av appen på telefonen din.",
+        "data": {
+          "platform": "Plattform"
+        }
+      },
+      "user": {
+        "title": "Geely Connect",
+        "description": "Uoffisiell integrasjon laget av fellesskapet - ikke tilknyttet Geely. Velg serveren som kontoen din bruker (standard: den eksisterende Geely-serveren, e-post + kode). Hvis kontoen din ligger på plattformen til den nye Geely EM-appen (e-post + passord, eksperimentell), velger du det alternativet i stedet - fullfør først oppsettet av appen på telefonen din.\n\nOppdateringsmodusen bestemmer hvor ofte bilen kontaktes. Geely tillater bare én økt per konto, så hver gang dataene oppdateres, logges du ut av Geely-appen på telefonen et kort øyeblikk - velg Manual hvis det plager deg.",
+        "data": {
+          "platform": "Plattform",
+          "email": "E-post",
+          "country_code": "Land",
+          "pressure_unit": "Måleenhet for dekktrykk",
+          "poll_mode": "Oppdateringsmodus"
+        }
+      },
+      "code": {
+        "title": "Skriv inn koden fra innboksen din",
+        "description": "Vi har sendt en 6-sifret kode til {email}. Lim den inn her.",
+        "data": {
+          "code": "6-sifret kode"
+        }
+      },
+      "pick_vehicle": {
+        "title": "Velg en bil",
+        "description": "Geely-kontoen din har flere biler. Velg den du vil legge til. Biler som allerede er satt opp, vises ikke.",
+        "data": {
+          "vin": "Bil"
+        }
+      },
+      "zeekr_login": {
+        "title": "Geely EM-plattformen (ny app)",
+        "description": "Eksperimentelt: Serveren til den nye plattformen er fortsatt under verifisering på ekte biler, så regn den som en betaversjon.\n\nSkriv inn e-postadressen og passordet du bruker i den nye Geely-appen. Hvis du ikke har satt opp appen ennå, åpner du først den nye Geely-appen på telefonen og fullfører oppsettet der (appen veileder deg når du skal velge et passord og knytte bilen til kontoen). Denne integrasjonen logger inn kun med e-post + passord.\n\nNår passordet lagres, kan økten fornye seg selv automatisk (slik appen gjør). Det er passordet til Geely-kontoen din: Det sladdes i logger og diagnostikk, og det lagres kryptert hvis du legger til en 'geely_password_key' i secrets.yaml (ellers lagres det i klartekst i Home Assistants lagring). Hvis boksen ikke er krysset av, må du selv logge inn på nytt omtrent annenhver dag.",
+        "data": {
+          "email": "E-post",
+          "password": "Passord",
+          "country_code": "Land",
+          "pressure_unit": "Måleenhet for dekktrykk",
+          "poll_mode": "Oppdateringsmodus",
+          "store_password": "Lagre passordet mitt, slik at økten fornyes automatisk",
+          "zeekr_region": "Serverregion for den nye appen"
+        }
+      },
+      "zeekr_pick": {
+        "title": "Velg en bil",
+        "description": "Velg bilen denne oppføringen skal bruke. Før du bytter til et annet VIN ved reautentisering eller rekonfigurering, må du forsikre deg om at det er riktig bil.",
+        "data": {
+          "vin": "Bil"
+        }
+      }
+    },
+    "error": {
+      "other_account": "Denne oppføringen ble opprettet med adressen som vises her, ikke med den du skrev inn. Logg inn med adressen som vises her, eller slett oppføringen og legg til bilen på nytt.",
+      "send_code_failed": "Kunne ikke sende koden på e-post. Prøv igjen om et minutt.",
+      "captcha_unreachable": "Home Assistant fikk ikke kontakt med captcha-serveren til Geely (captcha4.geely.com). Oppsettet kjøres fra maskinen med Home Assistant, og captcha-serveren står på det kinesiske fastlandet - kontroller at nettverket eller DNS-en din ikke blokkerer den (blokkeringslister i Pi-hole/AdGuard, geofiltre i ruteren), og prøv deretter igjen.",
+      "network_unreachable": "Home Assistant fikk ikke kontakt med Geely EM-plattformen (zeekrlife.com). Kontroller nettverket og prøv igjen.",
+      "no_answer": "Serveren til Geely ga ikke noe svar som Home Assistant kunne bruke. Årsaken står i loggen. Kontroller nettverket, og send deretter inn den samme koden på nytt. Hvis den blir avvist, lukker du dette skjemaet og starter på nytt for å få en ny kode.",
+      "invalid_code": "Koden ble ikke godtatt. Den kan være utløpt (koder kan bare brukes én gang). Kontroller den, eller lukk dette skjemaet og start på nytt for å få en ny kode.",
+      "invalid_credentials": "E-postadressen eller passordet ble ikke godtatt. En europeisk konto må ha Europe som serverregion. Hvis kontoen din er ny i den nye Geely-appen, åpner du først appen på telefonen og fullfører oppsettet der (da velger du passordet ditt og knytter bilen til kontoen), og prøver deretter igjen.",
+      "no_vehicles": "Innloggingen lyktes, men det ble ikke funnet noen biler på denne kontoen. Åpne den nye Geely-appen på telefonen, kontroller at bilen din er knyttet til kontoen der, og prøv deretter igjen.",
+      "not_on_this_backend": "Koden ble godtatt, men bilen din står ikke i listen til den eksisterende Geely-serveren. Lukk dette skjemaet og start på nytt. Hvis den nye Geely-appen viser bilen din, velger du «New Geely EM app platform» denne gangen. Hvis den ikke gjør det, må du først knytte bilen til kontoen din i den appen.",
+      "unknown": "Noe gikk galt. Sjekk loggene.",
+      "eu_app_keys_required": "Nøklene til den europeiske appen mangler eller er ugyldige. Legg din egen geely_eu_app_keys.json i konfigurasjonsmappen til Home Assistant, og prøv deretter igjen. Se docs/LOCAL-EU-KEYS.md."
+    },
+    "abort": {
+      "already_configured": "Denne Geely-bilen er allerede satt opp.",
+      "already_in_progress": "Oppsettet av denne Geely-bilen pågår allerede. Fullfør eller avbryt det andre oppsettet først.",
+      "all_configured": "Alle bilene på denne kontoen er allerede satt opp.",
+      "cert_failed": "Kunne ikke hente mTLS-sertifikatet for denne enheten. Sjekk loggene.",
+      "wrong_region": "Denne Geely-kontoen betjenes av en regional server som denne integrasjonen ikke har legitimasjon for. Integrasjonen støtter skyene for EU/internasjonalt, Nord-Amerika og APAC; andre regioner krever egen app-legitimasjon, som ikke er offentlig. Linjen i loggen oppgir regionen som ble oppdaget.",
+      "reauth_successful": "Reautentiseringen er fullført. Tokenet er fornyet.",
+      "reconfigure_successful": "Rekonfigureringen er fullført. Oppføringen ble oppdatert og lastet inn på nytt.",
+      "unknown": "Noe gikk galt. Sjekk loggene.",
+      "reauth_account_mismatch": "Reautentiseringen ble gjort med en annen Geely-konto enn den denne oppføringen ble opprettet med. Logg inn med den opprinnelige kontoen, eller slett oppføringen og legg til bilen på nytt."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Alternativer",
+        "description": "Endre hvor ofte Home Assistant henter data fra bilen, hvilken måleenhet dekktrykket vises i, og hvilke entiteter som vises.\n\nEco, Normal og Live henter data automatisk med jevne mellomrom, fra sjeldnest til oftest. Manual henter aldri data av seg selv: Dataene oppdateres bare når du trykker på knappen Refresh Data, kaller homeassistant.update_entity eller sender en kommando til bilen. I mellomtiden kontaktes ingenting, så Geely-appen på telefonen forblir innlogget - men verdiene er like gamle som den siste oppdateringen din.",
+        "data": {
+          "poll_mode": "Oppdateringsmodus",
+          "pressure_unit": "Måleenhet for dekktrykk",
+          "full_exposure": "Vis alle rådatafelter (legger til ~180 diagnostiske entiteter)",
+          "battery_capacity_kwh": "Brukbar batterikapasitet (kWh) - 0 beholder bilens eget anslag for Range At Full Charge",
+          "exterior_temp_offset": "Korreksjon av utetemperaturen (°C) - grader som legges til Exterior Temperature, 0 som standard",
+          "zeekr_enc_vin": "Bilens token for den nye plattformen (x-vin) - avansert. Utledes vanligvis automatisk under oppsettet; fyll ut feltet bare for å overstyre tokenet, eller hvis appversjonen din ikke er kjent ennå"
+        }
+      }
+    }
+  },
+  "issues": {
+    "x_vin_missing": {
+      "title": "{name}: bilens token for den nye plattformen kunne ikke utledes",
+      "description": "Denne oppføringen bruker den nye Geely EM-plattformen, og ingen av appversjonene integrasjonen kjenner, ga et token for bilen (x-vin) som den nye plattformens server godtok for denne bilen. Inntil oppføringen har et slikt token, forblir statuslesingen via den nye serveren slått av.\n\nÅpne **Konfigurer** på Geely Connect-oppføringen, og lim inn tokenet fra telefonen din i feltet **Bilens token for den nye plattformen (x-vin)**. Utledningen forsøkes på nytt ved hver oppstart, så en ny versjon av integrasjonen som kjenner appversjonen din, fjerner dette varselet av seg selv."
+    },
+    "car_unknown": {
+      "title": "{name}: den eksisterende Geely-serveren kjenner ikke lenger denne bilen",
+      "description": "Da den eksisterende Geely-serveren ble spurt om dataene til denne bilen, svarte den med kode 8060: Bilen finnes ikke der.\n\nDette er svaret når kontoen som bilen hører til, er flyttet til den nye Geely-appen. Hvis den nye Geely-appen viser bilen din, åpner du **Rekonfigurer** i menyen til bilens Geely Connect-oppføring, velger **New Geely EM app platform** og logger inn med e-postadressen og passordet til Geely-kontoen din. En europeisk konto trenger i tillegg egne appnøkler, og **Europe** må være valgt som serverregion: Se docs/LOCAL-EU-KEYS.md.\n\nHvis bilen er solgt eller fjernet fra kontoen din, sletter du oppføringen i stedet. Dette varselet forsvinner av seg selv så snart bilens data kommer inn igjen."
+    }
+  },
+  "services": {
+    "set_scheduled_trip": {
+      "fields": {
+        "entity_id": {
+          "name": "Bilens entitet",
+          "description": "Velg en entitet som tilhører Geely-bilen det gjelder. Hvis VIN også er oppgitt, må begge peke på samme bil."
+        }
+      },
+      "name": "Angi planlagt tur",
+      "description": "Aktiver eller deaktiver en planlagt tur på støttede biler som bruker den opprinnelige serveren, mens de lagrede innstillingene for kupé og batteri beholdes (på EM-plattformen er det ikke mulig å angi turer). «Start» aktiverer en enkelttur og kan ikke slå på igjen en ukeplan som er angitt i appen; «Stop» slår av en ukeplan som er angitt i appen (bare appen kan slå den på igjen). Hva «Start» gjør med en aktiv ukeplan, er ikke målt. Bedøm resultatet ut fra appens skjermbilde for planlagt tur, aldri ut fra svaret."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "engine_state": {
+        "state": {
+          "engine-off": "Av",
+          "engine-running": "I gang"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_vehicle_entity": {
+      "message": "Velg en entitet som tilhører en Geely-bil som er satt opp i Home Assistant."
+    },
+    "conflicting_vehicle_target": {
+      "message": "Den valgte entiteten og VIN-nummeret gjelder forskjellige biler."
+    }
+  }
+}

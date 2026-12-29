@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "platform": {
+        "title": "Welke Geely-backend?",
+        "description": "Kies het platform waarop je account staat.\n\nBestaande backend: de huidige Geely Global-integratie (e-mail + code, een certificaat per apparaat).\n\nNieuw Geely EM-platform: de backend achter de nieuwe Geely EM-app (e-mail + wachtwoord, Zeekr-cloud) - experimenteel. Rond eerst de configuratie van de app op je telefoon af.",
+        "data": {
+          "platform": "Platform"
+        }
+      },
+      "user": {
+        "title": "Geely Connect",
+        "description": "Onofficiële community-integratie - niet verbonden aan Geely. Kies de backend die je account gebruikt (standaard: de bestaande Geely-backend, e-mail + code). Staat je account op het platform van de nieuwe Geely EM-app (e-mail + wachtwoord, experimenteel), kies dan in plaats daarvan die optie - rond eerst de configuratie van de app op je telefoon af.\n\nDe modus voor het ophalen van gegevens bepaalt hoe vaak de auto wordt benaderd. Geely staat maar één sessie per account toe, dus telkens als er gegevens worden opgehaald, wordt de Geely-app op je telefoon even uitgelogd - kies Manual als dat je stoort.",
+        "data": {
+          "platform": "Platform",
+          "email": "E-mail",
+          "country_code": "Land",
+          "pressure_unit": "Eenheid voor bandenspanning",
+          "poll_mode": "Modus voor het ophalen van gegevens"
+        }
+      },
+      "code": {
+        "title": "Voer de code uit de e-mail in",
+        "description": "We hebben een 6-cijferige code naar {email} gestuurd. Plak die hier.",
+        "data": {
+          "code": "6-cijferige code"
+        }
+      },
+      "pick_vehicle": {
+        "title": "Kies een auto",
+        "description": "Je Geely-account heeft meerdere auto’s. Kies de auto die je wilt toevoegen. Auto’s die al zijn geconfigureerd, worden niet getoond.",
+        "data": {
+          "vin": "Auto"
+        }
+      },
+      "zeekr_login": {
+        "title": "Geely EM-platform (nieuwe app)",
+        "description": "Experimenteel: de backend van het nieuwe platform wordt nog getest op echte auto’s, dus beschouw die backend als een bètaversie.\n\nVoer het e-mailadres en het wachtwoord in die je in de nieuwe Geely-app gebruikt. Heb je de nieuwe Geely-app nog niet geconfigureerd, open die dan eerst op je telefoon en rond daar de configuratie af (de app helpt je stap voor stap bij het instellen van een wachtwoord en het koppelen van je auto). Deze integratie logt alleen in met e-mail + wachtwoord.\n\nAls het wachtwoord wordt opgeslagen, kan de sessie automatisch worden vernieuwd (zoals de app dat ook doet). Het is het wachtwoord van je Geely-account: het wordt onleesbaar gemaakt in logboeken en diagnostiek, en versleuteld opgeslagen als je een 'geely_password_key' aan secrets.yaml toevoegt (anders staat het als leesbare tekst in de opslag van Home Assistant). Vink je het vakje niet aan, dan moet je ongeveer elke 2 dagen zelf opnieuw inloggen.",
+        "data": {
+          "email": "E-mail",
+          "password": "Wachtwoord",
+          "country_code": "Land",
+          "pressure_unit": "Eenheid voor bandenspanning",
+          "poll_mode": "Modus voor het ophalen van gegevens",
+          "store_password": "Mijn wachtwoord opslaan, zodat de sessie automatisch wordt vernieuwd",
+          "zeekr_region": "Serverregio van de nieuwe app"
+        }
+      },
+      "zeekr_pick": {
+        "title": "Kies een auto",
+        "description": "Kies de auto die dit integratie-item moet gebruiken. Zorg er bij het opnieuw authenticeren of herconfigureren voor dat het de juiste auto is, voordat je overstapt op een ander VIN.",
+        "data": {
+          "vin": "Auto"
+        }
+      }
+    },
+    "error": {
+      "other_account": "Dit integratie-item is gemaakt met het e-mailadres dat hier wordt getoond, niet met het adres dat je hebt ingevoerd. Log in met het adres dat hier wordt getoond, of verwijder het item en voeg de auto opnieuw toe.",
+      "send_code_failed": "De code kon niet per e-mail worden verzonden. Probeer het over een minuut opnieuw.",
+      "captcha_unreachable": "Home Assistant kon de captcha-server van Geely (captcha4.geely.com) niet bereiken. De configuratie wordt uitgevoerd vanaf de computer waarop Home Assistant draait, en de captcha-server staat op het vasteland van China - controleer dat je netwerk of DNS die server niet blokkeert (blokkeerlijsten van Pi-hole/AdGuard, geofilters van de router) en probeer het daarna opnieuw.",
+      "network_unreachable": "Home Assistant kon het Geely EM-platform (zeekrlife.com) niet bereiken. Controleer het netwerk en probeer het opnieuw.",
+      "no_answer": "De server van Geely gaf geen antwoord dat Home Assistant kon gebruiken. De oorzaak staat in de logboeken. Controleer het netwerk en verzend daarna dezelfde code opnieuw. Wordt de code geweigerd, sluit dan dit formulier en begin opnieuw om een nieuwe code te krijgen.",
+      "invalid_code": "Die code is niet geaccepteerd. Mogelijk is de code verlopen (elke code kan maar één keer worden gebruikt). Controleer de code, of sluit dit formulier en begin opnieuw om een nieuwe code te krijgen.",
+      "invalid_credentials": "Dat e-mailadres of wachtwoord is niet geaccepteerd. Een Europees account heeft Europe als serverregio nodig. Is je account nieuw in de nieuwe Geely-app, open dan eerst de app op je telefoon en rond daar de configuratie af (daarbij wordt je wachtwoord ingesteld en je auto gekoppeld). Probeer het daarna opnieuw.",
+      "no_vehicles": "Het inloggen is gelukt, maar er zijn geen auto’s gevonden in dit account. Open de nieuwe Geely-app op je telefoon, zorg dat je auto daar is gekoppeld en probeer het daarna opnieuw.",
+      "not_on_this_backend": "De code is geaccepteerd, maar je auto staat niet in de lijst van de bestaande Geely-backend. Sluit dit formulier en begin opnieuw. Als de nieuwe Geely-app je auto toont, kies dan deze keer “New Geely EM app platform”. Zo niet, koppel de auto dan eerst in die app aan je account.",
+      "unknown": "Er is iets misgegaan. Controleer de logboeken.",
+      "eu_app_keys_required": "De sleutels van de Europese app ontbreken of zijn ongeldig. Zet je eigen bestand geely_eu_app_keys.json in de configuratiemap van Home Assistant en probeer het daarna opnieuw. Zie docs/LOCAL-EU-KEYS.md."
+    },
+    "abort": {
+      "already_configured": "Deze Geely is al geconfigureerd.",
+      "already_in_progress": "De configuratie van deze Geely is al bezig. Rond eerst de andere configuratie af of annuleer die.",
+      "all_configured": "Alle auto’s in dit account zijn al geconfigureerd.",
+      "cert_failed": "Het mTLS-certificaat voor dit apparaat kon niet worden verkregen. Controleer de logboeken.",
+      "wrong_region": "Dit Geely-account staat op een regionale backend waarvoor deze integratie geen toegangsgegevens heeft. De integratie ondersteunt de clouds EU/Internationaal, Noord-Amerika en APAC; andere regio’s hebben eigen toegangsgegevens voor de app nodig, en die zijn niet openbaar. De regel in het logboek noemt de gedetecteerde regio.",
+      "reauth_successful": "Opnieuw geauthenticeerd. Token vernieuwd.",
+      "reconfigure_successful": "Opnieuw geconfigureerd. Het item is bijgewerkt en opnieuw geladen.",
+      "unknown": "Er is iets misgegaan. Controleer de logboeken.",
+      "reauth_account_mismatch": "Bij het opnieuw authenticeren is een ander Geely-account gebruikt dan het account waarmee dit integratie-item is gemaakt. Log in met het oorspronkelijke account, of verwijder het item en voeg de auto opnieuw toe."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opties",
+        "description": "Wijzig hoe vaak Home Assistant gegevens van de auto ophaalt, in welke eenheid de bandenspanning wordt getoond en welke entiteiten worden aangemaakt.\n\nEco, Normal en Live halen gegevens op met een timer (Eco het minst vaak, Live het vaakst). Manual haalt nooit uit zichzelf gegevens op: ze worden alleen ververst als je op de knop Refresh Data drukt, homeassistant.update_entity aanroept of een opdracht naar de auto stuurt. Tussendoor wordt er niets benaderd, dus de Geely-app op je telefoon blijft ingelogd - maar de waarden zijn zo oud als je laatste synchronisatie.",
+        "data": {
+          "poll_mode": "Modus voor het ophalen van gegevens",
+          "pressure_unit": "Eenheid voor bandenspanning",
+          "full_exposure": "Voor elk onbewerkt veld een entiteit aanmaken (voegt ~180 diagnostische entiteiten toe)",
+          "battery_capacity_kwh": "Bruikbare accucapaciteit (kWh) - bij 0 blijft Range At Full Charge de eigen schatting van de auto gebruiken",
+          "exterior_temp_offset": "Correctie van de buitentemperatuur (°C) - aantal graden dat bij Exterior Temperature wordt opgeteld, standaard 0",
+          "zeekr_enc_vin": "Voertuigtoken voor het nieuwe platform (x-vin) - geavanceerd. Wordt meestal automatisch afgeleid tijdens de configuratie; vul dit alleen in om het te vervangen, of als de versie van je Geely-app nog niet bekend is"
+        }
+      }
+    }
+  },
+  "issues": {
+    "x_vin_missing": {
+      "title": "{name}: het voertuigtoken voor het nieuwe platform kon niet worden afgeleid",
+      "description": "Dit integratie-item gebruikt het nieuwe Geely EM-platform, en geen van de versies van de Geely-app die deze integratie kent, leverde een voertuigtoken (de x-vin) op dat de gateway voor deze auto accepteerde. Zolang er geen token is, blijft het uitlezen van de status via de nieuwe gateway uitgeschakeld.\n\nOpen **Configureer** bij het Geely Connect-item en plak het token van je telefoon in **Voertuigtoken voor het nieuwe platform (x-vin)**. Bij elke start wordt opnieuw geprobeerd het token af te leiden, dus deze melding verdwijnt vanzelf zodra een nieuwe versie van de integratie de versie van jouw Geely-app kent."
+    },
+    "car_unknown": {
+      "title": "{name}: de bestaande Geely-backend kent deze auto niet meer",
+      "description": "Op de vraag naar de gegevens van deze auto antwoordde de bestaande Geely-backend met code 8060: de auto bestaat daar niet.\n\nDat is het antwoord zodra het account van een auto is overgezet naar de nieuwe Geely-app. Als de nieuwe Geely-app je auto toont, open dan **Herconfigureer** in het menu van het bijbehorende Geely Connect-item, kies **New Geely EM app platform** en log in met het e-mailadres en het wachtwoord van je Geely-account. Een Europees account heeft ook eigen app-sleutels nodig, en **Europe** moet als serverregio zijn gekozen: zie docs/LOCAL-EU-KEYS.md.\n\nIs de auto verkocht of uit je account verwijderd, verwijder dan in plaats daarvan het item. Deze melding verdwijnt vanzelf zodra er weer gegevens van de auto binnenkomen."
+    }
+  },
+  "services": {
+    "set_scheduled_trip": {
+      "fields": {
+        "entity_id": {
+          "name": "Entiteit van de auto",
+          "description": "Selecteer een entiteit van de Geely waarvoor de actie bedoeld is. Als ook het VIN wordt opgegeven, moeten beide bij dezelfde auto horen."
+        }
+      },
+      "name": "Geplande rit instellen",
+      "description": "Schakelt een geplande rit in of uit bij ondersteunde auto’s op de oorspronkelijke backend, met behoud van de opgeslagen instellingen voor interieur en accu (bij Geely EM kunnen ritten niet worden gewijzigd). ‘start’ schakelt een eenmalige rit in en kan een in de Geely-app ingesteld weekschema niet opnieuw inschakelen; ‘stop’ schakelt een in de app ingesteld weekschema uit (alleen de app kan het weer inschakelen). Wat ‘start’ doet met een ingeschakeld weekschema, is niet getest. Kijk op het scherm van de geplande rit in de app of het is gelukt en ga nooit af op het antwoord."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "engine_state": {
+        "state": {
+          "engine-off": "Uit",
+          "engine-running": "Draait"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_vehicle_entity": {
+      "message": "Selecteer een entiteit van een Geely die in Home Assistant is geconfigureerd."
+    },
+    "conflicting_vehicle_target": {
+      "message": "De geselecteerde entiteit en het VIN horen bij verschillende auto’s."
+    }
+  }
+}

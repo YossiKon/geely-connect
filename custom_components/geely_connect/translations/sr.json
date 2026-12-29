@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "platform": {
+        "title": "Koja Geely platforma?",
+        "description": "Izaberite platformu na kojoj je vaš nalog.\n\nPostojeća platforma: trenutna Geely Global integracija (e-pošta + kôd, zaseban sertifikat za svaki uređaj).\n\nNova Geely EM platforma: ona koju koristi nova Geely EM aplikacija (e-pošta + lozinka, Zeekr oblak) - eksperimentalna. Prvo dovršite podešavanje te aplikacije na telefonu.",
+        "data": {
+          "platform": "Platforma"
+        }
+      },
+      "user": {
+        "title": "Geely Connect",
+        "description": "Nezvanična integracija zajednice - nije povezana sa kompanijom Geely. Izaberite platformu koju koristi vaš nalog (podrazumevano: postojeća Geely platforma, e-pošta + kôd). Ako je vaš nalog na novoj platformi Geely EM aplikacije (e-pošta + lozinka, eksperimentalna), izaberite tu opciju umesto podrazumevane - prvo dovršite podešavanje aplikacije na telefonu.\n\nRežim osvežavanja podataka određuje koliko često integracija kontaktira vozilo. Geely dozvoljava samo jednu sesiju po nalogu, pa svako osvežavanje podataka nakratko odjavljuje aplikaciju na telefonu - ako vam to smeta, izaberite režim Manual.",
+        "data": {
+          "platform": "Platforma",
+          "email": "E-pošta",
+          "country_code": "Država",
+          "pressure_unit": "Jedinica pritiska u gumama",
+          "poll_mode": "Režim osvežavanja podataka"
+        }
+      },
+      "code": {
+        "title": "Unesite kôd iz e-pošte",
+        "description": "Na adresu {email} poslali smo 6-cifreni kôd. Nalepite ga ovde.",
+        "data": {
+          "code": "6-cifreni kôd"
+        }
+      },
+      "pick_vehicle": {
+        "title": "Izaberite vozilo",
+        "description": "Na vašem Geely nalogu ima više vozila. Izaberite ono koje želite da dodate. Već podešena vozila nisu prikazana.",
+        "data": {
+          "vin": "Vozilo"
+        }
+      },
+      "zeekr_login": {
+        "title": "Geely EM platforma (nova aplikacija)",
+        "description": "Eksperimentalno: podrška za novu platformu se još proverava na stvarnim vozilima, pa je smatrajte beta verzijom.\n\nUnesite adresu e-pošte i lozinku koje koristite u novoj Geely aplikaciji. Ako podešavanje u toj aplikaciji još nije dovršeno, prvo na telefonu otvorite novu Geely aplikaciju i u njoj dovršite podešavanje (aplikacija će vas voditi kroz postavljanje lozinke i povezivanje vozila). Ova integracija se prijavljuje isključivo adresom e-pošte i lozinkom.\n\nSačuvana lozinka omogućava da se sesija automatski obnavlja (kao i u aplikaciji). To je lozinka vašeg Geely naloga: u dnevnicima i dijagnostici je sakrivena. Na disku je šifrovana ako u datoteku secrets.yaml dodate ključ „geely_password_key” (u suprotnom se u skladištu Home Assistant sistema čuva kao običan, nešifrovan tekst). Ako polje za čuvanje lozinke nije označeno, morate ponovo ručno da se prijavite otprilike svaka 2 dana.",
+        "data": {
+          "email": "E-pošta",
+          "password": "Lozinka",
+          "country_code": "Država",
+          "pressure_unit": "Jedinica pritiska u gumama",
+          "poll_mode": "Režim osvežavanja podataka",
+          "store_password": "Sačuvaj moju lozinku da bi se sesija automatski obnavljala",
+          "zeekr_region": "Region servera nove aplikacije"
+        }
+      },
+      "zeekr_pick": {
+        "title": "Izaberite vozilo",
+        "description": "Izaberite vozilo koje ovaj unos integracije treba da koristi. Tokom ponovne prijave ili ponovnog podešavanja potvrdite vozilo pre prelaska na drugi VIN.",
+        "data": {
+          "vin": "Vozilo"
+        }
+      }
+    },
+    "error": {
+      "other_account": "Ovaj unos integracije je napravljen sa adresom prikazanom ovde, a ne sa onom koja je upisana. Prijavite se adresom prikazanom ovde ili obrišite unos i ponovo dodajte vozilo.",
+      "send_code_failed": "Slanje koda e-poštom nije uspelo. Pokušajte ponovo za minut.",
+      "captcha_unreachable": "Home Assistant nije mogao da se poveže sa captcha serverom kompanije Geely (captcha4.geely.com). Podešavanje se izvršava sa uređaja na kojem radi Home Assistant, a ovaj captcha server se nalazi u kontinentalnoj Kini - proverite da ga vaša mreža ili DNS ne blokira (liste za blokiranje Pi-hole/AdGuard, geografski filteri rutera), a zatim pokušajte ponovo.",
+      "network_unreachable": "Home Assistant nije mogao da se poveže sa Geely EM platformom (zeekrlife.com). Proverite mrežu i pokušajte ponovo.",
+      "no_answer": "Server kompanije Geely nije dao odgovor koji bi Home Assistant mogao da upotrebi. Uzrok je naveden u dnevniku. Proverite mrežu, a zatim ponovo potvrdite isti kôd. Ako kôd bude odbijen, zatvorite ovaj obrazac i počnite ispočetka da biste dobili novi kôd.",
+      "invalid_code": "Taj kôd nije prihvaćen. Možda je istekao (svaki kôd može da se upotrebi samo jednom). Proverite ga ili zatvorite ovaj obrazac i počnite ispočetka da biste dobili novi kôd.",
+      "invalid_credentials": "Ta adresa e-pošte ili lozinka nije prihvaćena. Za evropski nalog kao region servera treba izabrati Europe. Ako vaš nalog još nije korišćen u novoj Geely aplikaciji, prvo otvorite tu aplikaciju na telefonu i u njoj dovršite podešavanje (pri tome se postavlja lozinka i povezuje vozilo), a zatim pokušajte ponovo.",
+      "no_vehicles": "Prijava je uspela, ali na ovom nalogu nije pronađeno nijedno vozilo. Otvorite novu Geely aplikaciju na telefonu i uverite se da je vaše vozilo u njoj povezano, a zatim pokušajte ponovo.",
+      "not_on_this_backend": "Kôd je prihvaćen, ali vašeg vozila nema na listi postojeće Geely platforme. Zatvorite ovaj obrazac i počnite ispočetka. Ako nova Geely aplikacija prikazuje vaše vozilo, ovog puta izaberite „New Geely EM app platform”. Ako ga ne prikazuje, prvo u toj aplikaciji povežite vozilo sa svojim nalogom.",
+      "unknown": "Došlo je do greške. Proverite dnevnike.",
+      "eu_app_keys_required": "Ključevi evropske aplikacije nedostaju ili nisu ispravni. Stavite sopstvenu datoteku geely_eu_app_keys.json u fasciklu sa konfiguracijom Home Assistant sistema, a zatim pokušajte ponovo. Pogledajte docs/LOCAL-EU-KEYS.md."
+    },
+    "abort": {
+      "already_configured": "Ovo vozilo Geely je već podešeno.",
+      "already_in_progress": "Podešavanje ovog vozila Geely je već u toku. Prvo dovršite ili otkažite to drugo podešavanje.",
+      "all_configured": "Sva vozila na ovom nalogu su već podešena.",
+      "cert_failed": "Nije uspelo dobijanje mTLS sertifikata za ovaj uređaj. Proverite dnevnike.",
+      "wrong_region": "Za ovaj Geely nalog je nadležan regionalni server za koji ova integracija nema pristupne podatke. Integracija podržava oblake za EU/međunarodni region, Severnu Ameriku i APAC; drugi regioni zahtevaju sopstvene pristupne podatke aplikacije, koji nisu javni. Otkriveni region je naveden u zapisu u dnevniku.",
+      "reauth_successful": "Ponovna prijava je uspešna. Token je osvežen.",
+      "reconfigure_successful": "Ponovno podešavanje je uspešno. Unos integracije je ažuriran i ponovo učitan.",
+      "unknown": "Došlo je do greške. Proverite dnevnike.",
+      "reauth_account_mismatch": "Za ponovnu prijavu je korišćen drugi Geely nalog, a ne onaj sa kojim je ovaj unos integracije napravljen. Prijavite se prvobitnim nalogom ili obrišite unos i ponovo dodajte vozilo."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opcije",
+        "description": "Promenite koliko često Home Assistant osvežava podatke o vozilu, jedinicu pritiska u gumama i to koji su entiteti dostupni.\n\nEco, Normal i Live osvežavaju podatke prema tajmeru, redom od najređeg do najčešćeg osvežavanja. Manual nikada ne osvežava podatke sam: osvežavaju se samo kada pritisnete dugme Refresh Data, pozovete homeassistant.update_entity ili pošaljete naredbu vozilu. U međuvremenu se ne uspostavlja nikakva veza, pa aplikacija na telefonu ostaje prijavljena - ali vrednosti ostaju stare koliko i poslednja sinhronizacija.",
+        "data": {
+          "poll_mode": "Režim osvežavanja podataka",
+          "pressure_unit": "Jedinica pritiska u gumama",
+          "full_exposure": "Prikaži svako neobrađeno polje (dodaje ~180 dijagnostičkih entiteta)",
+          "battery_capacity_kwh": "Iskoristivi kapacitet baterije (kWh) - 0 znači da Range At Full Charge ostaje na proceni samog vozila",
+          "exterior_temp_offset": "Korekcija spoljne temperature (°C) - stepeni koji se dodaju na Exterior Temperature, podrazumevano 0",
+          "zeekr_enc_vin": "Token vozila za novu platformu (x-vin) - napredno. Obično se automatski određuje pri podešavanju; unesite ga samo ako želite da zamenite automatski određen token ili ako verzija vaše aplikacije još nije poznata"
+        }
+      }
+    }
+  },
+  "issues": {
+    "x_vin_missing": {
+      "title": "{name}: nije bilo moguće odrediti token vozila za novu platformu",
+      "description": "Ovaj unos integracije koristi novu Geely EM platformu, a nijedna verzija Geely aplikacije koju ova integracija poznaje nije dala token vozila (x-vin) koji bi server nove platforme prihvatio za ovo vozilo. Dok unos nema takav token, čitanje stanja preko novog servera ostaje isključeno.\n\nOtvorite **Konfigurišite** na Geely Connect unosu i nalepite token sa telefona u polje **Token vozila za novu platformu (x-vin)**. Određivanje tokena se ponovo pokušava pri svakom pokretanju, pa će ovo obaveštenje nestati samo od sebe sa izdanjem integracije koje dodaje verziju vaše aplikacije."
+    },
+    "car_unknown": {
+      "title": "{name}: postojeća Geely platforma više ne poznaje ovo vozilo",
+      "description": "Na upit o podacima ovog vozila postojeća Geely platforma je odgovorila kodom 8060: to vozilo tamo ne postoji.\n\nTakav odgovor stiže kada je nalog vozila prešao u novu Geely aplikaciju. Ako nova Geely aplikacija prikazuje vaše vozilo, otvorite **Ponovo konfiguriši** u meniju njegovog Geely Connect unosa, izaberite **New Geely EM app platform** i prijavite se adresom e-pošte i lozinkom svog Geely naloga. Evropskom nalogu su potrebni i sopstveni ključevi aplikacije, a kao region servera treba izabrati **Europe**: pogledajte docs/LOCAL-EU-KEYS.md.\n\nAko je vozilo prodato ili uklonjeno sa vašeg naloga, umesto toga obrišite unos. Ovo obaveštenje će nestati samo od sebe čim podaci o vozilu ponovo počnu da stižu."
+    }
+  },
+  "services": {
+    "set_scheduled_trip": {
+      "fields": {
+        "entity_id": {
+          "name": "Entitet vozila",
+          "description": "Izaberite entitet željenog vozila Geely. Ako je naveden i VIN, oba moraju da označavaju isto vozilo."
+        }
+      },
+      "name": "Podesi planiranu vožnju",
+      "description": "Aktivira ili deaktivira planiranu vožnju na podržanim vozilima na postojećoj platformi i pri tome zadržava sačuvana podešavanja kabine i baterije (upisivanje vožnji na EM platformi nije dostupno). „Start” aktivira jednokratnu vožnju i ne može ponovo da aktivira nedeljni raspored postavljen u aplikaciji; „Stop” isključuje nedeljni raspored postavljen u aplikaciji (ponovo može da ga uključi samo aplikacija). Nije ispitano šta „Start” radi sa aktivnim nedeljnim rasporedom. Rezultat procenjujte prema ekranu planirane vožnje u aplikaciji, nikada prema vraćenom odgovoru."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "engine_state": {
+        "state": {
+          "engine-off": "Ugašen",
+          "engine-running": "Radi"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_vehicle_entity": {
+      "message": "Izaberite entitet koji pripada vozilu Geely podešenom u Home Assistant sistemu."
+    },
+    "conflicting_vehicle_target": {
+      "message": "Izabrani entitet i VIN odnose se na različita vozila."
+    }
+  }
+}

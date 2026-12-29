@@ -54,7 +54,7 @@ a tank gets the fuel and engine ones on top.
 - 🚗 **Cards that know the car** - they stand down while you drive, space
   commands out because the car drops one that arrives while it is busy, and link
   to the car in Google Maps, Waze, Apple Maps or HERE WeGo.
-- 🗣️ **Translated** - setup in eight languages, the cards in thirty; they
+- 🗣️ **Translated** - the setup and the cards in thirty languages; they
   follow Home Assistant's language.
 - 🩺 **A diagnostics report worth reading** - poll health, the last 25 commands
   with their outcomes, and the raw capability catalogue, all redacted.
@@ -1430,7 +1430,7 @@ everything else, so a parked car's cabin reading ages with the rest of the data.
 ```
 custom_components/geely_connect/   the integration itself (what gets installed)
 ├── brand/                         icon.png / logo.png shown in the HA UI
-├── translations/                  UI translations (en, he, ar, fr, ru, th, bg, pt-BR)
+├── translations/                  the setup's texts, a file for each language
 ├── geely-card.js                  the built-in dashboard cards
 ├── geely-card-3d.js               the 3D card's model, drawing and words
 ├── geely-card-form.js            the form for a card's options in the card editor

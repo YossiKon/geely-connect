@@ -1,0 +1,138 @@
+{
+  "config": {
+    "step": {
+      "platform": {
+        "title": "Máy chủ Geely nào?",
+        "description": "Chọn nền tảng mà tài khoản của bạn đang dùng.\n\nMáy chủ hiện có: bộ tích hợp Geely Global hiện tại (email + mã, chứng chỉ riêng cho từng thiết bị).\n\nNền tảng Geely EM mới: máy chủ đứng sau ứng dụng Geely EM mới (email + mật khẩu, đám mây Zeekr) - thử nghiệm. Trước tiên, hãy hoàn tất thiết lập trong ứng dụng đó trên điện thoại của bạn.",
+        "data": {
+          "platform": "Nền tảng"
+        }
+      },
+      "user": {
+        "title": "Geely Connect",
+        "description": "Bộ tích hợp không chính thức của cộng đồng - không có liên kết với hãng Geely. Chọn máy chủ mà tài khoản của bạn sử dụng (mặc định: máy chủ Geely hiện có, email + mã). Nếu tài khoản của bạn ở trên nền tảng của ứng dụng Geely EM mới (email + mật khẩu, thử nghiệm), hãy chọn tùy chọn đó thay cho mặc định - trước tiên, hãy hoàn tất thiết lập trong ứng dụng đó trên điện thoại của bạn.\n\nChế độ lấy dữ liệu quyết định tần suất kết nối với xe. Geely chỉ cho phép một phiên đăng nhập cho mỗi tài khoản, nên mỗi lần lấy dữ liệu sẽ khiến ứng dụng Geely trên điện thoại bị đăng xuất trong chốc lát - hãy chọn Manual nếu điều đó làm phiền bạn.",
+        "data": {
+          "platform": "Nền tảng",
+          "email": "Email",
+          "country_code": "Quốc gia",
+          "pressure_unit": "Đơn vị áp suất lốp",
+          "poll_mode": "Chế độ lấy dữ liệu"
+        }
+      },
+      "code": {
+        "title": "Nhập mã được gửi đến hộp thư của bạn",
+        "description": "Chúng tôi đã gửi mã 6 chữ số đến {email}. Hãy dán mã vào đây.",
+        "data": {
+          "code": "Mã 6 chữ số"
+        }
+      },
+      "pick_vehicle": {
+        "title": "Chọn xe",
+        "description": "Tài khoản Geely của bạn có nhiều xe. Hãy chọn xe cần thêm. Những xe đã được cấu hình không được hiển thị.",
+        "data": {
+          "vin": "Xe"
+        }
+      },
+      "zeekr_login": {
+        "title": "Nền tảng Geely EM (ứng dụng mới)",
+        "description": "Thử nghiệm: máy chủ của nền tảng mới vẫn đang được kiểm chứng trên xe thật, vì vậy hãy xem đây là bản beta.\n\nNhập email và mật khẩu bạn dùng với ứng dụng Geely mới. Nếu bạn chưa thiết lập ứng dụng này, trước tiên hãy mở ứng dụng Geely mới trên điện thoại và hoàn tất thiết lập ở đó (ứng dụng sẽ hướng dẫn bạn đặt mật khẩu và liên kết xe). Bộ tích hợp này chỉ đăng nhập bằng email + mật khẩu.\n\nViệc lưu mật khẩu cho phép phiên đăng nhập tự động gia hạn (như cách ứng dụng vẫn làm). Đây là mật khẩu tài khoản Geely của bạn: mật khẩu được che trong nhật ký và dữ liệu chẩn đoán, và được lưu ở dạng mã hóa nếu bạn thêm 'geely_password_key' vào secrets.yaml (nếu không, mật khẩu được lưu ở dạng văn bản thuần, không mã hóa, trong kho lưu trữ của Home Assistant). Nếu không đánh dấu ô này, bạn phải tự đăng nhập lại khoảng 2 ngày một lần.",
+        "data": {
+          "email": "Email",
+          "password": "Mật khẩu",
+          "country_code": "Quốc gia",
+          "pressure_unit": "Đơn vị áp suất lốp",
+          "poll_mode": "Chế độ lấy dữ liệu",
+          "store_password": "Lưu mật khẩu của tôi để phiên đăng nhập tự động gia hạn",
+          "zeekr_region": "Vùng máy chủ của ứng dụng mới"
+        }
+      },
+      "zeekr_pick": {
+        "title": "Chọn xe",
+        "description": "Chọn xe mà mục bộ tích hợp này sẽ sử dụng. Khi xác thực lại hoặc cấu hình lại, hãy chắc chắn rằng bạn đã chọn đúng xe trước khi chuyển sang một VIN khác.",
+        "data": {
+          "vin": "Xe"
+        }
+      }
+    },
+    "error": {
+      "other_account": "Mục bộ tích hợp này được tạo bằng địa chỉ hiển thị ở đây, không phải địa chỉ bạn đã nhập. Hãy đăng nhập bằng địa chỉ hiển thị ở đây, hoặc xóa mục này rồi thêm lại xe.",
+      "send_code_failed": "Không gửi được mã qua email. Hãy thử lại sau một phút.",
+      "captcha_unreachable": "Home Assistant không thể kết nối với máy chủ captcha của Geely (captcha4.geely.com). Quá trình thiết lập chạy từ máy Home Assistant, còn máy chủ captcha này đặt tại Trung Quốc đại lục - hãy đảm bảo mạng hoặc DNS của bạn không chặn máy chủ này (danh sách chặn của Pi-hole/AdGuard, bộ lọc địa lý của bộ định tuyến), rồi thử lại.",
+      "network_unreachable": "Home Assistant không thể kết nối với nền tảng Geely EM (zeekrlife.com). Hãy kiểm tra mạng rồi thử lại.",
+      "no_answer": "Máy chủ của Geely không đưa ra câu trả lời mà Home Assistant có thể sử dụng. Nguyên nhân được ghi trong nhật ký. Hãy kiểm tra mạng, rồi gửi biểu mẫu này lần nữa với chính mã đó. Nếu mã bị từ chối, hãy đóng biểu mẫu này và bắt đầu lại để nhận mã mới.",
+      "invalid_code": "Mã đó không được chấp nhận. Mã có thể đã hết hạn (mỗi mã chỉ dùng được một lần). Hãy kiểm tra mã, hoặc đóng biểu mẫu này và bắt đầu lại để nhận mã mới.",
+      "invalid_credentials": "Email hoặc mật khẩu đó không được chấp nhận. Tài khoản châu Âu cần chọn Europe làm vùng máy chủ. Nếu tài khoản của bạn chưa từng được dùng trong ứng dụng Geely mới, trước tiên hãy mở ứng dụng trên điện thoại và hoàn tất thiết lập ở đó (bước này đặt mật khẩu và liên kết xe của bạn), rồi thử lại.",
+      "no_vehicles": "Đăng nhập thành công nhưng không tìm thấy xe nào trong tài khoản này. Hãy mở ứng dụng Geely mới trên điện thoại và đảm bảo xe của bạn đã được liên kết ở đó, rồi thử lại.",
+      "not_on_this_backend": "Mã đã được chấp nhận, nhưng xe của bạn không có trong danh sách của máy chủ Geely hiện có. Hãy đóng biểu mẫu này và bắt đầu lại. Nếu ứng dụng Geely mới hiển thị xe của bạn, lần này hãy chọn “New Geely EM app platform”. Nếu không, trước tiên hãy liên kết xe với tài khoản của bạn trong ứng dụng đó.",
+      "unknown": "Đã xảy ra lỗi. Hãy kiểm tra nhật ký.",
+      "eu_app_keys_required": "Khóa (app key) của ứng dụng châu Âu bị thiếu hoặc không hợp lệ. Hãy đặt tập tin geely_eu_app_keys.json của riêng bạn vào thư mục cấu hình của Home Assistant, rồi thử lại. Xem docs/LOCAL-EU-KEYS.md."
+    },
+    "abort": {
+      "already_configured": "Xe Geely này đã được thiết lập.",
+      "already_in_progress": "Việc thiết lập xe Geely này đang được tiến hành. Trước tiên, hãy hoàn tất hoặc hủy lần thiết lập kia.",
+      "all_configured": "Tất cả xe trong tài khoản này đã được cấu hình.",
+      "cert_failed": "Không lấy được chứng chỉ mTLS riêng cho thiết bị này. Hãy kiểm tra nhật ký.",
+      "wrong_region": "Tài khoản Geely này do một máy chủ vùng phục vụ, và bộ tích hợp này không có thông tin xác thực cho máy chủ đó. Bộ tích hợp hỗ trợ các đám mây EU/Quốc tế, Bắc Mỹ và APAC; các vùng khác cần thông tin xác thực ứng dụng riêng, vốn không được công khai. Dòng nhật ký cho biết vùng đã phát hiện được.",
+      "reauth_successful": "Xác thực lại thành công. Token đã được làm mới.",
+      "reconfigure_successful": "Cấu hình lại thành công. Mục bộ tích hợp đã được cập nhật và tải lại.",
+      "unknown": "Đã xảy ra lỗi. Hãy kiểm tra nhật ký.",
+      "reauth_account_mismatch": "Lần xác thực lại này đã dùng một tài khoản Geely khác với tài khoản dùng để tạo mục bộ tích hợp này. Hãy đăng nhập bằng tài khoản ban đầu, hoặc xóa mục này rồi thêm lại xe."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Tùy chọn",
+        "description": "Thay đổi đơn vị áp suất lốp, những thực thể được hiển thị và tần suất Home Assistant lấy dữ liệu của xe.\n\nEco, Normal và Live lấy dữ liệu theo hẹn giờ, theo thứ tự từ ít thường xuyên nhất đến thường xuyên nhất. Manual không bao giờ tự lấy dữ liệu: dữ liệu chỉ được làm mới khi bạn nhấn nút Refresh Data, gọi homeassistant.update_entity hoặc gửi lệnh đến xe. Giữa những lần đó không có kết nối nào được thực hiện, nên ứng dụng Geely trên điện thoại vẫn duy trì đăng nhập - nhưng các giá trị chỉ mới bằng lần cập nhật gần nhất của bạn.",
+        "data": {
+          "poll_mode": "Chế độ lấy dữ liệu",
+          "pressure_unit": "Đơn vị áp suất lốp",
+          "full_exposure": "Hiển thị mọi trường dữ liệu thô (thêm ~180 thực thể chẩn đoán)",
+          "battery_capacity_kwh": "Dung lượng pin khả dụng (kWh) - với giá trị 0, Range At Full Charge vẫn theo ước tính của chính xe",
+          "exterior_temp_offset": "Mức bù nhiệt độ ngoài xe (°C) - số độ được cộng vào Exterior Temperature, mặc định là 0",
+          "zeekr_enc_vin": "Token xe cho nền tảng mới (x-vin) - nâng cao. Thường được tạo tự động khi thiết lập; chỉ điền trường này khi cần thay token đó, hoặc nếu phiên bản ứng dụng Geely của bạn chưa được nhận biết"
+        }
+      }
+    }
+  },
+  "issues": {
+    "x_vin_missing": {
+      "title": "{name}: không tạo được token xe cho nền tảng mới",
+      "description": "Mục bộ tích hợp này sử dụng nền tảng Geely EM mới, và trong số các phiên bản ứng dụng Geely mà bộ tích hợp này biết, không phiên bản nào tạo ra được token xe (x-vin) được cổng kết nối (gateway) chấp nhận cho xe này. Cho đến khi mục này có token, việc đọc trạng thái qua cổng kết nối mới vẫn bị tắt.\n\nHãy mở **Cấu hình** ở mục Geely Connect và dán token từ điện thoại của bạn vào **Token xe cho nền tảng mới (x-vin)**. Việc tạo token được thử lại mỗi khi bộ tích hợp khởi động, nên khi bộ tích hợp có bản phát hành bổ sung phiên bản ứng dụng Geely của bạn, vấn đề này sẽ tự được khắc phục."
+    },
+    "car_unknown": {
+      "title": "{name}: máy chủ Geely hiện có không còn nhận ra xe này",
+      "description": "Khi được hỏi dữ liệu của xe này, máy chủ Geely hiện có đã trả lời bằng mã 8060: xe không tồn tại ở đó.\n\nĐó là câu trả lời sau khi tài khoản của xe đã chuyển sang ứng dụng Geely mới. Nếu ứng dụng Geely mới hiển thị xe của bạn, hãy mở **Cấu hình lại** trong menu của mục Geely Connect ứng với xe đó, chọn **New Geely EM app platform** và đăng nhập bằng email và mật khẩu Geely của bạn. Tài khoản châu Âu còn cần có khóa (app key) riêng và phải chọn **Europe** làm vùng máy chủ: xem docs/LOCAL-EU-KEYS.md.\n\nNếu xe đã được bán hoặc bị gỡ khỏi tài khoản của bạn, thay vào đó, hãy xóa mục Geely Connect của xe. Thông báo này sẽ tự biến mất khi dữ liệu của xe được nhận trở lại."
+    }
+  },
+  "services": {
+    "set_scheduled_trip": {
+      "fields": {
+        "entity_id": {
+          "name": "Thực thể của xe",
+          "description": "Chọn một thực thể của chiếc Geely cần điều khiển. Nếu cũng cung cấp VIN, cả hai phải trỏ đến cùng một xe."
+        }
+      },
+      "name": "Đặt chuyến đi theo lịch",
+      "description": "Bật hoặc tắt chuyến đi theo lịch trên các xe được hỗ trợ dùng máy chủ Geely hiện có, giữ nguyên các cài đặt khoang xe và pin đã lưu (không thể đặt chuyến đi trên nền tảng Geely EM). Start bật chuyến đi chỉ diễn ra một lần và không thể bật lại lịch hằng tuần đã đặt trong ứng dụng; Stop tắt lịch hằng tuần đã đặt trong ứng dụng (chỉ ứng dụng mới có thể bật lại lịch đó). Chưa kiểm chứng Start ảnh hưởng thế nào đến lịch hằng tuần đang bật. Hãy đánh giá kết quả qua màn hình Chuyến đi theo lịch của ứng dụng, đừng bao giờ dựa vào phản hồi nhận được."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "engine_state": {
+        "state": {
+          "engine-off": "Đã tắt",
+          "engine-running": "Đang chạy"
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_vehicle_entity": {
+      "message": "Hãy chọn một thực thể thuộc về xe Geely đã được thiết lập trong Home Assistant."
+    },
+    "conflicting_vehicle_target": {
+      "message": "Thực thể đã chọn và VIN thuộc về hai xe khác nhau."
+    }
+  }
+}
