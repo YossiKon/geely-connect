@@ -8,7 +8,8 @@ Open an issue at
 [YossiKon/geely-connect/issues](https://github.com/YossiKon/geely-connect/issues)
 and include:
 
-- Home Assistant version and integration version (HACS → Geely Connect)
+- Home Assistant version and integration version (Settings → Marketplace, or
+  HACS, → Geely Connect)
 - Your vehicle model and country
 - The one-click **diagnostics** download (Settings → Devices & Services →
   Geely Connect → ⋮ → Download diagnostics) - secrets are masked automatically
@@ -55,8 +56,8 @@ code.
 - Changing the set of entities an existing install has usually needs an entry
   migration in `async_migrate_entry` - bump `VERSION` in `config_flow.py` to
   match. Migrations must never delete anything a user could have history on.
-- Bump `version` in `manifest.json` and cut a matching GitHub release, or HACS
-  has nothing to offer users as an update.
+- Bump `version` in `manifest.json` and cut a matching GitHub release, or the
+  Marketplace and HACS have nothing to offer users as an update.
 - CI runs the test suite under coverage, [hassfest](https://contributors.home-assistant.io/blog/2020/04/16/hassfest/)
   and [HACS validation](https://hacs.xyz/docs/publish/action) on pull requests
   and on pushes to main - keep all three green. The suite fails below 100%

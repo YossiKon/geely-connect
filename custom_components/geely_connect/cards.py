@@ -66,9 +66,9 @@ async def async_register_cards(hass: HomeAssistant) -> None:
             _LOGGER.error(
                 "The dashboard card file is missing from this installation "
                 "(%s). The vehicle works, but the Geely cards cannot load. "
-                "Re-download the integration in HACS (or copy the whole "
-                "custom_components/geely_connect folder if you installed by "
-                "hand) and restart Home Assistant.", path,
+                "Install the integration again from the Marketplace, or HACS, "
+                "or copy the whole custom_components/geely_connect folder if "
+                "you installed by hand, and restart Home Assistant.", path,
             )
             return
         # A view, not a static path, and the difference is not cosmetic: a
@@ -85,8 +85,9 @@ async def async_register_cards(hass: HomeAssistant) -> None:
         if not await hass.async_add_executor_job(os.path.isfile, path_3d):
             _LOGGER.warning(
                 "The 3D card's file is missing from this installation (%s), so "
-                "that card shows the car from above instead. Re-download the "
-                "integration in HACS and restart Home Assistant.", path_3d,
+                "that card shows the car from above instead. Install the "
+                "integration again from the Marketplace, or HACS, and restart "
+                "Home Assistant.", path_3d,
             )
         integration = await async_get_integration(hass, DOMAIN)
         # Version AND file timestamp. Home Assistant's service worker answers

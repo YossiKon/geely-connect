@@ -1,8 +1,8 @@
 # Geely Connect
 
-[![Add to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=YossiKon&repository=geely-connect&category=integration)
 [![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/default)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) <!-- ha-marketplace:exclude-start -->
+[![Add to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=YossiKon&repository=geely-connect&category=integration) <!-- ha-marketplace:exclude-end -->
 
 > ⚠️ **Unofficial, community-built integration.** Not affiliated with, endorsed
 > by, or supported by Geely. Use at your own risk.
@@ -65,7 +65,7 @@ a tank gets the fuel and engine ones on top.
 
 ## 📚 Contents
 
-- [Installation](#-installation-hacs) · [Updating](#-updating)
+- [Installation](#-installation) · [Updating](#-updating)
 - [Dashboard cards](#%EF%B8%8F-dashboards--cards)
 - [Sensors](#-what-you-can-see-sensors) · [Controls](#%EF%B8%8F-what-you-can-do-controls)
 - [Polling modes](#-efficient-adaptive-polling) · [Changing settings later](#%EF%B8%8F-changing-settings-later)
@@ -76,19 +76,30 @@ a tank gets the fuel and engine ones on top.
 
 ---
 
-## 📥 Installation (HACS)
+## 📥 Installation
 
-Geely Connect is in the **HACS default store**, so there is no repository URL to
-add.
+<!-- ha-marketplace:exclude-start -->
+Geely Connect is in the catalog of the **Marketplace**, which Home Assistant has
+built in since 2026.11, and of **HACS**, which the Marketplace replaced. There is
+no repository URL to add.
 
 **One click:** [![Add to HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=YossiKon&repository=geely-connect&category=integration)
+opens it in the Marketplace, or in HACS where that is what you have.
 
 Or step by step:
 
-1. HACS → search **Geely Connect** → open it → **Download**, then **restart Home
-   Assistant**.
-2. Settings → Devices & Services → **Add Integration** → **Geely Connect**.
-3. Pick the platform (the existing Geely backend unless your account uses the
+- **Home Assistant 2026.11 or newer:** Settings → **Marketplace** → search
+  **Geely Connect** → open it → **Install**. The setup opens right after, with
+  no restart.
+- **An older one, with HACS:** HACS → search **Geely Connect** → open it →
+  **Download**, then **restart Home Assistant**.
+<!-- ha-marketplace:exclude-end -->
+
+To set it up:
+
+1. Settings → Devices & Services → **Add Integration** → **Geely Connect**,
+   unless its first question is on the screen already.
+2. Pick the platform (the existing Geely backend unless your account uses the
    new Geely EM app), enter your email, choose **country / tire-pressure unit /
    polling mode**, then enter the 6-digit code sent to your inbox. A **Geely EM**
    entry asks for your Geely account password instead of a code, and stores it
@@ -96,21 +107,24 @@ Or step by step:
    `geely_password_key` to `secrets.yaml` before this step (see
    [its section](#the-new-geely-em-zeekr-platform--a-different-experimental-model)).
 
-### The repository doesn't show up in HACS?
+<!-- ha-marketplace:exclude-start -->
+### It doesn't show up in the search?
 
-- Clear any active filters in the HACS search box, and make sure you are looking
-  under **Integrations**.
+- Clear any active filters. In HACS, make sure you are looking under
+  **Integrations**.
 - HACS caches its repository list. Force a refresh with ⋮ → **Reload data** on
   the HACS main page.
-- Added it as a custom repository before? It still works. To tidy up, open HACS
-  → ⋮ → **Custom repositories** → 🗑 next to this repository. Removing the
-  *custom repository entry* does not uninstall the integration: the store copy
-  takes over and updates continue normally.
+- Added it as a custom repository, or from a link, before? It still works, and
+  in the Marketplace there is nothing to tidy up. In HACS, open ⋮ → **Custom
+  repositories** → 🗑 next to this repository. Removing the *custom repository
+  entry* does not uninstall the integration: the store copy takes over and
+  updates continue normally.
 
 ### Manual installation
 
 Copy `custom_components/geely_connect/` into `config/custom_components/` and
 restart.
+<!-- ha-marketplace:exclude-end -->
 
 ### 🛜 Setup times out? Check these hosts are reachable
 
@@ -177,20 +191,22 @@ link it to your account there first.
 **You never need to remove and re-add the integration.** Your vehicle, history,
 automations and dashboards all survive an update.
 
-1. HACS → **Geely Connect** → **Update**.
+1. **Home Assistant 2026.11 or newer:** Settings → **Updates** → **Geely
+   Connect** → **Update**. What HACS installed moved to the Marketplace by itself
+   with that version, and is updated the same way. **An older one, with HACS:**
+   HACS → **Geely Connect** → **Update**.
 2. **Restart Home Assistant** - always required. *Reload* on the integration
    rebuilds the entities from the code already in memory and does not pick up a
-   new version.
-
-Turn on HACS → ⋮ → **Settings** → *Show notification when a new version is
-available*, and updates also appear under Settings → **Updates**.
+   new version. The Marketplace puts a notice with a restart button under
+   Settings → System → **Repairs**.
 
 ### No update showing?
 
-HACS refreshes repository data on a timer. Force it with HACS → **Geely
-Connect** → ⋮ → **Update information**, or ⋮ → **Reload data** on the HACS main
-page. Updates arrive as tagged releases: a fix that has landed on `main` reaches
-you with the next release.
+A new release takes some hours to reach you: the catalog is rebuilt every four,
+and the Marketplace reads it every six. HACS refreshes on a timer too; force it
+with HACS → **Geely Connect** → ⋮ → **Update information**, or ⋮ → **Reload
+data** on the HACS main page. Updates arrive as tagged releases: a fix that has
+landed on `main` reaches you with the next release.
 
 ---
 
@@ -201,8 +217,8 @@ automations and blueprints are under [Automations, dashboards & widgets](#-autom
 
 ### 🚙 The built-in cards - zero setup
 
-The integration ships **six cards** and registers them by itself - no HACS
-frontend package, no resource to add, nothing to copy. Open any dashboard, **Add
+The integration ships **six cards** and registers them by itself - no separate
+card to install, no resource to add, nothing to copy. Open any dashboard, **Add
 card**, and search "Geely". A page that was already open when you set the
 integration up needs one hard refresh first (Ctrl+F5, Cmd+Shift+R in Chrome or Firefox on a Mac, or
 *Reset frontend cache* in the companion app), because it reads the dashboard
@@ -904,7 +920,8 @@ sit beside them:
   [the control guide](docs/CONTROL_SUPPORT.md#native-departure-setup)). It
   needs Geely Connect v1.62.0 or later, and an administrator to run it.
 
-HACS installs only the integration, not the blueprints. To import one, open
+The Marketplace and HACS install only the integration, not the blueprints. To
+import one, open
 **Settings → Automations & scenes → Blueprints → Import blueprint** in Home
 Assistant and paste the link to the blueprint's file in this repository.
 
@@ -1384,7 +1401,7 @@ everything else, so a parked car's cabin reading ages with the rest of the data.
 ## 📁 Repository structure
 
 ```
-custom_components/geely_connect/   the integration itself (what HACS installs)
+custom_components/geely_connect/   the integration itself (what gets installed)
 ├── brand/                         icon.png / logo.png shown in the HA UI
 ├── translations/                  UI translations (en, he, ar, fr, ru, th, bg, pt-BR)
 ├── geely-card.js                  the built-in dashboard cards
@@ -1397,7 +1414,7 @@ blueprints/script/                 rapid warm / cool including the seats, a one-
 dashboards/                        full dashboards (paste in the Raw configuration editor)
 android-widgets/                   home-screen widget templates for the companion app
 docs/                              regional setup notes, the control guide and the card screenshots
-hacs.json                          HACS metadata
+hacs.json                          Marketplace and HACS metadata
 ```
 
 Since Home Assistant 2026.3 a custom integration serves its own brand images from
