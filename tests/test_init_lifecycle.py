@@ -2105,7 +2105,9 @@ def test_unload_drops_the_bundle_only_when_platforms_unload():
     hass = _Hass()
     hass.data["geely_connect"] = {"e1": {"api": object()}}
     entry = _entry()
+    hass.data[m.DOMAIN]["e1"] = {"coordinator": (car := types.SimpleNamespace())}
     assert asyncio.run(m.async_unload_entry(hass, entry)) is True
+    assert car.geely_lane.closed, "what waits for the car would go out after the unload"
     assert "e1" not in hass.data["geely_connect"]
     hass.data["geely_connect"]["e1"] = {"api": object()}
     hass.config_entries.unload_ok = False
@@ -3487,10 +3489,19 @@ def _quote_rule_breaks(module, strict=False, src=None):
             child, up = up, parents.get(up)
         return False
 
-    threads = {"async_add_executor_job", "run_in_executor", "to_thread"}
+    # helpers.send_to_cabin() and send_ahead() hand on what the call inside them
+    # raised, so a call of theirs is held to this in its place.
+    hand_on = {"send_to_cabin", "send_ahead"}
+    threads = {"async_add_executor_job", "run_in_executor", "to_thread", *hand_on}
+    def handed_on(call):
+        while call in parents:
+            call = parents[call]
+            if isinstance(call, ast.AsyncFunctionDef) and call.name in hand_on:
+                return True
+        return False
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and name_of(node) in threads
-                and not guarded(node)):
+                and not guarded(node) and not handed_on(node)):
             bare.append((node.lineno, "an executor call no `except Exception` meets"))
     return bare
 
@@ -3558,6 +3569,7 @@ def test_the_platform_rules_flag_each_shape_they_name():
             "def f(c):\n    raise X(str(getattr(c, 'last_exception', None)))",
         "a call nothing meets": "async def f(h):\n    await h.async_add_executor_job(g)",
         "a thread nothing meets": "async def f():\n    await asyncio.to_thread(g)",
+        "a command nothing meets": "async def f(e):\n    await send_to_cabin(e, g)",
         "a call a narrow except meets":
             "async def f(h):\n    try:\n        await h.async_add_executor_job(g)\n"
             "    except OSError:\n        pass",
@@ -3605,6 +3617,8 @@ def test_the_platform_rules_flag_each_shape_they_name():
                      "    _LOGGER.debug('%s', type(e).__name__)",
         "a call met": "async def f(h):\n    try:\n        await h.async_add_executor_job(g)\n"
                       "    except Exception:\n        pass",
+        "the call its helper hands on": "async def send_ahead(e, g):\n"
+                                        "    return await h.async_add_executor_job(g)",
         "the last error scrubbed": "def f(c, api):\n    err = c.last_exception\n"
                                    "    raise X(api.without_secrets(err) if err else 'x')",
         "an answer scrubbed": "_LOGGER.debug('%s', api.without_secrets(redact(resp)))",

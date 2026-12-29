@@ -41,7 +41,7 @@ from .const import (
     SERVICE_LOCK_PARAMS,
     SERVICE_UNLOCK,
 )
-from .helpers import walk as _walk, car_refused, quote_failure, schedule_refresh
+from .helpers import walk as _walk, car_refused, quote_failure, schedule_refresh, send_ahead
 
 SERVICE_UNLOCK_PARAMS = SERVICE_LOCK_PARAMS
 
@@ -180,9 +180,9 @@ class GeelyLock(CoordinatorEntity, LockEntity):
         # accepts - otherwise the user gets a misleading "locking…" spinner
         # for a command that was actually rejected.
         try:
-            resp = await self._hass.async_add_executor_job(
-                self._api.control, service_id, params,
-            )
+            resp = await send_ahead(
+                self, lambda: self._api.control(service_id, params),
+                thing="doors", tries=4 if target_locked else 1)
         except GeelyControlError as e:
             raise car_refused(f"Geely {service_id}: {e.message}", e.code) from e
         except Exception as e:

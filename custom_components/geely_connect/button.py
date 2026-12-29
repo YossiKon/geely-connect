@@ -42,7 +42,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import GeelyControlError, redact
-from .helpers import car_refused, quote_failure
+from .helpers import car_refused, quote_failure, send_ahead
 
 from .const import (
     DOMAIN,
@@ -163,6 +163,7 @@ class GeelyTelematicsButton(ButtonEntity):
     def __init__(self, hass: HomeAssistant, bundle: dict, key: str, name: str,
                  icon: str, service_id: str, params: list[dict]) -> None:
         self._hass = hass
+        self.coordinator = bundle["coordinator"]
         self._api = bundle["api"]
         self._vin = bundle["vin"]
         self._service_id = service_id
@@ -178,9 +179,11 @@ class GeelyTelematicsButton(ButtonEntity):
 
     async def async_press(self) -> None:
         try:
-            resp = await self._hass.async_add_executor_job(
-                self._api.control, self._service_id, self._params,
-            )
+            # A Lock that still waits for the car is not sent over the trunk's
+            # or the frunk's release.
+            resp = await send_ahead(
+                self, lambda: self._api.control(self._service_id, self._params),
+                thing="" if self._service_id == SERVICE_FIND_CAR else "doors")
         except GeelyControlError as e:
             raise car_refused(f"Geely {self._service_id}: {e.message}", e.code) from e
         except Exception as e:

@@ -82,6 +82,9 @@ class FakeTime:
 
 
 def _bundle(api=None, data=None, caps=None, coordinator=None):
+    # Two commands for the cabin are kept seconds apart, and a busy car is asked
+    # again (test_command_lane.py): not here.
+    load("helpers")._GAP_S, load("helpers")._WAITS_S = 0, ()
     return {
         "api": api if api is not None else RecorderApi(),
         "coordinator": coordinator if coordinator is not None else FakeCoordinator(data),
@@ -343,7 +346,7 @@ def test_a_stale_poll_does_not_snap_the_lock_back():
 
 def test_lock_rejection_becomes_homeassistanterror_and_stays_pessimistic():
     _need_ha()
-    err = load("api").GeelyControlError("8070", "The last request has not yet been executed")
+    err = load("api").GeelyControlError("failure", "The last request has not yet been executed")
     lock, entity, writes = _make_lock(api=RecorderApi(exc=err), data=_lock_data("0"))
     sched = []
     orig_sched = lock.schedule_refresh

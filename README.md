@@ -329,31 +329,28 @@ resources only when it loads
   does not hold them longer: Lock can go out while a Refresh Data, which asks
   for fresh data and can wake the car to get it, is still waiting. The
   temperature stepper shows your number at once and tells the car when you
-  stop tapping. A command refused because the car was busy is retried once,
-  quietly. A command that opens something is not retried: unlock, the
+  stop tapping. The integration itself sends a command for the cabin, a Lock and
+  a close again when the car was busy (*Several at once*, under
+  [the controls](#%EF%B8%8F-what-you-can-do-controls)), whoever asked for it. Of the
+  rest, such as the charging switch, the cards retry once, quietly. A command that
+  opens something is not retried: unlock, the
   tailgate and front trunk, opening the windows, roof or shade, the window
   vent, and rapid cooling. When the car is busy the card says so
   instead, and you press again. That way it can never go out after a Lock
   sent in the meantime. Nothing reports when the car has actually *finished* -
   the gateway acknowledges receipt, not execution - so this is a spacing, not
   a status.
-- **A retry gives way.** A retry is dropped if a card in the same browser tab
-  sends the car a newer command first, or if the controls are still held for
-  another command when it comes due, and a toast says so, even when the car
-  refused that newer command too. No toast comes if that newer command was the
-  same one again. Lock and the closes are the exception, so that the car is not
-  left open for nothing: they give way only to a newer command that would undo
-  them (Lock to Unlock, the tailgate or the front trunk; closing the windows to
+- **A retry gives way.** A Lock or a close is not sent again once something that
+  would undo it was asked for in Home Assistant, by a card or anything else (Lock
+  gives way to Unlock, the tailgate or the front trunk; closing the windows to
   opening them, the window vent or rapid cooling; closing the sunroof or the
-  sunshade to opening it). When the controls are held for another command,
-  they wait for up to three holds to end and then go, or after the third are
-  dropped with a toast. The cards see only what these cards sent from the same
-  tab, not a command from Home Assistant's own controls, the Geely app, an
-  automation, Assist or another device. Refresh Data is not a newer command,
-  and its hold does not stop a retry. A temperature gives way only to a newer
-  number, Climate off, a rapid preset or held controls, and quietly. Any retry,
-  a temperature too, is dropped with a toast if the car is being driven when
-  it comes due, and quietly if the card was changed to another car.
+  sunshade to opening it), and a message says so. A command for the cabin gives
+  way to a newer one of the same control, and the climate's and the front seats'
+  to Rapid Cooling, quietly. A retry of the card's own is
+  dropped if a card in the same browser tab sends the car a newer command first,
+  or if the controls are still held for another command when it comes due, and a
+  toast says so; also if the car is being driven by then. What was asked for in
+  the Geely app, nobody here sees.
 - **Locked while driving.** While the car is being driven, the larger cards show
   a banner and grey out the buttons the car would refuse, and the one-row cards
   say so on their status line. **Refresh Data stays live**, because it locks, opens
@@ -776,6 +773,19 @@ and to disabled ones, and Home Assistant brings them up within a minute.
 
 > The window, sunroof and sunshade controls are live. They are ordinary dashboard
 > controls, so put them somewhere you won't hit them by accident.
+
+> **Several at once.** The car carries out one remote command at a time and
+> refuses what comes meanwhile. So the commands for the cabin - climate, seats,
+> steering wheel, defrost and G-Clean - wait their turn: they go out one after
+> the other, in the order they were given, at least three seconds apart and, but
+> for the climate itself, half a minute after a rapid preset, and one the car is
+> still too busy for is sent again, for up to a minute. A scene, a script or one action on both front seats
+> reaches the car whole, and takes that much longer. A command that still waits
+> when its entity is given another is not sent. The other controls send at once,
+> ahead of these. *Lock* is sent again while the car is busy, for some twenty
+> seconds, and closing the windows, the sunroof or the sunshade for about twelve,
+> unless something that opens them was asked for since. What opens the car goes
+> out once.
 
 > **Voice.** Home Assistant hands its own assistant, Assist, every new cover,
 > switch and climate entity that has no entity category, unless you change
@@ -1429,7 +1439,8 @@ error alone. So:
 
 The car takes **one remote command at a time** and drops - not queues - whatever
 arrives while it is busy (Home Assistant says it is still busy with the previous
-command; the log and the diagnostics have the server's words, "the last request
+command, or, for a command that was sent again, that it was so after so many
+seconds; the log and the diagnostics have the server's words, "the last request
 has not yet been executed"), so most puzzling behaviour is a timing story, and a
 timing story needs a timeline. Everything here is designed so a report can be
 complete on the first try.

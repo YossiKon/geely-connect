@@ -82,6 +82,9 @@ def _status(interior=None, pre=None, defrost=None, exterior=None):
 
 
 def _entity(data=None, fail=None, caps=None):
+    # Two commands for the cabin are kept seconds apart, and a busy car is asked
+    # again (test_command_lane.py): not here.
+    load("helpers")._GAP_S, load("helpers")._WAITS_S = 0, ()
     c = load("climate")
     hass = _Hass()
     api = _Api(fail=fail)
@@ -514,13 +517,13 @@ def test_a_rejected_temperature_never_reaches_the_cache():
     api_mod = load("api")
     from homeassistant.exceptions import HomeAssistantError
     e, api, c = _entity(_status(),
-                        fail=api_mod.GeelyControlError("8070", "pending"))
+                        fail=api_mod.GeelyControlError("failure", "Operation failed"))
     before = e.target_temperature
     with _quiet_refresh(c):
         try:
             asyncio.run(e.async_set_temperature(temperature=27))
         except HomeAssistantError as err:
-            assert "pending" in str(err)
+            assert "Operation failed" in str(err)
         else:
             raise AssertionError("the rejection vanished")
     assert e.target_temperature == before

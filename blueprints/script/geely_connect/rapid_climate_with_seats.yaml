@@ -15,11 +15,10 @@ blueprint:
 
 
     The gaps are the point. The car executes one remote command at a time and
-    rejects the next with "the last request has not yet been executed" - and a
-    rejected command is not queued, it is lost. Firing the seats immediately
-    after the preset is exactly what broke an owner's climate in v1.21.5, which
-    is why this lives in a script you can see and interrupt rather than on a
-    hidden timer inside the integration.
+    rejects the next with "the last request has not yet been executed". Firing
+    the seats immediately after the preset is exactly what broke an owner's
+    climate in v1.21.5. Newer versions of the integration keep such gaps by
+    themselves; this script lets you set them, see them and interrupt them.
 
 
     Create a script from this blueprint and put it on a dashboard button.

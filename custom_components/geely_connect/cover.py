@@ -53,6 +53,7 @@ from .const import (
     SERVICE_WINDOW_1_0,
 )
 from .helpers import (
+    send_ahead,
     walk as _walk, windows_open, windows_position, schedule_refresh,
     sunroof_is_stale, open_windows, car_refused, quote_failure,
 )
@@ -113,9 +114,9 @@ class _BaseGeelyCover(CoordinatorEntity, CoverEntity):
     async def _fire(self, command: str) -> None:
         service_id, params = self._request(command)
         try:
-            resp = await self._hass.async_add_executor_job(
-                self._api.control, service_id, params, command,
-            )
+            resp = await send_ahead(
+                self, lambda: self._api.control(service_id, params, command),
+                thing=self._key, tries=3 if command == "stop" else 1)
         except GeelyControlError as e:
             raise car_refused(f"Geely cover ({self._target}): {e.message}", e.code) from e
         except Exception as e:

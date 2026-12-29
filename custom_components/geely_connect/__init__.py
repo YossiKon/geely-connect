@@ -86,7 +86,7 @@ from .const import (
     region_config,
 )
 from .helpers import (api_can_send, api_reads_charge_server, api_serves,
-                      by_registry_id, car_refused,
+                      by_registry_id, car_refused, close_lane,
                       legacy_material_dirs, password_decrypt, password_seal,
                       vehicle_metadata, schedule_refresh, speed_is_stale,
                       schedule_read_due, schedule_read_missed,
@@ -1724,7 +1724,9 @@ def _register_debug_service(hass: HomeAssistant) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
-        hass.data[DOMAIN].pop(entry.entry_id, None)
+        bundle = hass.data[DOMAIN].pop(entry.entry_id, None) or {}
+        if bundle.get("coordinator"):
+            close_lane(bundle["coordinator"])
         return True
     return False
 

@@ -148,6 +148,9 @@ def _status(climate=None, ev=None, state=None, sched=None):
 
 
 def _bundle(data, api=None, caps=None):
+    # Two commands for the cabin are kept seconds apart, and a busy car is asked
+    # again (test_command_lane.py): not here.
+    load("helpers")._GAP_S, load("helpers")._WAITS_S = 0, ()
     hass = _Hass()
     b = {"api": api if api is not None else _Api(),
          "coordinator": _Coord(data), "vin": FAKE_VIN,
@@ -370,9 +373,12 @@ def test_a_busy_car_is_said_in_the_user_s_language():
 def test_every_refused_command_is_raised_by_car_refused():
     """The platforms' and the services' alike: an `except GeelyControlError`
     that raises an error of its own would show the server's English for a busy
-    car (test_a_busy_car_is_said_in_the_user_s_language)."""
+    car (test_a_busy_car_is_said_in_the_user_s_language). The order of commands
+    in helpers.py hands its own to the entity that asked, which words it so."""
     raised = {}
     for path in sorted(glob.glob(os.path.join(os.path.dirname(load("helpers").__file__), "*.py"))):
+        if os.path.basename(path) == "helpers.py":
+            continue
         with open(path, encoding="utf-8") as f:
             tree = ast.parse(f.read())
         for node in ast.walk(tree):
@@ -622,12 +628,12 @@ def test_a_rejected_steering_wheel_command_raises_homeassistanterror():
     gce = load("api").GeelyControlError
     rec = _RefreshRec()
 
-    boom = gce("8070", "The last request has not yet been executed")
+    boom = gce("failure", "Operation failed")
     hass, b = _bundle(_status(), api=_Api(raise_=boom))
     ent = sw.GeelySteeringWheelHeatSwitch(hass, b)
     with _patched(sw, schedule_refresh=rec):
         e = _expect_error(ent.async_turn_on())
-    assert "Geely Steering Wheel Heat: The last request" in str(e), e
+    assert "Geely Steering Wheel Heat: Operation failed" in str(e), e
     assert e.__cause__ is boom
     assert rec.calls == [], "a failed command must not schedule a refresh"
 
@@ -845,12 +851,12 @@ def test_a_rejected_seat_command_sets_no_optimistic_state():
     sel = load("select")
     gce = load("api").GeelyControlError
     rec = _RefreshRec()
-    api = _Api(raise_=gce("8070", "The last request has not yet been executed"))
+    api = _Api(raise_=gce("failure", "Operation failed"))
     hass, b = _bundle(_status(climate={"drvHeatSts": "0"}), api=api)
     ent = _seat(sel, hass, b, "seat_heat_driver")
     with _patched(sel, schedule_refresh=rec, time=_Clock()):
         e = _expect_error(ent.async_select_option("High"))
-        assert "Geely seat heat (front-left): The last request" in str(e), e
+        assert "Geely seat heat (front-left): Operation failed" in str(e), e
         # Fire-first: a rejected command must not make the UI lie.
         assert ent._optimistic_option is None
         assert ent.current_option == "Off"
