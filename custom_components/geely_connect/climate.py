@@ -88,6 +88,7 @@ from .const import (
 from .helpers import (
     walk as _walk,
     truthy as _truthy,
+    exterior_temp_is_stale,
     quote_failure,
     schedule_refresh,
     steering_wheel_fitted,
@@ -337,10 +338,13 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        # Unknown where the car disowns the reading, as the sensor has it: an
+        # E2 sends 125 there beside a flag that says it is not valid (#72).
+        data = self.coordinator.data or {}
+        stale = exterior_temp_is_stale(_walk(data, _CLIMATE_PATH))
         return {
-            "exterior_temperature": _to_float(
-                _walk(self.coordinator.data or {}, _EXTERIOR_TEMP_PATH)
-            ),
+            "exterior_temperature": None if stale else _to_float(
+                _walk(data, _EXTERIOR_TEMP_PATH)),
         }
 
     # ---- writes ----

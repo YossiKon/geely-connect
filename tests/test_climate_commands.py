@@ -188,6 +188,20 @@ def test_the_rapid_preset_shows_briefly_then_reverts_to_none():
     assert e.preset_mode == c.PRESET_NONE
 
 
+def test_an_exterior_temperature_the_car_disowns_is_no_attribute_either():
+    """The sensor has read unknown beside a false exteriorTempValidity since
+    v1.49.0; this attribute went on saying 125 degrees."""
+    _ha()
+    for flag, want in (("false", None), ("true", 125.0), (None, 125.0)):
+        data = _status(exterior="125")
+        data["vehicleStatus"]["additionalVehicleStatus"]["climateStatus"][
+            "exteriorTempValidity"] = flag
+        e, _, _ = _entity(data)
+        assert e.extra_state_attributes == {"exterior_temperature": want}, flag
+    e, _, _ = _entity({"vehicleStatus": {}})
+    assert e.extra_state_attributes == {"exterior_temperature": None}
+
+
 def test_the_exterior_temperature_rides_along_as_an_attribute():
     _ha()
     e, _, _ = _entity(_status(exterior="31.5"))
