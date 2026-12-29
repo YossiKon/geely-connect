@@ -593,6 +593,38 @@ def test_a_real_dc_fast_charge_still_passes_the_wall():
     assert _make("GeelyChargeVoltageSensor", data).native_value == 459.7
 
 
+# ------------------------------------------------- an EX2 on Geely EM ---
+# Its payload has no dcChargeUAct: the pack's voltage comes as the pile's. The
+# numbers are the ones owners posted: in an AC charge (#88), parked (#135),
+# driven (#79).
+
+def _ex2(**ev):
+    data = _status(**{"dcChargePileUAct": "399.0", "dcDcConnectStatus": "0", **ev})
+    if "dcChargeUAct" not in ev:
+        del data["vehicleStatus"]["additionalVehicleStatus"]["electricVehicleStatus"]["dcChargeUAct"]
+    return data
+
+
+def test_the_pack_of_an_ex2_on_geely_em_is_read_under_the_piles_name():
+    """Pack Power had read unknown on this car, always."""
+    wall = _ex2(statusOfChargerConnection="3", chargerState="2", chargeUAct="227.5",
+                chargeIAct="30.0", dcChargePileUAct="404.25", dcChargeIAct="-15.9")
+    assert _pack(wall) == -6.43
+    assert _power(wall) == 6.83, "the charge itself is the wall's pair, as before"
+    assert _make("GeelyDCChargeVoltageSensor", wall).native_value is None
+    # And a fast charge that such a car does flag.
+    fast = _make("GeelyChargePowerSensor", _ex2(
+        dcDcConnectStatus="3", dcChargePileUAct="400.25", dcChargeIAct="-135.0"))
+    assert (fast.native_value, fast.extra_state_attributes["supply"]) == (54.03, "DC")
+    assert _pack(_ex2()) == 0.0
+    assert _pack(_ex2(dcChargePileUAct="394.75", dcChargeIAct="54.9")) == 21.67
+    # The name every other car uses comes first, its impossible number included.
+    both = _status(dcChargeUAct="1586", dcChargeIAct="-16.1", dcChargePileUAct="399.0")
+    assert _pack(both) is None
+    assert _pack(_ex2(dcChargeUAct="", dcChargeIAct="10")) == 3.99, "a blank is no voltage"
+    assert _pack(_ex2(dcChargePileUAct="")) is None
+
+
 def test_the_charging_switch_really_reads_the_composite():
     """An audit deleted the composite branch from the switch and the suite
     stayed green: the older test called load("switch") and then only asserted
@@ -688,17 +720,17 @@ def test_dc_sensors_stay_blank_through_an_ac_session():
 
 def test_dc_voltage_rejects_an_implausible_pile_reading():
     """The same plausibility wall Pack Power uses: a DC session whose pile
-    voltage is nonsense reads None, while the current still reports."""
+    voltage is nonsense reads the volts Charging Power is worked out from."""
     data = _charging(dcDcConnectStatus="3", dcChargeUAct="400.0",
                      dcChargeIAct="-125.0", dcChargePileUAct="1586.0")
-    assert _make("GeelyDCChargeVoltageSensor", data).native_value is None
+    assert _make("GeelyDCChargeVoltageSensor", data).native_value == 400.0
     assert _make("GeelyDCChargeCurrentSensor", data).native_value == 125.0
 
 
-def test_dc_voltage_is_none_when_the_pile_field_is_absent():
-    """A DC session the car reports without a pile voltage: the current still
-    reports off the pack pair, but the voltage has nothing to show."""
+def test_dc_voltage_is_the_packs_when_the_pile_field_is_absent():
+    """No EX5 posted here sends the pile's voltage, and on them the entity
+    stayed blank through a fast charge."""
     data = _charging(dcDcConnectStatus="3", dcChargeUAct="400.0",
                      dcChargeIAct="-125.0")   # no dcChargePileUAct
-    assert _make("GeelyDCChargeVoltageSensor", data).native_value is None
+    assert _make("GeelyDCChargeVoltageSensor", data).native_value == 400.0
     assert _make("GeelyDCChargeCurrentSensor", data).native_value == 125.0

@@ -583,9 +583,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add_entitie
            GeelyChargePowerSensor(coordinator, vin, device_name),
            GeelyChargeCurrentSensor(coordinator, vin, device_name),
            GeelyChargeVoltageSensor(coordinator, vin, device_name),
-           # DC-only views of a fast charge - the pile's current and its own
-           # output voltage - blank on AC and idle, so a dashboard can show a
-           # fast charge on its own without the AC/DC entities' idle noise.
+           # DC-only views of a fast charge - the current into the pack, and
+           # its volts - blank on AC and idle, so a dashboard can show a fast
+           # charge on its own without the AC/DC entities' idle noise.
            GeelyDCChargeCurrentSensor(coordinator, vin, device_name),
            GeelyDCChargeVoltageSensor(coordinator, vin, device_name),
            # The same DC pair, read for what it is rather than as a charge:
@@ -1264,6 +1264,24 @@ def charging_from_fields(data: dict, *, code_3_is_plugged: bool = False) -> bool
     return False
 
 
+def _pack_pair(data: dict) -> tuple[float, float] | None:
+    """The volts and amps of the traction pack, the amps positive out of it.
+
+    An EX2 on Geely EM sends no `dcChargeUAct`: its pack's voltage comes as
+    `dcChargePileUAct`. In the middle of an AC charge one read 404.25 V at
+    -15.9 A beside 227.5 V at 30.0 A from the wall, and 397.5 V at -16.1 A
+    beside 30.3 A (#88): 94 and 93 % of what came in. A drive read 394.75 V
+    at 54.9 A (#79), and a parked car 399.0 V at 0.
+    """
+    volts = _walk(data, (*_EV, "dcChargeUAct"))
+    if volts in (None, ""):
+        volts = _walk(data, (*_EV, "dcChargePileUAct"))
+    try:
+        return number(volts), number(_walk(data, (*_EV, "dcChargeIAct")))
+    except (TypeError, ValueError):
+        return None
+
+
 def _a_1_0_car_says_charging(data: dict) -> bool:
     """On a 1.0-scheme car with the cable in: `isCharging`, or minutes still
     counting, say a charge is running; an explicit false says it is not; a
@@ -1317,7 +1335,7 @@ def _charge_leg(data: dict) -> tuple[float, float, bool] | None:
             return None
 
     ac = pair("chargeUAct", "chargeIAct")
-    dc = pair("dcChargeUAct", "dcChargeIAct")
+    dc = _pack_pair(data)
     if ac is None and dc is None:
         return None
     if not _is_charging(data):
@@ -1384,9 +1402,8 @@ def _dc_leg(data: dict) -> tuple[float, float, bool] | None:
 
     Reuses the leg election above rather than re-deriving it: the DC-specific
     sensors then light up on exactly the sessions Charging Power calls DC, and
-    stay `None` the rest of the time - which matters because the DC fields read
-    stale numbers when idle (a car parked or *driving* still reports a
-    `dcChargePileUAct` from its last fast charge). A gap beats a stale reading.
+    stay `None` the rest of the time - which matters because the DC fields are
+    the pack's, and read on a car that is parked or driven as well.
 
     One resolver for both DC entities, for the same reason `_charge_leg` is one
     for all three charge sensors: split across them, the current could report a
@@ -1553,13 +1570,14 @@ class GeelyDCChargeCurrentSensor(CoordinatorEntity, _AutoPrecision):
 
 
 class GeelyDCChargeVoltageSensor(CoordinatorEntity, _AutoPrecision):
-    """The DC charger's own output voltage - `dcChargePileUAct`.
+    """The volts of a DC fast charge.
 
-    Deliberately the *pile* (charger) voltage, not `dcChargeUAct`: that one is
-    the pack, which the AC/DC Charge Voltage entity already reports and which a
-    car can send mis-scaled (1586 V, #17). The pile field is what the fast
-    charger says it is delivering. Same DC gate and the same plausibility window,
-    so an absent or nonsensical reading is a gap, not a wrong number.
+    The pile's own, `dcChargePileUAct`, where the car sends a plausible one.
+    Of the cars posted here only an EX2 on Geely EM does, and there the field
+    reads the pack (_pack_pair). So everywhere else this had stayed blank
+    through a fast charge; it goes by the elected leg there, the pack's
+    volts, which are what the pile works against. Same DC gate, and the same
+    plausibility window on both.
     """
 
     _attr_has_entity_name = True
@@ -1579,14 +1597,15 @@ class GeelyDCChargeVoltageSensor(CoordinatorEntity, _AutoPrecision):
     @property
     def native_value(self):
         data = self.coordinator.data or {}
-        if _dc_leg(data) is None:
+        leg = _dc_leg(data)
+        if leg is None:
             return None
         try:
             volts = number(_walk(data, (*_EV, "dcChargePileUAct")))
         except (TypeError, ValueError):
-            return None
+            volts = 0.0
         if not _PACK_VOLTS_MIN <= volts <= _PACK_VOLTS_MAX:
-            return None
+            volts = leg[0]
         return round(volts, 1)
 
 
@@ -1631,12 +1650,10 @@ class GeelyPackPowerSensor(CoordinatorEntity, _AutoPrecision):
 
     @property
     def native_value(self):
-        data = self.coordinator.data or {}
-        try:
-            volts = number(_walk(data, (*_EV, "dcChargeUAct")))
-            amps = number(_walk(data, (*_EV, "dcChargeIAct")))
-        except (TypeError, ValueError):
+        pack = _pack_pair(self.coordinator.data or {})
+        if pack is None:
             return None
+        volts, amps = pack
         # A traction pack lives between roughly 250 V (a flat 400 V-class
         # pack) and 800 V (a full 800 V-class one); the window enforced here is
         # wider on purpose - 100 to 900 - so an unfamiliar pack chemistry is

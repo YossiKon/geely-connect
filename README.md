@@ -652,7 +652,7 @@ banner print `mi` and `mph` when that is what the entity is in
 | **Charge Complete** | When charging finishes, as a time - so a notification can fire on it |
 | **Charging Power** | How fast the car is charging, in kW. The car reports volts and amps but never their product. Reads 0 kW unless the car is genuinely charging, so a drive never shows up as a "charge" |
 | **Charge Voltage** / **Charge Current** | The two halves behind that number (diagnostic). A derated circuit shows up as low current, not low voltage |
-| **DC Charge Current** / **DC Charge Voltage** | The same, for a DC fast charge only (diagnostic). Blank on an AC session and when idle. The voltage is the charger's own output, not the pack's |
+| **DC Charge Current** / **DC Charge Voltage** | The same, for a DC fast charge only (diagnostic). Blank on an AC session and when idle. The voltage is the pack's, which a fast charger works against |
 | **Pack Power** | The battery's own power flow in kW: positive leaving the pack, negative going in - the figure the car's dashboard shows while driving. Reads unknown when the pack voltage the car reports is physically impossible |
 | **Range At Full Charge** | The range on a full battery - see [above](#-range-at-full-charge---two-honest-answers). Some cars send this figure themselves. On the others it is worked out from the range left, and unknown at a low charge, where that is too rough: below 10%, or 40% on a plug-in hybrid |
 | **Last Trip** | How far the last completed journey went, from the odometer between engine-on and engine-off. A start that does not move the odometer, such as remote climate on an E2, leaves it as it was |
