@@ -3,7 +3,9 @@
     search-replace my_geely_ex5 with your own entity suffix.
     Fits a 2x1 widget at text size 14-16. -#}
 {%- set batt = 'sensor.my_geely_ex5_battery' -%}
-{%- set rng = 'sensor.my_geely_ex5_electric_range' -%}
+{#- Both halves together on a hybrid. No other car has that sensor. -#}
+{%- set rng = 'sensor.my_geely_ex5_combined_range' -%}
+{%- if not has_value(rng) -%}{%- set rng = 'sensor.my_geely_ex5_electric_range' -%}{%- endif -%}
 {#- Three states, not two: an unreported lock must not look unlocked. -#}
 {%- set lock_state = states('lock.my_geely_ex5_doors') -%}
 {%- set lock_icon = '🔒' if lock_state == 'locked'
@@ -23,4 +25,4 @@
 {%- if open_now %} ⚠️{{ open_now }}{% endif %}
 {%- if has_value(batt) %} {{ states(batt) | float(0) | round | int }}%{% else %} ?%{% endif %}
 {%- if charging %}⚡{% endif %}
-{%- if has_value(rng) %} · {{ states(rng) | float(0) | round | int }}km{% endif -%}
+{%- if has_value(rng) %} · {{ states(rng) | float(0) | round | int }}{{ state_attr(rng, 'unit_of_measurement') or 'km' }}{% endif -%}

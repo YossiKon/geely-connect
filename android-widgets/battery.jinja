@@ -20,7 +20,9 @@
 {%- endif -%}
 
 {%- if has_value(rng) -%}
-  {{ states(rng) | float(0) | round | int }} km left
+  {{ states(rng) | float(0) | round | int }} {{ state_attr(rng, 'unit_of_measurement') or 'km' }}
+  {#- A hybrid goes on past this on its fuel. -#}
+  {%- if has_value('sensor.my_geely_ex5_combined_range') %} on battery{% else %} left{% endif -%}
 {%- else -%}
   Range not reported
 {%- endif %}<br>

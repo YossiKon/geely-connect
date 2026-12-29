@@ -55,7 +55,7 @@
         title: "Geely - charging finished"
         message: >-
           Battery {{ states('sensor.my_geely_ex5_battery') }}%,
-          {{ states('sensor.my_geely_ex5_electric_range') }} km of range.
+          {{ states('sensor.my_geely_ex5_electric_range', rounded=True, with_unit=True) }} of range.
           Charger is now
           {{ states('sensor.my_geely_ex5_charger_connection') | lower }}.
   mode: single
@@ -150,7 +150,7 @@
         title: "Geely - low battery"
         message: >-
           Battery is down to {{ states('sensor.my_geely_ex5_battery') }}%
-          ({{ states('sensor.my_geely_ex5_electric_range') }} km left).
+          ({{ states('sensor.my_geely_ex5_electric_range', rounded=True, with_unit=True) }} left).
           Time to plug in.
   mode: single
 
@@ -203,7 +203,7 @@
         title: "Geely - not plugged in"
         message: >-
           The car is home at {{ states('sensor.my_geely_ex5_battery') }}%
-          ({{ states('sensor.my_geely_ex5_electric_range') }} km) and the
+          ({{ states('sensor.my_geely_ex5_electric_range', rounded=True, with_unit=True) }}) and the
           cable is not connected.
   mode: single
 
@@ -266,7 +266,7 @@
               data:
                 title: "✅ Charged"
                 message: >-
-                  {{ states('sensor.my_geely_ex5_electric_range') }} km of range.
+                  {{ states('sensor.my_geely_ex5_electric_range', rounded=True, with_unit=True) }} of range.
                 data:
                   tag: geely_charge_done
                   channel: Car charging done
@@ -303,7 +303,7 @@
                   Ready by
                   {{ as_timestamp(states('sensor.my_geely_ex5_charge_complete'),
                   0) | timestamp_custom('%-I:%M %p', true) }}
-                  · {{ states('sensor.my_geely_ex5_charging_power') }} kW
+                  · {{ states('sensor.my_geely_ex5_charging_power', rounded=True, with_unit=True) }}
                 data:
                   tag: geely_charging
                   # Android freezes a channel's importance once it is created.
@@ -354,7 +354,7 @@
                 message: >-
                   Stopped at
                   {{ states('sensor.my_geely_ex5_battery') | float(0) | round | int }}%
-                  · {{ states('sensor.my_geely_ex5_electric_range') }} km
+                  · {{ states('sensor.my_geely_ex5_electric_range', rounded=True, with_unit=True) }}
                 data:
                   tag: geely_charging
                   channel: Car charging

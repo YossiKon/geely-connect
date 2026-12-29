@@ -64,15 +64,15 @@ views:
             text_only: true
             content: |-
               {%- set b = states('sensor.my_geely_ex5_battery') %}
-              {%- set r = states('sensor.my_geely_ex5_electric_range') %}
+              {%- set r = states('sensor.my_geely_ex5_electric_range', rounded=True, with_unit=True) if has_value('sensor.my_geely_ex5_electric_range') else '--' %}
               {%- set plug = states('sensor.my_geely_ex5_charger_connection') %}
               {%- set lu = states('sensor.my_geely_ex5_last_updated') %}
               {#- Hybrids only. has_value() rules out unknown/unavailable AND a
                   missing entity, so on a battery-electric car every fuel branch
                   below simply does not render and the headline is unchanged. -#}
-              {%- set fr = states('sensor.my_geely_ex5_fuel_range') if has_value('sensor.my_geely_ex5_fuel_range') else none %}
+              {%- set fr = states('sensor.my_geely_ex5_fuel_range', rounded=True, with_unit=True) if has_value('sensor.my_geely_ex5_fuel_range') else none %}
               {%- set engine = states('sensor.my_geely_ex5_engine_speed') | float(0) > 0 %}
-              ## {{ b if b not in ['unknown', 'unavailable'] else '--' }} % - {{ r if r not in ['unknown', 'unavailable'] else '--' }} km{% if fr %} + {{ fr }} km fuel{% endif %}
+              ## {{ b if b not in ['unknown', 'unavailable'] else '--' }} % - {{ r }}{% if fr %} + {{ fr }} fuel{% endif %}
               {% if plug == 'Charging' %}Charging now{% elif plug == 'Plugged in' %}Plugged in, not charging{% elif engine %}Engine running{% else %}Running on battery{% endif %} -
               {%- if is_state('lock.my_geely_ex5_doors', 'locked') %} doors locked{% else %} **doors unlocked**{% endif %} -
               {#- as_datetime needs the none default: without it any state that is
@@ -331,7 +331,8 @@ views:
               yellow: 20
               red: 0
             grid_options: {columns: 6, rows: 3}
-          # Set max: to your car's realistic full-charge range in km.
+          # Set max: to your car's realistic full-charge range, in the unit the
+          # sensor shows.
           - type: gauge
             entity: sensor.my_geely_ex5_electric_range
             name: Range
@@ -736,9 +737,10 @@ views:
               {%- set e = states('sensor.my_geely_ex5_mileage_on_battery') | float(0) %}
               {%- set f = states('sensor.my_geely_ex5_mileage_on_fuel') | float(0) %}
               {%- set total = e + f %}
+              {%- set u = state_attr('sensor.my_geely_ex5_mileage_on_battery', 'unit_of_measurement') or 'km' %}
               {%- if total > 0 %}
               ## {{ (100 * e / total) | round(0) }} % electric
-              {{ e | round(1) }} km on battery, {{ f | round(1) }} km on petrol, over {{ total | round(1) }} km total.
+              {{ e | round(1) }} {{ u }} on battery, {{ f | round(1) }} {{ u }} on petrol, over {{ total | round(1) }} {{ u }} total.
               {%- else %}
               ## -- % electric
               No distance recorded yet.

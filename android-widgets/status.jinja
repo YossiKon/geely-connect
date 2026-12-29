@@ -4,7 +4,9 @@
     Text size 12-14 fits a 4x2 widget. -#}
 {%- set lock = states('lock.my_geely_ex5_doors') -%}
 {%- set batt = 'sensor.my_geely_ex5_battery' -%}
-{%- set rng = 'sensor.my_geely_ex5_electric_range' -%}
+{#- Both halves together on a hybrid. No other car has that sensor. -#}
+{%- set rng = 'sensor.my_geely_ex5_combined_range' -%}
+{%- if not has_value(rng) -%}{%- set rng = 'sensor.my_geely_ex5_electric_range' -%}{%- endif -%}
 {%- set conn = states('sensor.my_geely_ex5_charger_connection') | lower -%}
 {%- set done = 'sensor.my_geely_ex5_charge_complete' -%}
 
@@ -14,7 +16,7 @@
     'open': '🔓 Open', 'opening': 'Opening…'}.get(lock, '🔒? unknown') -%}
 <b>{{ lock_txt }}</b>
 {%- if has_value(batt) %} · {{ states(batt) | float(0) | round | int }}%{% endif -%}
-{%- if has_value(rng) %} · {{ states(rng) | float(0) | round | int }} km{% endif %}<br>
+{%- if has_value(rng) %} · {{ states(rng) | float(0) | round | int }} {{ state_attr(rng, 'unit_of_measurement') or 'km' }}{% endif %}<br>
 
 {#- Line 2: charging. as_timestamp with a 0 default, then test the number -
     has_value() only rules out unknown, it cannot promise the string parses,

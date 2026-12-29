@@ -36,9 +36,15 @@
   {%- elif mins % 60 == 0 -%}{{ mins // 60 }}h
   {%- else -%}{{ mins // 60 }}h {{ mins % 60 }}m{%- endif -%}
 {%- endmacro -%}
+{#- ---- shared: a distance, in the unit its sensor shows - km or mi --- -#}
+{%- macro far(eid) -%}
+  {{ states(eid) | float(0) | round | int }} {{ state_attr(eid, 'unit_of_measurement') or 'km' }}
+{%- endmacro -%}
 
 {%- set batt = 'sensor.my_geely_ex5_battery' -%}
-{%- set rng = 'sensor.my_geely_ex5_electric_range' -%}
+{#- Both halves together on a hybrid. No other car has that sensor. -#}
+{%- set rng = 'sensor.my_geely_ex5_combined_range' -%}
+{%- if not has_value(rng) -%}{%- set rng = 'sensor.my_geely_ex5_electric_range' -%}{%- endif -%}
 {%- set conn = states('sensor.my_geely_ex5_charger_connection') | lower -%}
 {%- set lock = states('lock.my_geely_ex5_doors') -%}
 
@@ -48,7 +54,7 @@
     'open': '🔓 Open', 'opening': 'Opening…'}.get(lock, '🔒❓ Lock unknown') -%}
 <b>{{ lock_txt }}</b>
 {%- if has_value(batt) %} · <b>{{ states(batt) | float(0) | round | int }}%</b>{% endif -%}
-{%- if has_value(rng) %} · {{ states(rng) | float(0) | round | int }} km{% endif %}<br>
+{%- if has_value(rng) %} · {{ far(rng) }}{% endif %}<br>
 
 {#- ================= SECTION 2 - charge bar ======================== -#}
 {%- if has_value(batt) -%}
@@ -168,6 +174,6 @@
 {%- else -%}
   no update time
 {%- endif -%}
-{%- if has_value('sensor.my_geely_ex5_total_mileage') %} · {{ states('sensor.my_geely_ex5_total_mileage') | float(0) | round | int }} km total{% endif -%}
+{%- if has_value('sensor.my_geely_ex5_total_mileage') %} · {{ far('sensor.my_geely_ex5_total_mileage') }} total{% endif -%}
 {%- if is_state('binary_sensor.my_geely_ex5_connected', 'off') %} · ⚠️ offline{% endif -%}
 </i>

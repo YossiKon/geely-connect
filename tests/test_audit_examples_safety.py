@@ -11,6 +11,7 @@ from datetime import timedelta
 from pathlib import Path
 import tempfile
 import time
+from types import SimpleNamespace
 
 from conftest import have_homeassistant
 from run import skip
@@ -170,6 +171,108 @@ def test_no_widget_calls_a_car_with_its_windows_or_sunroof_open_shut():
     assert "</b> driver door, windows, sunroof" in shown["both and a door", "attention"]
     for case, count in (("windows", 1), ("sunroof", 1), ("both and a door", 3)):
         assert f"\u26a0\ufe0f{count}" in shown[case, "one-line"], (case, shown[case, "one-line"])
+
+
+def _shipped_templates(*words):
+    """(file, template) for each text of the automations, the blueprints and
+    the dashboards that reads one of these entities."""
+    from homeassistant.util.yaml import loader
+
+    def strings(node):
+        if isinstance(node, dict):
+            node = list(node.values())
+        if isinstance(node, (list, tuple)):
+            return [s for x in node for s in strings(x)]
+        return [node] if isinstance(node, str) else []
+
+    for path in sorted(p for folder in ("automations", "blueprints", "dashboards")
+                       for p in (ROOT / folder).rglob("*.yaml")):
+        for text in strings(loader.load_yaml(str(path))):
+            if "{{" in text and any(w in text for w in words):
+                # %-I, an hour with no 0 before it, is unknown to Windows.
+                yield path.name, text.replace("%-I", "%I")
+
+
+def test_a_distance_is_said_in_the_unit_its_sensor_shows():
+    """Home Assistant hands out a sensor's state in the unit its owner chose,
+    and every example wrote "km" after the number. In a home that reads miles
+    a car with 155 of them left had "155 km left", which is 96 miles."""
+    async def check(hass):
+        from homeassistant.helpers import entity_registry as er
+        from homeassistant.helpers.template import Template
+        # A state said with its unit is rounded as its entity's settings have
+        # it, and these are states with no entity.
+        hass.data[er.DATA_REGISTRY] = SimpleNamespace(async_get=lambda entity_id: None)
+        _normal_states(hass)
+        for short, value in (("sensor.electric_range", "155"), ("sensor.total_mileage", "2887"),
+                             ("sensor.distance_to_service", "-120"),
+                             ("sensor.mileage_on_battery", "2000"),
+                             ("sensor.mileage_on_fuel", "887"), ("sensor.fuel_range", "401")):
+            _set(hass, short, value, {"unit_of_measurement": "mi"})
+        _set(hass, "sensor.charging_power", "6.8", {"unit_of_measurement": "kW"})
+        _set(hass, "sensor.charge_complete", _ago(hours=-1))
+        said = [(path.name, Template(path.read_text(encoding="utf-8"), hass))
+                for path in sorted((ROOT / "android-widgets").glob("*.jinja"))]
+        said += [(name, Template(text, hass)) for name, text in _shipped_templates(
+            "ex5_electric_range", "ex5_distance_to_service", "ex5_mileage_on_battery",
+            "ex5_charging_power",
+            "range_entity) }", "range_entity, ")]
+        return [(name, t.async_render(parse_result=False, variables={
+            "range_entity": f"sensor.{PREFIX}_electric_range", "batt_now": 61})) for name, t in said]
+
+    # Without the conditions, which say nothing to anyone.
+    said = [(name, text) for name, text in _hass_run(check) if text not in ("True", "False")]
+    assert len(said) >= 16, [name for name, _ in said]
+    for name, text in said:
+        assert "km" not in text, (name, text)
+        assert any(w in text for w in ("155 mi", "155mi", "120 mi overdue",
+                                       "2000.0 mi on battery", " 6.8 kW")), (name, text)
+    everything = " ".join(text for _, text in said)
+    for words in ("2887 mi total", "120 mi overdue", "+ 401 mi fuel", "887.0 mi on petrol",
+                  "over 2887.0 mi total", " 6.8 kW"):
+        assert words in everything, words
+
+
+def test_no_example_writes_a_unit_after_a_reading_itself():
+    import re
+    seen = 0
+    for path in sorted(p for folder in ("android-widgets", "automations", "blueprints", "dashboards")
+                       for p in (ROOT / folder).rglob("*") if p.suffix in (".yaml", ".jinja")):
+        source = re.sub(r"\{#[\s\S]*?#\}|(?m:^\s*#.*$)", "", path.read_text(encoding="utf-8"))
+        seen += source.count("{{")
+        found = re.findall(r"\}\}\s*(?:km|mi|miles|kW|bar|psi|kPa)\b.*|' (?:km|mi)\b.*", source)
+        assert not found, (path.name, found)
+    assert seen > 100, seen
+
+
+def test_a_hybrid_s_range_is_what_it_can_go_on_both():
+    """A Starray with 2 km left in its battery and 641 in its tank read "2 km"
+    on the home screen, where the cards said 643. The battery's own widget
+    keeps to the battery, and says so. A sensor with no unit is one in km."""
+    async def check(hass):
+        from homeassistant.helpers.template import Template
+        shown = {}
+        for case, combined in (("electric", None), ("hybrid", "643"), ("half known", "unknown"),
+                               ("no unit", "643")):
+            _normal_states(hass)
+            km = {} if case == "no unit" else {"unit_of_measurement": "km"}
+            _set(hass, "sensor.electric_range", "2" if combined else "247", km)
+            if combined:
+                _set(hass, "sensor.combined_range", combined, km)
+            for name in ("all-in-one", "status", "one-line", "battery"):
+                source = (ROOT / f"android-widgets/{name}.jinja").read_text(encoding="utf-8")
+                shown[case, name] = Template(source, hass).async_render(parse_result=False)
+        return shown
+
+    shown = _hass_run(check)
+    for name, gap in (("all-in-one", " "), ("status", " "), ("one-line", "")):
+        assert f" 247{gap}km" in shown["electric", name], shown["electric", name]
+        assert f" 643{gap}km" in shown["hybrid", name], shown["hybrid", name]
+        assert f" 643{gap}km" in shown["no unit", name], shown["no unit", name]
+        assert f" 2{gap}km" in shown["half known", name], shown["half known", name]
+    assert "247 km left" in shown["electric", "battery"], shown["electric", "battery"]
+    for case in ("hybrid", "no unit"):
+        assert "2 km on battery" in shown[case, "battery"], shown[case, "battery"]
 
 
 def test_any_section_of_the_all_in_one_widget_can_be_left_out():

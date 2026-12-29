@@ -248,7 +248,8 @@
     Reminds you when the next service is close, by time or by distance.
   mode: single
   triggers:
-    # TUNE: how much warning you want.
+    # TUNE: how much warning you want. The distance is in the unit your sensor
+    # shows, km or miles; it is in the weekly re-check below as well.
     - trigger: numeric_state
       entity_id: sensor.my_geely_ex5_days_to_service
       below: 30
@@ -302,7 +303,8 @@
           {%- endif -%}
           {%- if has_value('sensor.my_geely_ex5_distance_to_service') -%}
           {%- set k = states('sensor.my_geely_ex5_distance_to_service') | float(0) -%}
-          {%- set ns.parts = ns.parts + [(k | abs | round | int) ~ (' km overdue' if k < 0 else ' km')] -%}
+          {%- set unit = state_attr('sensor.my_geely_ex5_distance_to_service', 'unit_of_measurement') or 'km' -%}
+          {%- set ns.parts = ns.parts + [(k | abs | round | int) ~ ' ' ~ unit ~ (' overdue' if k < 0 else '')] -%}
           {%- endif -%}
           Next service: {{ ns.parts | join(' / ') }}.
           Time to book an appointment.

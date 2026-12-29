@@ -9,7 +9,7 @@
       batt_min      traction battery %
       v12_min       12V battery %
       svc_days      warn when service is this close
-      svc_km        ...or this close in km
+      svc_distance  ...or this close, in the unit your sensor shows (km or mi)
 
     Two checks, both off - turn on what you want:
       check_readings          true lists a door, trunk, hood, window, lock,
@@ -27,7 +27,7 @@
 {%- set batt_min = 20 -%}
 {%- set v12_min = 60 -%}
 {%- set svc_days = 30 -%}
-{%- set svc_km = 1000 -%}
+{%- set svc_distance = 1000 -%}
 {%- set check_readings = false -%}
 {%- set optional_readings = [] -%}
 {%- set report_max_age_seconds = 0 -%}
@@ -138,8 +138,9 @@
 {%- endif -%}
 {%- if has_value('sensor.my_geely_ex5_distance_to_service') -%}
   {%- set k = states('sensor.my_geely_ex5_distance_to_service') | float(99999) -%}
-  {%- if k < svc_km -%}
-    {%- set ns2.svc = ns2.svc + [((k | abs | round | int) ~ ' km overdue') if k < 0 else ((k | round | int) ~ ' km')] -%}
+  {%- if k < svc_distance -%}
+    {%- set unit = state_attr('sensor.my_geely_ex5_distance_to_service', 'unit_of_measurement') or 'km' -%}
+    {%- set ns2.svc = ns2.svc + [(k | abs | round | int) ~ ' ' ~ unit ~ (' overdue' if k < 0 else '')] -%}
   {%- endif -%}
 {%- endif -%}
 {%- if ns2.svc -%}
