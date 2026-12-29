@@ -128,6 +128,50 @@ def _later(hass, seconds, short, value):
 
 # ------------------------------------------------------------------ widget
 
+def test_no_widget_calls_a_car_with_its_windows_or_sunroof_open_shut():
+    """All four looked at the doors, the trunk and the hood alone: a real EX2's
+    report with all four windows down read "All shut", and a Starray's with
+    its sunroof open the same."""
+    async def check(hass):
+        from homeassistant.helpers.template import Template
+        shown = {}
+        for case, states in (
+                ("shut", {}),
+                ("windows", {"cover.all_windows": "open"}),
+                ("sunroof", {"cover.sunroof": "open"}),
+                ("both and a door", {"cover.all_windows": "open", "cover.sunroof": "open",
+                                     "binary_sensor.door_driver": "on"}),
+                ("no sunroof", {"cover.sunroof": "unknown"}),
+                ("windows not given", {"cover.all_windows": "unknown"}),
+                ("no doors given", {f"binary_sensor.{x}": "unknown" for x in (
+                    "door_driver", "door_passenger", "door_rear_left", "door_rear_right",
+                    "trunk", "hood")})):
+            _normal_states(hass)
+            for short, value in states.items():
+                _set(hass, short, value)
+            for name in ("all-in-one", "status", "attention", "one-line"):
+                source = (ROOT / f"android-widgets/{name}.jinja").read_text(encoding="utf-8")
+                shown[case, name] = Template(source, hass).async_render(parse_result=False)
+        return shown
+
+    shown = _hass_run(check)
+    for name in ("all-in-one", "status"):
+        assert "All shut" in shown["shut", name] and "All shut" in shown["no sunroof", name]
+        assert "Open: windows</b>" in shown["windows", name], shown["windows", name]
+        assert "Open: sunroof</b>" in shown["sunroof", name], shown["sunroof", name]
+        assert "Open: driver door, windows, sunroof</b>" in shown["both and a door", name]
+        assert "Everything reporting is shut" in shown["windows not given", name]
+        assert "No door sensors reporting" in shown["no doors given", name]
+    for case in ("shut", "no sunroof", "windows not given"):
+        assert "All good" in shown[case, "attention"], (case, shown[case, "attention"])
+        assert "\u26a0" not in shown[case, "one-line"], (case, shown[case, "one-line"])
+    assert "</b> windows" in shown["windows", "attention"], shown["windows", "attention"]
+    assert "</b> sunroof" in shown["sunroof", "attention"]
+    assert "</b> driver door, windows, sunroof" in shown["both and a door", "attention"]
+    for case, count in (("windows", 1), ("sunroof", 1), ("both and a door", 3)):
+        assert f"\u26a0\ufe0f{count}" in shown[case, "one-line"], (case, shown[case, "one-line"])
+
+
 def test_a_default_widget_shows_the_tick_wherever_it_did_before():
     """#118 review: locking/unlocking after a command from HA, a trim with no
     battery, lock or hood reading, a sleeping TPMS and an old report all left

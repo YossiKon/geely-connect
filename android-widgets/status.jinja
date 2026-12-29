@@ -46,16 +46,23 @@
   'binary_sensor.my_geely_ex5_door_rear_right': 'rear right',
   'binary_sensor.my_geely_ex5_trunk': 'trunk',
   'binary_sensor.my_geely_ex5_hood': 'hood'} -%}
+{#- Covers: open or closed, not on or off. -#}
+{%- set windows = 'cover.my_geely_ex5_all_windows' -%}
+{%- set covers = {windows: 'windows', 'cover.my_geely_ex5_sunroof': 'sunroof'} -%}
 {%- set ns = namespace(open=[], quiet=0) -%}
 {%- for eid, label in openings.items() -%}
   {%- if is_state(eid, 'on') -%}{%- set ns.open = ns.open + [label] -%}
   {%- elif not has_value(eid) -%}{%- set ns.quiet = ns.quiet + 1 -%}{%- endif -%}
 {%- endfor -%}
+{%- for eid, label in covers.items() if is_state(eid, 'open') -%}
+  {%- set ns.open = ns.open + [label] -%}
+{%- endfor -%}
 {%- if ns.open -%}
   <b>⚠️ Open: {{ ns.open | join(', ') }}</b>
 {%- elif ns.quiet == openings | count -%}
   No door sensors reporting
-{%- elif ns.quiet -%}
+{%- elif ns.quiet or not has_value(windows) -%}
+  {#- A sunroof with no reading is not mentioned: not every car has one. -#}
   Everything reporting is shut
 {%- else -%}
   ✅ All shut

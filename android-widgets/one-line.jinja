@@ -15,8 +15,10 @@
   'binary_sensor.my_geely_ex5_door_rear_left',
   'binary_sensor.my_geely_ex5_door_rear_right',
   'binary_sensor.my_geely_ex5_trunk',
-  'binary_sensor.my_geely_ex5_hood')
-  | selectattr('state', 'eq', 'on') | list | count -%}
+  'binary_sensor.my_geely_ex5_hood',
+  'cover.my_geely_ex5_all_windows',
+  'cover.my_geely_ex5_sunroof')
+  | selectattr('state', 'in', ['on', 'open']) | list | count -%}
 {{ lock_icon }}
 {%- if open_now %} ⚠️{{ open_now }}{% endif %}
 {%- if has_value(batt) %} {{ states(batt) | float(0) | round | int }}%{% else %} ?%{% endif %}

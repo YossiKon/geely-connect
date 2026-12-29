@@ -29,6 +29,9 @@ account.
    **Add widget** (**Update widget** when you are changing one already on
    the home screen).
 
+A template you have pasted does not follow an update. To take a newer one, note
+the numbers you changed, paste the file again and replace the suffix again.
+
 ## Making it actually do something
 
 **A Template widget only displays** - that is a limit of the companion app, not
