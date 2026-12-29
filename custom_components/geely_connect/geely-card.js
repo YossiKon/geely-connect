@@ -1022,8 +1022,28 @@
 
   const ACCENT = "var(--geely-accent, #2fd6a4)";
   const AMBER = "var(--geely-warn, #e8a13a)";
-  const ON_TEXT = `color-mix(in srgb, ${ACCENT} 76%, var(--primary-text-color, #1c1c1e))`;
-  const WARN_TEXT = `color-mix(in srgb, ${AMBER} 76%, var(--primary-text-color, #1c1c1e))`;
+  /* The accent, the amber and the red as words rather than marks. Bare, they
+   * are 1.9, 2.2 and 3 to 1 on a white card, where WCAG asks 4.5 of words this
+   * small, so BASE_CSS draws them toward the theme's own text colour: half way
+   * on a light theme, and a quarter on a dark one, as the lit buttons were. */
+  const ON_TEXT = "var(--geely-on)";
+  const WARN_TEXT = "var(--geely-look)";
+  const BAD_TEXT = "var(--geely-bad)";
+  const inked = (colour, keep) =>
+    `color-mix(in srgb, ${colour} ${keep}%, var(--primary-text-color, #1c1c1e))`;
+  /* Which theme a text lies on, by the colour the page gives it, and not by
+   * Home Assistant's own flag (hass.themes.darkMode), which is false of a dark
+   * theme whose file names no modes, as many an older one's does not. A view
+   * can wear a theme of its own as well. */
+  const _textColour = (el) => (el ? getComputedStyle(el).color : "");
+  const _isBright = (css) => {
+    // As browsers write one: rgb(0-255), color(space 0-1), oklab and oklch by
+    // a lightness of 0-1, lab and lch of 0-100. Anything else is not bright.
+    const n = (css.replace(/^color\(\S+/, "color(").match(/-?[\d.]+(?:e[-+]?\d+)?/g) || []).map(Number);
+    const mean = .2126 * n[0] + .7152 * n[1] + .0722 * n[2];
+    return (/^rgb/.test(css) ? mean / 255 : /^color/.test(css) ? mean
+      : /^ok/.test(css) ? n[0] : /^l(ab|ch)/.test(css) ? n[0] / 100 : 0) > .5;
+  };
 
   /* ------------------------------------------------------------ helpers -- */
 
@@ -1573,6 +1593,20 @@
 
   const BASE_CSS = `
     :host { display: block; }
+    /* Words in a colour (ON_TEXT and the two after it). \`dark\` is the
+     * card's (_readTone); a <dialog> is the windows menu, outside it. The
+     * first line is for a browser without color-mix() - Chromium has it from
+     * 111, Firefox from 113, Safari from 16.2: a colour it cannot work out is
+     * none, and a text of the drawing that has none is not drawn. */
+    :host, dialog { --geely-on: var(--primary-text-color, #1c1c1e);
+      --geely-look: var(--primary-text-color, #1c1c1e); --geely-bad: #ff5a60; }
+    @supports (color: color-mix(in srgb, red, blue)) {
+      :host, dialog { --geely-on: ${inked(ACCENT, 50)};
+        --geely-look: ${inked(AMBER, 50)};
+        --geely-bad: ${inked("#ff4a51", 72)}; }
+      :host([dark]), dialog[dark] { --geely-on: ${inked(ACCENT, 76)};
+        --geely-look: ${inked(AMBER, 76)}; }
+    }
     * { box-sizing: border-box; margin: 0; }
     .shell {
       position: relative; overflow: hidden;
@@ -1790,7 +1824,7 @@
       border-radius: 12px;
       border: 1px solid color-mix(in srgb, ${AMBER} 40%, transparent);
       background: color-mix(in srgb, ${AMBER} 12%, transparent);
-      color: ${AMBER};
+      color: ${WARN_TEXT};
     }
     .driving svg { width: 20px; height: 20px; flex: none; }
     .driving span {
@@ -1800,7 +1834,7 @@
     }
     .driving b {
       font-size: 10px; font-weight: 700; letter-spacing: .18em;
-      text-transform: uppercase; color: ${AMBER};
+      text-transform: uppercase; color: ${WARN_TEXT};
     }
     /* Every disabled control reads the same, whichever class the card used. */
     .blocked { opacity: .35 !important; pointer-events: none; filter: saturate(.4); }
@@ -2050,11 +2084,11 @@
     .tv-val { font-size: 21px; font-weight: 600; fill: var(--primary-text-color);
               font-variant-numeric: tabular-nums; }
     .tv-lab { font-size: 12.5px; letter-spacing: .1em; fill: var(--secondary-text-color); }
-    .tv-val.low, .tv-lab.low { fill: ${AMBER}; }
-    .tv-val.flat, .tv-lab.flat { fill: #ff5a60; }
+    .tv-val.low, .tv-lab.low { fill: ${WARN_TEXT}; }
+    .tv-val.flat, .tv-lab.flat { fill: ${BAD_TEXT}; }
     .tv-val.low, .tv-val.flat { animation: geely-blink 1.4s ease infinite; }
     .tv-stat { font-size: 17px; font-weight: 700; fill: var(--primary-text-color); }
-    .tv-lab.onbody { fill: #6b7280; }
+    .tv-lab.onbody { fill: #5b6370; }
     .tv-stat.onbody { fill: #3a4149; }
     .tv-stat.open.onbody { fill: #b97a14; }
     .tv-stat.open { fill: ${AMBER}; font-weight: 600; animation: geely-blink 1.4s ease infinite; }
@@ -2183,6 +2217,10 @@
      * state changed (an update with nothing new draws nothing). */
     connectedCallback() {
       this._watchSize(true);
+      // And a frame later: Home Assistant puts a view back first, and the
+      // theme of its own on it after.
+      this._readTone();
+      requestAnimationFrame(() => this._readTone());
       // A drawing made off the page could not measure its rows (_fitActions).
       // A card drawn again here measures them as it draws; any other card
       // measures them now. Either way the first frame painted has them
@@ -2382,6 +2420,10 @@
 
     set hass(hass) {
       this._hass = hass;
+      if (hass && hass.themes !== this._themes) {
+        this._themes = hass.themes;
+        requestAnimationFrame(() => this._readTone());     // once the page wears it
+      }
       // An open pop-up is a full card of its own and draws entities this one
       // never watches - seats, covers, most switches - so it is fed every update,
       // before the check below can skip this card's own render. Fed only on a
@@ -2590,6 +2632,7 @@
         this._render();
         this._wirePhoto();
         this._wireExpand();
+        this._readTone();
         this._fitActions();
       } catch (err) {
         this.shadowRoot.innerHTML = `<style>${BASE_CSS}</style>
@@ -2597,6 +2640,14 @@
           <p style="margin-top:8px;font-size:12px">${esc(this._t("status.render_failed",
             "Render failed: {error}", { error: err && err.message }))}</p></div>`;
       }
+    }
+
+    /* The styles go by it (BASE_CSS). Looked at after each drawing, when the
+     * card comes on the page and when Home Assistant changes its theme. Off
+     * the page a card has no colours yet. */
+    _readTone() {
+      const css = _textColour(this.shadowRoot.querySelector(".shell"));
+      if (css) this.toggleAttribute("dark", _isBright(css));
     }
 
     _detectPrefix(hass) {
@@ -4555,6 +4606,8 @@
         if (this._windowsMenu === dlg) this._windowsMenu = null;
       });
       document.body.appendChild(dlg);
+      // Of the page's theme there, not of the view's the card is in.
+      dlg.toggleAttribute("dark", _isBright(_textColour(panel)));
       this._windowsMenu = dlg;
       this._applyGate();
       _showModalUnfocused(dlg);
@@ -4909,7 +4962,7 @@
         .dot { width:6px; height:6px; border-radius:50%; background:${ACCENT}; }
         .dot.off { background:${AMBER}; }
         .status { font-size:12px; color: var(--secondary-text-color); margin-top:3px; }
-        .status.charging { color:${ACCENT}; font-weight:600; }
+        .status.charging { color:${ON_TEXT}; font-weight:600; }
         .hero { display:flex; align-items:center; gap:14px; margin:8px 0 2px; }
         .hero .n { font-size:44px; }
         .hero .u { font-size:13px; color: var(--secondary-text-color); margin-left:3px; }
@@ -5025,7 +5078,7 @@
         .dot { width:6px; height:6px; border-radius:50%; background:${ACCENT}; }
         .dot.off { background:${AMBER}; }
         .status { font-size:12px; color: var(--secondary-text-color); margin-top:3px; }
-        .status.charging { color:${ACCENT}; }
+        .status.charging { color:${ON_TEXT}; }
         .hero { display:flex; align-items:flex-end; gap:16px; margin:14px 0 6px; }
         .hero .n { font-size:62px; }
         .hero .u { font-size:15px; color: var(--secondary-text-color); margin-left:4px; }
@@ -5051,8 +5104,8 @@
         /* Wider, a grid whose readings do not fit two to a row (_fitActions). */
         .grid.single { grid-template-columns:minmax(0,1fr); }
         .grid.single .row b { overflow:hidden; text-overflow:ellipsis; }
-        .row.accent b { color:${ACCENT}; }
-        .row.warn b { color:${AMBER}; }
+        .row.accent b { color:${ON_TEXT}; }
+        .row.warn b { color:${WARN_TEXT}; }
         .tires { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; text-align:center; }
         .tires .t { border:1px solid var(--divider-color, rgba(120,130,140,.2));
                     border-radius:12px; padding:8px 4px 6px; }
@@ -5220,8 +5273,8 @@
         /* Cut short at the line's own end, not at the page's. */
         .status > bdi { display:block; width:fit-content; max-width:100%;
                         overflow:hidden; text-overflow:ellipsis; }
-        .status.charging { color:${ACCENT}; }
-        .status.warn { color:${AMBER}; }
+        .status.charging { color:${ON_TEXT}; }
+        .status.warn { color:${WARN_TEXT}; }
         .actions { display:flex; gap:6px; flex:none; }
         .act { width:44px; padding:8px 0 7px; border-radius:12px; }
         .act span { display:none; }
@@ -5346,8 +5399,8 @@
         .mid .n { font-size:34px; }
         .mid .u { font-size:12px; color: var(--secondary-text-color); margin-left:2px; }
         .status { font-size:11px; color: var(--secondary-text-color); margin-top:1px; }
-        .status.charging { color:${ACCENT}; }
-        .status.warn { color:${AMBER}; }
+        .status.charging { color:${ON_TEXT}; }
+        .status.warn { color:${WARN_TEXT}; }
         .actions { display:flex; gap:6px; margin-top:10px; }
         .act { flex:1; padding:8px 0 7px; border-radius:12px; }
         .act span { display:none; }
@@ -5618,9 +5671,9 @@
         .dot { width:6px; height:6px; border-radius:50%; background:${ACCENT}; }
         .dot.off { background:${AMBER}; }
         .status { font-size:12px; color: var(--secondary-text-color); margin-top:3px; }
-        .status.charging { color:${ACCENT}; }
-        .status.warn { color:${AMBER}; }
-        .status.danger { color:#ff6b70; }
+        .status.charging { color:${ON_TEXT}; }
+        .status.warn { color:${WARN_TEXT}; }
+        .status.danger { color:${BAD_TEXT}; }
         .hero { display:flex; align-items:flex-end; gap:16px; margin:12px 0 6px; }
         .hero .n { font-size:46px; }
         .hero .u { font-size:14px; color: var(--secondary-text-color); margin-left:4px; }
@@ -5646,8 +5699,8 @@
         /* Wider, a grid whose readings do not fit two to a row (_fitActions). */
         .grid.single { grid-template-columns:minmax(0,1fr); }
         .grid.single .row b { overflow:hidden; text-overflow:ellipsis; }
-        .row.accent b { color:${ACCENT}; }
-        .row.warn b { color:${AMBER}; }
+        .row.accent b { color:${ON_TEXT}; }
+        .row.warn b { color:${WARN_TEXT}; }
         .sec { margin-top:2px; }
         .footer { display:flex; justify-content:space-between; margin-top:10px; }
         .footer .micro { letter-spacing:.1em; }
@@ -5741,7 +5794,7 @@
   window.addEventListener("geely-car-3d", (ev) => {
     if (Car3D || typeof ev.detail !== "function") return;
     Car3D = ev.detail({ GeelyCardTop, BASE_CSS, NOT_SENT, CONFIRM_GAP_MS, STR, ICONS,
-      ACCENT, AMBER, ON_TEXT, WARN_TEXT, NUM, OK, UNIT, esc, icon });
+      ACCENT, AMBER, ON_TEXT, WARN_TEXT, BAD_TEXT, NUM, OK, UNIT, esc, icon });
   });
   const loadCar3D = () => {
     if (Car3D) return Promise.resolve();

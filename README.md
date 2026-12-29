@@ -376,7 +376,8 @@ resources only when it loads
   shows "No Geely vehicle found".
 - **Colours with meaning.** The accent is teal while charging and amber when
   something needs a look; the `--geely-accent` and `--geely-warn` theme
-  variables override both.
+  variables override both. Words in either are drawn darker on a light theme,
+  where the colours themselves are too pale to read.
 - **Your language.** Every label follows Home Assistant's UI language (English,
   Thai, Italian, Bulgarian, Brazilian Portuguese and Hebrew today; Home Assistant's
   Portuguese from Portugal gets the Brazilian wording too) and falls back to

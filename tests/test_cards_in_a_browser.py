@@ -5675,6 +5675,241 @@ def test_the_active_label_darkens_on_a_light_theme_and_stays_bright_on_a_dark_on
     assert on_light[1] > on_light[0] and on_light[1] > on_light[2], on_light
 
 
+# The words of a card that are under 4.5 to 1 with what is behind them, WCAG's
+# least for text this small. Left out: the theme's own greys, which are not the
+# card's to choose; a control that is off, greyed on purpose and exempt there;
+# and the words on the drawing of the car, which do not lie on the card.
+_PALE_WORDS = r"""window.paleWords = (el) => {
+    const rgba = (c) => {
+        const n = c.match(/[\d.]+(?:e[-+]?\d+)?/g).map(Number), by = c.startsWith("color(") ? 255 : 1;
+        return [n[0] * by, n[1] * by, n[2] * by, n.length > 3 ? n[3] : 1];
+    };
+    const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+    const light = (c) => c.slice(0, 3).map((v) => v / 255)
+        .map((v) => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+        .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+    const up = (n) => n.assignedSlot || n.parentElement || n.getRootNode().host || null;
+    const behind = (n) => {
+        const layers = [];
+        for (let e = n; e; e = up(e)) layers.push(rgba(getComputedStyle(e).backgroundColor));
+        return layers.reverse().reduce((under, top) => over(top, under), [255, 255, 255, 1]);
+    };
+    const pale = [];
+    const walk = document.createTreeWalker(el.shadowRoot, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+        const text = walk.currentNode.data.trim(), n = walk.currentNode.parentElement;
+        if (!text || !n.getClientRects().length || n.closest("style, .onbody, .onglass, .blocked, [disabled]")) continue;
+        const own = getComputedStyle(n), paper = behind(n);
+        const ink = over(rgba(n.closest("svg") ? own.fill : own.color), paper);
+        if (Math.max(...ink.slice(0, 3)) - Math.min(...ink.slice(0, 3)) < 4) continue;
+        const [a, b] = [light(ink), light(paper)].sort((x, y) => y - x);
+        const ratio = Math.round((a + .05) / (b + .05) * 100) / 100;
+        if (ratio < 4.5) pale.push([text, ratio]);
+    }
+    return pale;
+};"""
+
+# What puts words in a colour on the cards: one car for each, with the states
+# mkHass has no word for and the card's options.
+_ON_CHARGE = {"sensor.car_charger_connection": "Charging",
+              "sensor.car_charging_power": ["6.8", {"unit_of_measurement": "kW"}]}
+_COLOURED_CARS = {
+    "charging": ({"climate": "heat_cool", "seats": {"heatDriver": "Low"}, "charging": "on"},
+                 _ON_CHARGE, {}),
+    "counting": ({}, _ON_CHARGE, {"charging_countdown": True}),
+    "driving": ({"speed": "62"}, {}, {}),
+    "open": ({"driverDoor": "on", "covers": {"windows": "open", "windowsPos": 40}},
+             {"lock.car_doors": "unlocked"}, {}),
+    "tires": ({"tires": ["90", "240", "185", "260"], "service": {"days": 5, "km": 200}}, {}, {}),
+    "a low tire": ({"tires": ["230", "240", "185", "260"]}, {}, {}),
+}
+
+
+def test_words_in_a_colour_can_be_read_on_a_light_theme():
+    """The accent is 1.9 to 1 on white and the amber 2.2, and "Charging", the
+    DRIVING of the banner, "Tire pressure low" and "1 open" were written in
+    them as they are. The label of a lit button, mixed a little with the
+    theme's text, came to 2.7. Both of Home Assistant's light themes, today's
+    text colour and the paler one it had until 2025, over every card."""
+    script = """([source, tags, cars]) => {
+        (0, eval)(source);
+        const found = {};
+        for (const ink of ["#141414", "#212121"]) for (const tag of tags) for (const name in cars) {
+            const [opts, states, cfg] = cars[name];
+            const el = document.createElement(tag);
+            el.style.cssText = `display:block;width:420px;--primary-text-color:${ink};`
+                + "--secondary-text-color:#5e5e5e;--card-background-color:#fff";
+            document.body.appendChild(el);
+            el.setConfig(cfg);
+            const hass = window.mkHass(opts);
+            for (const id in states) {
+                const [state, attributes] = [].concat(states[id]);
+                hass.states[id] = { entity_id: id, state, attributes: attributes || {} };
+            }
+            el.hass = hass;
+            const add = (when) => window.paleWords(el).forEach((w) =>
+                (found[`${ink} ${tag} ${name}${when}`] = found[`${ink} ${tag} ${name}${when}`] || []).push(w));
+            add("");
+            // The first of two taps: "sure?", in amber on amber.
+            if (name === "tires") { el._onAction("unlock"); add(" asked"); }
+            el.remove();
+        }
+        return found;
+    }"""
+    got = _evaluate(script, arg=[_PALE_WORDS, list(CARD_TAGS), _COLOURED_CARS], context={
+        "viewport": {"width": 460, "height": 1600}})
+    assert got == {}, got
+
+
+def test_the_captions_on_the_cars_body_can_be_read():
+    """HOOD and BOOT lie on the paint, which no theme changes: the silver of
+    the drawing at its darkest under them, (234, 237, 240)."""
+    fill = _rgb(_mount("geely-card-top",
+                       "getComputedStyle(el.shadowRoot.querySelector('.tv-lab.onbody')).fill"))
+
+    def light(rgb):
+        return sum(share * (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4)
+                   for share, v in zip((.2126, .7152, .0722), (c / 255 for c in rgb)))
+
+    ratio = (light((234, 237, 240)) + .05) / (light(fill) + .05)
+    assert ratio >= 4.5, (fill, round(ratio, 2))
+
+
+def test_the_check_for_pale_words_sees_the_ones_that_shipped():
+    """The accent bare on a white card, and a quarter of the way to the theme's
+    text on a lit button: what the case above would have found."""
+    got = _evaluate("""(source) => {
+        (0, eval)(source);
+        const el = document.createElement("div");
+        document.body.appendChild(el);
+        el.attachShadow({ mode: "open" }).innerHTML = `<div style="background:#fff">
+            <p style="color:#2fd6a4">Charging</p>
+            <p style="color:color-mix(in srgb, #2fd6a4 76%, #141414);
+                      background:color-mix(in srgb, #2fd6a4 16%, transparent)">Lock</p>
+            <p style="color:#5e5e5e">a grey</p>
+            <p style="color:#0a5a40">dark enough</p></div>`;
+        return window.paleWords(el);
+    }""", arg=_PALE_WORDS)
+    assert [w for w, _ in got] == ["Charging", "Lock"], got
+    assert got[0][1] < 2 and got[1][1] < 3, got
+
+
+def test_a_browser_without_color_mix_still_has_the_words():
+    """A wall tablet's WebView can be older than color-mix(). A colour made of
+    it is no colour there, and a text in the drawing then takes the drawing's,
+    which is none: a flat tire's pressure was not there to read. They are
+    written in the theme's text colour, and the red as it is."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        skip("playwright not installed")
+    with sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch(headless=True)
+        except Exception as e:                   # no browser build present
+            skip(f"chromium unavailable: {str(e)[:60]}")
+        page = browser.new_page()
+        page.set_content("<!DOCTYPE html><html><body></body></html>")
+        page.add_script_tag(content=_HASS_FACTORY)
+        source = _source(CARD)
+        assert source.count("color-mix(") > 20
+        page.add_script_tag(content=source.replace("color-mix(", "no-such-mix("))
+        got = page.evaluate("""() => {
+            const el = document.createElement("geely-card-top");
+            document.body.appendChild(el);
+            el.setConfig({});
+            const colours = (opts, ...of) => {
+                el.hass = window.mkHass(opts);
+                return of.map((q) => { const s = getComputedStyle(el.shadowRoot.querySelector(q));
+                    return q.includes("tv-") ? s.fill : s.color; });
+            };
+            return [...colours({ tires: ["90", "240", "185", "260"] }, ".tv-val.flat", ".tv-lab.flat",
+                    ".tv-val.low", ".tv-lab.low", ".status.danger", ".act.on span"),
+                ...colours({ tires: ["230", "240", "185", "260"] }, ".status.warn"),
+                ...colours({ speed: "62" }, ".driving b"),
+                // The windows menu, which stands outside its card.
+                (() => {
+                    const small = document.body.appendChild(document.createElement("geely-card-compact"));
+                    small.setConfig({});
+                    small.hass = window.mkHass({ covers: { windows: "closed" } });
+                    small._openWindowsMenu();
+                    return getComputedStyle(small._windowsMenu.querySelector("button")).color;
+                })()];
+        }""")
+        browser.close()
+    red, text = "rgb(255, 90, 96)", "rgb(28, 28, 30)"
+    assert got == [red, red, text, text, red, text, text, text, text], got
+
+
+def test_a_dark_theme_keeps_its_bright_words_and_a_change_of_theme_is_enough():
+    """What counts is the text colour the card is given: Home Assistant calls a
+    dark theme light when its file names no modes. No state moves with a change
+    of theme, so nothing is drawn anew and the styles do it alone."""
+    got = _evaluate("""async () => {
+        const page = document.documentElement.style, wear = (text) => page.setProperty("--primary-text-color", text);
+        const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const shade = (css) => {
+            const i = document.body.appendChild(document.createElement("i"));
+            i.style.color = css;
+            const out = getComputedStyle(i).color; i.remove(); return out;
+        };
+        const want = (keep, text) => shade(`color-mix(in srgb, #2fd6a4 ${keep}%, ${text})`);
+        const ink = (el, of) => getComputedStyle(el.shadowRoot.querySelector(of)).color;
+        const lock = '[data-act="lock"] span', out = [];
+        wear("#e1e1e1");
+        // Drawn before it is on the page, as Home Assistant's hui-card has it.
+        const el = document.createElement("geely-card"), hass = window.mkHass({});
+        el.setConfig({});
+        el.hass = { ...hass, themes: { darkMode: false } };
+        document.body.appendChild(el);
+        const first = el.shadowRoot.querySelector(lock);
+        out.push([ink(el, lock), want(76, "#e1e1e1")]);
+        for (const [text, keep] of [["#141414", 50], ["color(srgb .9 .9 .9)", 76], ["#212121", 50],
+                ["oklch(.9 .01 200)", 76], ["lab(10 0 0)", 50], ["lab(90 0 0)", 76], ["color(display-p3 .1 .1 .1)", 50],
+                ["color(srgb none none none)", 50], ["color(srgb 1e-7 .9 .9)", 76], ["oklab(.2 0 0)", 50]]) {
+            wear(text);
+            el.hass = { ...hass, themes: { darkMode: false } };
+            await frame();
+            out.push([ink(el, lock), want(keep, text)]);
+        }
+        const same = el.shadowRoot.querySelector(lock) === first;
+        for (const [text, keep] of [["#e1e1e1", 76], ["#141414", 50]]) {
+            wear(text);
+            el.hass = window.mkHass({ speed: "62" });
+            out.push([ink(el, ".driving b"),
+                shade(`color-mix(in srgb, #e8a13a ${keep}%, ${text})`)]);
+            // The compact card's windows menu stands outside the card.
+            const small = document.body.appendChild(document.createElement("geely-card-compact"));
+            small.setConfig({});
+            small.hass = window.mkHass({ covers: { windows: "closed" } });
+            small._openWindowsMenu();
+            out.push([getComputedStyle(small._windowsMenu.querySelector("button")).color, want(keep, text)]);
+            small.remove();
+            el.hass = hass;
+        }
+        // A view put back on the page gets its own theme only after that.
+        wear("#141414");
+        await frame();
+        el.remove();
+        document.body.appendChild(el);
+        wear("#e1e1e1");
+        await frame();
+        out.push([ink(el, lock), want(76, "#e1e1e1")]);
+        // And the menu is on the page, whatever its card's view wears.
+        const box = document.body.appendChild(document.createElement("div"));
+        box.style.setProperty("--primary-text-color", "#141414");
+        const inside = box.appendChild(document.createElement("geely-card-compact"));
+        inside.setConfig({});
+        inside.hass = window.mkHass({ covers: { windows: "closed" } });
+        inside._openWindowsMenu();
+        out.push([getComputedStyle(inside._windowsMenu.querySelector("button")).color, want(76, "#e1e1e1")]);
+        return { out, same };
+    }""")
+    for shown, want in got["out"]:
+        assert shown == want, got["out"]
+    assert got["same"] is True, "a theme change alone redrew the card"
+
+
 # ------------------------------------ #29, #30: say what the buttons really do
 
 def test_the_rapid_buttons_say_rapid():

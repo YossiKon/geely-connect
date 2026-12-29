@@ -2112,6 +2112,7 @@
   const install = (kit) => {
     const { GeelyCardTop, BASE_CSS, NOT_SENT, CONFIRM_GAP_MS, STR, ICONS } = kit;
     const { ACCENT, AMBER, ON_TEXT, WARN_TEXT, NUM, OK, UNIT, esc, icon } = kit;
+    const BAD_TEXT = kit.BAD_TEXT || "#ff5a60";        // an older geely-card.js has none (see bdi)
     for (const lang in WORDS) Object.assign(STR[lang] || (STR[lang] = {}), WORDS[lang]);
     // A line in the direction of its own words, whatever the page's, as
     // geely-card.js has it. Of this file's own: a page still running an older
@@ -2147,7 +2148,7 @@
       .c3 .status { font-size:12.5px; color:var(--secondary-text-color); margin-top:3px; }
       .c3 .status.charging { color:${ON_TEXT}; }
       .c3 .status.warn { color:${WARN_TEXT}; }
-      .c3 .status.danger { color:#ff6b70; }
+      .c3 .status.danger { color:${BAD_TEXT}; }
       .c3 .lv { text-align:end; flex:none; }
       .c3 .lv .num { font-size:30px; }
       .c3 .lv .u { font-size:12px; color:var(--secondary-text-color); margin-inline-start:3px; letter-spacing:0; }
@@ -2220,7 +2221,7 @@
       .sheet h4 { font-size:14.5px; font-weight:600; line-height:1.3; display:flex; gap:8px; align-items:baseline; }
       .sheet h4 i { font-style:normal; font-weight:500; font-size:13px; color:var(--secondary-text-color); }
       .sheet h4 i.warn { color:${WARN_TEXT}; }
-      .sheet h4 i.bad { color:#ff5a60; }
+      .sheet h4 i.bad { color:${BAD_TEXT}; }
       .sheet h4 i.good { color:${ON_TEXT}; }
       .sheet p { font-size:12.5px; line-height:1.4; color:var(--secondary-text-color); margin-top:4px; }
       .sheet .do { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:7px; margin-top:10px; }
@@ -2257,7 +2258,7 @@
       .tile span > bdi, .tile b > bdi, .mate span > bdi { display:block; width:fit-content; max-width:100%;
         overflow:hidden; text-overflow:ellipsis; }
       .tile.warn b, .mate.warn b, .ph p.warn { color:${WARN_TEXT}; }
-      .tile.bad b, .mate.bad b, .ph p.bad { color:#ff5a60; }
+      .tile.bad b, .mate.bad b, .ph p.bad { color:${BAD_TEXT}; }
       .tile.good b, .ph p.good { color:${ON_TEXT}; }
       .tile.none b, .mate.none b { color:var(--secondary-text-color); }
       .tile.sel, .mate.sel { border-color:color-mix(in srgb, ${ACCENT} 70%, transparent);

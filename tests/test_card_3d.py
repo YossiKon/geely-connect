@@ -16,7 +16,8 @@ import re
 from conftest import PKG
 from run import skip
 from test_cards_in_a_browser import (ARROW, DASH, DEG_C, DEGREE, MID, _CUT_LINES,
-                                     _DRAWN_LINES, _HASS_FACTORY, _from_the_right, _source)
+                                     _DRAWN_LINES, _HASS_FACTORY, _ON_CHARGE,
+                                     _PALE_WORDS, _from_the_right, _source)
 
 MAIN = os.path.join(PKG, "geely-card.js")
 FILE = os.path.join(PKG, "geely-card-3d.js")
@@ -1154,6 +1155,70 @@ def test_a_transparent_card_lets_the_dashboard_show_behind_the_car():
     assert page_colour not in plain[0] and plain[1] != no_colour and "gradient" in plain[2], plain
     assert veil == "none" and waiting == ["hidden", "visible"], (veil, waiting)
     assert early == [["hidden", False], ["visible", False], ["visible", True]], early
+
+
+def test_the_3d_cards_words_in_a_colour_can_be_read_on_a_light_theme():
+    """The status line, the tiles, a part's own panel and the sheet over the
+    car, each in the accent, the amber or the red as the car has it."""
+    charging = {key.replace("car_", "", 1): state for key, state in _ON_CHARGE.items()}
+    cars = {
+        "a flat tire": (("tires", "tfl", "trr", "doors", "fl"), {
+            "tires": ["90", "240", "185", "260"], "driverDoor": "on",
+            "service": {"days": 5}}, {"lock.doors": "unlocked"}),
+        "a low tire": (("trr",), {"tires": ["230", "240", "185", "260"]}, {}),
+        "charging": (("port", "cabin"), {"climate": "heat_cool"}, charging),
+        "driving": (("doors",), {"speed": "62"}, {}),
+    }
+
+    def run(page, asked):
+        page.evaluate("""(source) => {
+            (0, eval)(source);
+            document.body.style.cssText = "margin:0;background:#fff;--primary-text-color:#212121;"
+                + "--secondary-text-color:#5e5e5e;--card-background-color:#fff";
+        }""", _PALE_WORDS)
+        found, tones = {}, set()
+        for name, (parts, opts, states) in cars.items():
+            _open(page, car=states, **opts)
+            for part in (None, *parts):
+                if part:
+                    page.evaluate("(p) => { it.card._select3(p); it.card._hold3(p); }", part)
+                pale = page.evaluate("() => paleWords(it.card)")
+                if pale:
+                    found[f"{name}, {part or 'the card'}"] = pale
+                tones |= set(page.evaluate("""() => [...it.root().querySelectorAll(
+                    ".status, .tile, .mate, .ph p, .sheet h4 i, .more, .driving b")].map((e) =>
+                    [...(e.closest("button, .driving, .status") || e).classList].join(".") + " " + e.localName)"""))
+            page.evaluate("() => it.el.remove()")
+        return found, tones
+
+    found, tones = _browse(run)
+    assert found == {}, found
+    for seen in ("status.danger div", "status.warn div", "status.charging div", "tile.bad button",
+                 "tile.warn button", "tile.good button", "mate.bad button", "bad p", "warn p",
+                 "good p", "bad i", "warn i", "good i", "more.warn button", "driving b"):
+        assert seen in tones, (seen, sorted(tones))
+
+
+def test_an_older_page_shows_a_flat_tire_in_red_as_well():
+    """The file is asked for when a card is about to be seen, which on a page
+    left open can be after an update: the older geely-card.js in it hands over
+    no word of a red for words."""
+    whole = globals()["_source"]
+
+    def older(path):
+        text = whole(path)
+        return text.replace("WARN_TEXT, BAD_TEXT, NUM", "WARN_TEXT, NUM") if path == MAIN else text
+
+    def run(page, asked):
+        _open(page, tires=["90", "240", "240", "240"])
+        return page.evaluate("() => getComputedStyle(it.root().querySelector('.tile.bad b')).color")
+
+    assert older(MAIN) != whole(MAIN)
+    globals()["_source"] = older
+    try:
+        assert _browse(run) == "rgb(255, 90, 96)"
+    finally:
+        globals()["_source"] = whole
 
 
 def test_a_language_change_rewrites_the_whole_card():
