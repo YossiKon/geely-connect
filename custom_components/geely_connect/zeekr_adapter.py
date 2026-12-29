@@ -613,6 +613,7 @@ class ZeekrAdapter(CommandTrail):
         used to get no wake at all, so its map only moved when the phone app
         happened to ask.
         """
+        self._position_asked = time.monotonic()
         if self._client.enc_vin:
             return self._authed(self._client.control_new_resp, "PAI", "start",
                                 [{"key": "pai", "value": "1"}])

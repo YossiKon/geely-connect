@@ -236,6 +236,24 @@ def test_an_accepted_command_is_recorded_readably():
     assert isinstance(note["ms"], int) and note["at"].endswith("Z")
 
 
+def test_a_command_right_after_a_position_request_says_so():
+    """The car carries out one command at a time, and the poller's position
+    request is one that the trail leaves out: a press refused as busy with it
+    would look refused for no reason."""
+    a = _fake_api()
+    _capture(a)
+    a.control("RDL", [], "start")
+    a.request_position_refresh()
+    a.control("RDU", [], "start")
+    a._position_asked -= 299.9
+    a.control("RDL", [], "start")
+    a._position_asked -= 0.2
+    a.control("RDU", [], "start")
+    asked = [n.get("position_asked_s_before") for n in a.command_trail]
+    assert asked[0] is None and 0 <= asked[1] < 5 and 299 < asked[2] <= 300 and asked[3] is None, asked
+    assert len(a.command_trail) == 4, "the request itself stays out of the trail"
+
+
 def test_a_rejection_is_recorded_with_the_reason_the_car_gave():
     a = _fake_api()
     a._authed_apis_call = lambda *args: {

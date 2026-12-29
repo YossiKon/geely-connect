@@ -1171,6 +1171,10 @@ class CommandTrail:
 
     COMMAND_TRAIL_SIZE = 25
 
+    # When request_position_refresh last asked the car for its position, on
+    # time.monotonic()'s clock.
+    _position_asked: float | None = None
+
     def _note_text(self, text: Any) -> str:
         """One line of error text, with this car's VIN shortened in it, in
         any case (_shorten_vin)."""
@@ -1199,7 +1203,9 @@ class CommandTrail:
 
         Deliberately not applied to `request_position_refresh`: it is fired by
         the poller rather than by anyone, and it would push every real command
-        out of a 25-entry trail within an hour.
+        out of a 25-entry trail within an hour. It is a command to the car all
+        the same, so a note says when one went out less than five minutes
+        earlier: the car may still have been busy with it (#137).
         """
         trail = getattr(self, "command_trail", None)
         if trail is None:
@@ -1213,7 +1219,10 @@ class CommandTrail:
             "command": label,
             "detail": redact(detail),
         }
+        asked = self._position_asked
         started = time.monotonic()
+        if asked is not None and started - asked < 300:
+            note["position_asked_s_before"] = round(started - asked, 1)
         try:
             resp = send()
         except GeelyControlError as e:
@@ -1658,6 +1667,7 @@ class GeelyApi(CommandTrail):
         the cloud ACKs (code=1000), wait a few seconds then re-fetch
         vehicle_status with `?...&latest=&target=` to read the new position.
         AVD-Frida confirmed (2026-05-03)."""
+        self._position_asked = time.monotonic()
         body = {
             "command": "start",
             "creator": "tc",

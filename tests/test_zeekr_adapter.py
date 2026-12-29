@@ -820,6 +820,17 @@ def test_a_command_on_the_old_route_is_recorded_as_on_the_old_login():
     assert isinstance(note["ms"], int) and note["at"].endswith("Z")
 
 
+def test_a_command_right_after_a_position_request_says_so():
+    a, c = _make_adapter()
+    c.control_resp = lambda vin, body: {"code": "1000"}
+    a.control("RDL", [], "start")
+    a.request_position_refresh()
+    a.control("RDL", [], "start")
+    first, second = a.command_trail
+    assert "position_asked_s_before" not in first
+    assert 0 <= second["position_asked_s_before"] < 5
+
+
 def test_a_refusal_keeps_the_code_the_server_gave():
     """A refusal used to become 8500 whatever the server said, which the trail
     would have repeated: the code is the part worth reading."""
