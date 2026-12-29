@@ -1132,6 +1132,109 @@ def test_the_capability_fetch_failing_leaves_all_features_enabled():
     ok, hass, _, _, _, _ = _setup(m, api_tweak=tweak)
     assert ok
     assert hass.data["geely_connect"]["e1"]["capabilities"] == {}
+    lines = _Lines()
+    m._LOGGER.addHandler(lines)
+    try:
+        _setup(m, api_tweak=tweak)
+    finally:
+        m._LOGGER.removeHandler(lines)
+    assert (logging.WARNING, "Capability fetch failed (non-fatal): catalog down") in lines.lines
+
+
+class _Store:
+    """Home Assistant's Store, its files in a dict and JSON as on the disk."""
+    files, written, broken = {}, [], False
+
+    def __init__(self, hass, version, key, private=False):
+        assert version == 1 and private is True, (version, private)
+        self.key = key
+
+    async def async_load(self):
+        if self.broken:
+            raise OSError("disk")
+        return json.loads(self.files[self.key]) if self.key in self.files else None
+
+    async def async_save(self, data):
+        if self.broken:
+            raise OSError("disk")
+        self.files[self.key] = json.dumps(data)
+        self.written.append(self.key)
+
+    async def async_remove(self):
+        if self.broken:
+            raise OSError("disk")
+        self.files.pop(self.key, None)
+
+
+def test_a_start_without_the_catalogue_goes_by_the_one_before():
+    """The catalogue is asked for once, at the start. One start on which it
+    did not come, and an E2 had every feature there is, and read as charging
+    for as long as its cable was in."""
+    m = _mod()
+    flags, down = {}, OSError("catalog down")
+    rows = [{"functionId": "remote_charge_1", "valueEnable": True, "vin": FAKE_VIN,
+             "valueEnum": "remote_charge_1_chargestart", "paramsJson": []}]
+
+    def start(answer, **entry):
+        def tweak(api):
+            def catalogue():
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            api.fetch_capabilities = catalogue
+            api.enc_vin = entry.pop("enc_vin", "")
+        ok, hass, *_ = _setup(m, api_tweak=tweak, entry=_entry(**entry))
+        assert ok
+        got = hass.data["geely_connect"]["e1"]
+        # The rows go into the report, those that nobody can read as well.
+        rows_in = 0 if isinstance(answer, Exception) else len(answer)
+        assert len(got["capabilities_raw"]) == got["capabilities"].get("raw_count", rows_in), got
+        return got["capabilities"], got["catalogue_kept"], got["poll_state"]["code_3_is_plugged"]
+
+    none = ({"raw_count": 0}, False, False)
+    _Store.files, _Store.written = {}, []
+    with _Patched(m, Store=_Store, ir=_ir_module()):
+        assert start([]) == none and not _Store.files
+        assert start(down) == start(["odd"]) == ({}, False, False) and not _Store.files
+        flags, kept, plugged = start(rows)
+        assert flags["raw_count"] == 1 and plugged and not kept
+        assert start(rows) == (flags, False, True)
+        (key,) = _Store.written                 # once, for two that are alike
+        assert key == "geely_connect.e1.catalogue"
+        assert FAKE_VIN not in _Store.files[key] and "remote_charge_1" in _Store.files[key]
+        # None, a failed call, and one that nobody can read.
+        assert start([]) == start(down) == start(["odd"]) == (flags, True, True)
+        assert _Store.written == [key]
+        # Not where the car is read another way now, or is another car, nor
+        # from a file that cannot be read or is not ours.
+        assert start([], enc_vin="tok") == start([], vin=FAKE_VIN[:-1] + "9") == none
+        # A garage may write a VIN in either case.
+        start(rows, vin=FAKE_VIN[:-2] + "AB")
+        assert start([], vin=FAKE_VIN[:-2] + "ab") == (flags, True, True) and start([]) == none
+        start(rows)
+        _Store.written[1:] = []
+        _Store.broken = True
+        try:
+            assert start([]) == none and start(rows) == (flags, False, True)
+            asyncio.run(m.async_remove_entry(_Hass(), _entry()))
+        finally:
+            _Store.broken = False
+        assert _Store.written == [key]
+        # The newest one is kept, on the route it came by.
+        more = [*rows, {"functionId": "remote_window_open", "valueEnable": True}]
+        assert start(more, enc_vin="tok")[0]["raw_count"] == 2
+        assert start([], enc_vin="tok")[:2] == (start(more)[0], True)
+        of = json.loads(_Store.files[key])["of"]
+        assert of == [FAKE_VIN[-4:], m.DEFAULT_PLATFORM]
+        for odd in ([], [1], "x", {"of": of}, {"rows": rows}, {"of": of, "rows": ["odd"]},
+                    {"of": [of[0], m.PLATFORM_ZEEKR], "rows": rows}):
+            _Store.files[key] = json.dumps(odd)
+            assert start([]) == none, odd
+        # It goes with the entry.
+        start(rows)
+        assert key in _Store.files
+        asyncio.run(m.async_remove_entry(_Hass(), _entry()))
+        assert not _Store.files
 
 
 def test_the_idle_streak_survives_identical_polls_and_resets_on_change():

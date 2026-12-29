@@ -231,6 +231,9 @@ async def async_get_config_entry_diagnostics(
         # only the codes it has a rule for, and the question #63 asks is
         # precisely which codes a car with vented seats or a sunroof carries.
         "capabilities_new_raw": _clean(bundle.get("capabilities_new_raw") or []),
+        # Whether the catalogue above came at this start, or none did and it
+        # is the one an earlier start kept.
+        "catalogue_kept": bool(bundle.get("catalogue_kept")),
         "status": _clean((coordinator.data if coordinator else {}) or {}),
         # The charge-server schedule slots, which nothing polls - see
         # _CHARGE_SERVER_SLOTS for the two open questions this answers.

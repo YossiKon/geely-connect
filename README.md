@@ -1241,6 +1241,7 @@ version, your custom components and this integration's manifest. Under `data`:
 | `logging` | Whether debug logging is actually on |
 | `capabilities` / `capabilities_raw` | The feature flags this trim advertises, and the catalogue exactly as the server sent it - "does this car support X at all, or is it only missing from the integration?" |
 | `capabilities_new_raw` | On a Geely EM entry read through its vehicle token, the new gateway's catalogue rows before translation ([#63](https://github.com/YossiKon/geely-connect/issues/63)) |
+| `catalogue_kept` | True when no catalogue came at the last start, and the one above is an earlier start's |
 | `vehicle_token` | On a Geely EM entry: whether a vehicle token is set and in use - never the token itself. `car_refused` is true when the new gateway turned the car away (`079001`) |
 | `status` | The full vehicle payload behind every sensor |
 | `charge_server` | The car's schedule slots, read live when you download |

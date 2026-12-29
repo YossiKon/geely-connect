@@ -1945,17 +1945,18 @@ class GeelyApi(CommandTrail):
         `combined_climate_control`, `remote_purification`, `temperature_2`,
         plus battery/door/etc. status fields). Each entry has `valueEnable`,
         `paramsJson`, `valueRange`, `valueEnum`. See docs/AVD_CAPTURE_GUIDE.md
-        for the full schema.
+        for the full schema. A call that fails raises, so that the setup can
+        say why it goes by the last catalogue.
         """
         path = (
             f"/geelyTCAccess/tcservices/capability/{self.vin}"
             "?pageSize=2000&pageIndex=1&vehicleType=0&sortField=&direction="
         )
-        try:
-            j = self._authed_apis_call("GET", path, b"")
-            return (j.get("data") or {}).get("list", []) or []
-        except Exception:
-            return []
+        j = self._authed_apis_call("GET", path, b"")
+        rows = (j.get("data") or {}).get("list") or []
+        if not rows and j.get("code") not in _CONTROL_SUCCESS_CODES:
+            raise RuntimeError(f"no catalogue: {self._said(j)}")
+        return rows
 
 
 # ---------- Cert provisioning (one-time during config_flow) ----------

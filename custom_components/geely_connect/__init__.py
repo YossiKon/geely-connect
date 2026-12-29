@@ -32,6 +32,7 @@ from homeassistant.helpers import (
     issue_registry as ir,
 )
 from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -279,6 +280,68 @@ async def _read_slot_2_now(hass: HomeAssistant, api: Any, coordinator: Any,
 
 _TRIP_SENSORS = ("_bs_battery_temp_maintenance", "_bs_scheduled_trip_weekly",
                  "_bs_scheduled_trip_one_off")
+
+
+def _catalogue_store(hass: HomeAssistant, entry: ConfigEntry) -> Store:
+    """Where an entry's catalogue is kept from one start to the next."""
+    return Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.catalogue", private=True)
+
+
+async def _keep_catalogue(hass: HomeAssistant, entry: ConfigEntry,
+                          catalogue: dict | None) -> None:
+    """Keep a catalogue for the starts to come or, with None, no longer."""
+    try:
+        store = _catalogue_store(hass, entry)
+        await (store.async_remove() if catalogue is None else store.async_save(catalogue))
+    except Exception as e:  # noqa: BLE001 - nothing fails for this file
+        _LOGGER.debug("the kept catalogue was not written: %s", type(e).__name__)
+
+
+async def _car_catalogue(hass: HomeAssistant, entry: ConfigEntry,
+                         api: Any) -> tuple[list, dict, bool]:
+    """The car's catalogue, the flags it comes to, and whether it is the one
+    an earlier start kept.
+
+    It is asked for once, at the start, and says which features the car has
+    and how the charging of an E2 is read (#72). A start on which it did not
+    come took every car for one with all of them: an E2 with its cable in read
+    as charging until the next start, its schedule as unknown, and entities it
+    has no use for were added. A car does not lose a feature, so the last
+    catalogue that came stands in for one that did not. With none at all we
+    proceed with the default view: every feature is enabled."""
+    from . import capabilities as cap_parser
+    # What it is the catalogue of. A sign-in on the new platform can give the
+    # entry another car, and each route names the features in its own way.
+    of = [entry.data[CONF_VIN][-4:].upper(),
+          "x-vin" if getattr(api, "enc_vin", "")
+          else entry.data.get(CONF_PLATFORM, DEFAULT_PLATFORM)]
+    rows, flags = [], {}
+    try:
+        rows = await hass.async_add_executor_job(api.fetch_capabilities) or []
+        flags = cap_parser.parse(rows)
+    except Exception as e:  # noqa: BLE001
+        _LOGGER.warning("Capability fetch failed (non-fatal): %s",
+                        api.without_secrets(e))
+    came, kept, old = bool(rows and flags), None, False
+    try:
+        kept = await _catalogue_store(hass, entry).async_load()
+        if not came and kept and kept["of"] == of:
+            flags = cap_parser.parse(kept["rows"])
+            rows, old = kept["rows"], True
+    except Exception as e:  # noqa: BLE001 - nothing fails for this file
+        _LOGGER.debug("the kept catalogue was not read: %s", type(e).__name__)
+    if came:
+        # All but the VIN each row carries: the rest is the model's.
+        new = {"of": of, "rows": [
+            {k: v for k, v in row.items() if k != "vin"} for row in rows]}
+        if new != kept:
+            await _keep_catalogue(hass, entry, new)
+    if flags:
+        _LOGGER.info(
+            "Capability catalog parsed: %d raw entries, %d derived flags%s",
+            flags["raw_count"], len(flags) - 1,
+            " (an earlier start's)" if old else "")
+    return rows, flags, old
 
 
 def _purge_unserved_entities(hass: HomeAssistant, entry: ConfigEntry, api: Any,
@@ -1185,21 +1248,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_config_entry_first_refresh()
 
     # Fetch the per-vehicle capability catalog once at setup. Used by
-    # platform setup files to decide which entities to expose. Best-effort:
-    # on error we log and proceed with default (all-features-enabled) view.
-    capabilities: dict = {}
-    raw_catalog: list = []
-    try:
-        from . import capabilities as cap_parser
-        raw_catalog = await hass.async_add_executor_job(api.fetch_capabilities) or []
-        capabilities = cap_parser.parse(raw_catalog)
-        _LOGGER.info(
-            "Capability catalog parsed: %d raw entries, %d derived flags",
-            capabilities.get("raw_count", 0), len(capabilities) - 1,
-        )
-    except Exception as e:  # noqa: BLE001
-        _LOGGER.warning("Capability fetch failed (non-fatal): %s",
-                        api.without_secrets(e))
+    # platform setup files to decide which entities to expose.
+    raw_catalog, capabilities, catalogue_kept = await _car_catalogue(hass, entry, api)
 
     # The first refresh read slot 6, before the catalogue could say the car
     # keeps its schedule in slot 2. Read slot 2 now, so the switch does not
@@ -1242,6 +1292,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # question about an unmapped feature can be answered from a file the
         # owner downloads, instead of asking them to capture app traffic.
         "capabilities_raw": raw_catalog,
+        "catalogue_kept": catalogue_kept,
         # On a Geely EM entry with a token, `capabilities_raw` is already the
         # translated list, so the codes the translation has no rule for are
         # gone from it; the gateway's own rows go to diagnostics as well, or
@@ -1642,6 +1693,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     # Configure page that no longer exists.
     ir.async_delete_issue(hass, DOMAIN, _x_vin_issue_id(entry))
     ir.async_delete_issue(hass, DOMAIN, _car_unknown_issue_id(entry))
+    await _keep_catalogue(hass, entry, None)
     directories = await hass.async_add_executor_job(legacy_material_dirs, hass, entry.data)
     # Never another entry's active material. Two entries on one car - which a
     # re-authentication in an earlier version could leave behind - share the

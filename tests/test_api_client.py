@@ -1383,9 +1383,9 @@ def test_fetch_capabilities_returns_the_catalog_list():
         f"/geelyTCAccess/tcservices/capability/{FAKE_VIN}?pageSize=2000")
 
 
-def test_fetch_capabilities_degrades_to_an_empty_list():
-    """Entity setup keys off this catalog; a flaky endpoint must mean 'no
-    extra entities this boot', never a failed integration setup."""
+def test_an_answer_without_a_catalogue_is_an_empty_one():
+    """And a call that fails says so. The setup lives with both
+    (_car_catalogue)."""
     a = _client()
     _capture_authed(a, {"code": 1000, "data": None})
     assert a.fetch_capabilities() == []
@@ -1395,8 +1395,16 @@ def test_fetch_capabilities_degrades_to_an_empty_list():
     def boom(method, path, body):
         raise RuntimeError("gateway down")
 
-    a._authed_apis_call = boom
-    assert a.fetch_capabilities() == []
+    refusal = {"code": "8500", "message": f"busy {FAKE_VIN}", "data": None}
+    for call, words in ((boom, "gateway down"), (lambda *a: refusal, "8500"),
+                        (lambda *a: {"status": 503, "error": "Down"}, "Down")):
+        a._authed_apis_call = call
+        try:
+            a.fetch_capabilities()
+        except RuntimeError as e:
+            assert words in str(e) and FAKE_VIN not in str(e), e
+        else:
+            raise AssertionError("a failed call read as a car with nothing")
 
 
 # ---------------------------------------------------------------- control ---

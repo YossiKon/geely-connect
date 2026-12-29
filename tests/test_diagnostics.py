@@ -75,6 +75,7 @@ def _report(**coordinator):
             "poll_state": {"cycle": 41, "idle": 7, "sig": "9f2c1d",
                            "force_secondary": True},
             "capabilities": {"ac.enabled": True, "vin": FAKE_VIN},
+            "catalogue_kept": True,
             "capabilities_raw": [
                 {"functionId": "remote_climate_control_2", "vin": FAKE_VIN,
                  "valueEnable": True, "valueRange": "15.5|28.5",
@@ -124,6 +125,7 @@ def test_the_raw_catalog_reaches_the_report_intact_but_redacted():
     if not have_homeassistant():
         skip("homeassistant not installed")
     raw = _report()["capabilities_raw"]
+    assert _report()["catalogue_kept"] is True       # an earlier start's
     assert FAKE_VIN not in json.dumps(raw)
     entry = raw[0]
     assert entry["functionId"] == "remote_climate_control_2"
@@ -216,7 +218,7 @@ def test_the_report_is_still_worth_reading():
     r = _report()
     assert set(r) == {"entry_data", "options", "vehicle_token", "polling",
                       "recent_commands", "logging", "capabilities",
-                      "capabilities_raw", "capabilities_new_raw", "status",
+                      "capabilities_raw", "capabilities_new_raw", "catalogue_kept", "status",
                       "charge_server", "charge_soc", "cards"}
     assert r["options"]["pressure_unit"] == "psi"
     assert r["status"]["_state"]["parkComfortState"] == "1"
