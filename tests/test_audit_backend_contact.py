@@ -128,12 +128,32 @@ def test_refused_or_auth_failed_primary_status_does_not_claim_contact():
         previous = coord.geely_last_successful_contact
         api.status_results = [outcome]
         asyncio.run(coord.async_refresh())
-        assert coord.last_update_success is False
-        assert isinstance(coord.last_exception, (m.UpdateFailed, m.ConfigEntryAuthFailed))
+        # A refusal is ridden out like a lost poll. A dead sign-in is not.
+        refused = isinstance(outcome, dict)
+        assert coord.last_update_success is refused
+        assert refused or isinstance(coord.last_exception, m.ConfigEntryAuthFailed)
         assert not connected.is_on
         entity._stamp()
         assert coord.geely_last_successful_contact == previous
         assert entity.native_value == previous
+
+
+def test_what_follows_a_dead_sign_in_does_not_bring_the_old_readings_back():
+    """Home Assistant stops polling then, so the last snapshot can be days
+    old. A press of Refresh Data that met a refusal, a lost connection or an
+    answer without the car put it back up for two polls, as if it were news."""
+    m = _mod()
+    for after in ({"code": 5000}, ValueError("lost"), {"code": 1000, "data": None}):
+        _, hass, _, api, _, _ = _setup(m)
+        coord = _bind_ha_refresh(m, hass.data["geely_connect"]["e1"]["coordinator"])
+        for outcome in (load("api").GeelyAuthError("revoked"), after, after):
+            api.status_results = [outcome]
+            asyncio.run(coord.async_refresh())
+            assert coord.last_update_success is False, (after, outcome)
+        assert isinstance(coord.last_exception, m.UpdateFailed), after
+        api.status_results = []
+        asyncio.run(coord.async_refresh())
+        assert coord.last_update_success and coord.geely_status_success, after
 
 
 def test_uncontacted_coordinator_and_legacy_test_double_do_not_invent_success():

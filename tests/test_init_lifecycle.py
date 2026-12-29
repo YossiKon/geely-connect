@@ -478,7 +478,7 @@ class _FakeCoordinator:
                  update_interval):
         self.update_method = update_method
         self.update_interval = update_interval
-        self.data = None
+        self.data, self.last_update_success = None, True
         _FakeCoordinator.instance = self
 
     async def async_config_entry_first_refresh(self):
@@ -919,13 +919,14 @@ def test_a_car_the_existing_backend_no_longer_knows_gets_a_repairs_issue():
     """What a car answers once its account moved to the new Geely app: 8060,
     on every read. Its entities went unavailable, and the way back, through
     Reconfigure, was said nowhere. The issue is raised by the first such
-    answer, once, and cleared by the next good read; another refusal changes
-    nothing. The poll's own line quotes the gateway's words, which it calls
-    `message`: it read msg=None."""
+    answer, once, and cleared by the next read that has the car; another
+    refusal changes nothing, and neither does a server that is down or an
+    answer with no car in it. The poll's own line quotes the gateway's words,
+    which it calls `message`: it read msg=None."""
     m = _mod()
     gone = {"code": "8060", "success": False, "data": None, "httpStatus": "OK",
             "message": "The vehicle corresponding to the VIN does not exist"}
-    good = {"code": "1000", "data": {}}
+    good = {"code": "1000", "data": {"vehicleStatus": {"basicVehicleStatus": {}}}}
     issue = ("geely_connect", "car_unknown_e1")
 
     def poll(answer):
@@ -939,8 +940,7 @@ def test_a_car_the_existing_backend_no_longer_knows_gets_a_repairs_issue():
     ir = _ir_module()
     ok, _, _, api, coord, _ = _setup(m, ir=ir)
     assert ok and ir.cleared == [issue] and ir.created == [], (ir.cleared, ir.created)
-    said = poll(gone)
-    assert "code='8060'" in said and gone["message"] in said, said
+    assert poll(gone) is None               # ridden out, and said already:
     (made,) = ir.created
     assert made[:2] == issue and made[2] == {
         "is_fixable": False, "severity": "warning", "translation_key": "car_unknown",
@@ -951,7 +951,13 @@ def test_a_car_the_existing_backend_no_longer_knows_gets_a_repairs_issue():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
         assert "\n### The code is accepted, but the vehicle is not found?\n" in f.read()
+    poll(gone)
+    said = poll(gone)
+    assert "code='8060'" in said and gone["message"] in said, said
     assert "msg='sad'" in poll({"code": 500, "message": "", "msg": "sad"})
+    assert "msg='Down'" in poll(_PAGE)
+    for _ in range(3):
+        poll({"code": "1000", "data": None})
     poll(gone)
     assert len(ir.created) == 1 and ir.cleared == [issue], (ir.created, ir.cleared)
     assert poll(good) is None and poll(good) is None
@@ -985,6 +991,99 @@ def test_an_expired_session_starts_reauth_not_a_retry_loop():
         pass
     else:
         raise AssertionError("an auth failure did not trigger reauth")
+
+
+# A server on the way to Geely's that says it is down, in JSON of its own.
+_PAGE = {"timestamp": 1798000000000, "status": 503, "error": "Down", "path": "/x"}
+
+
+def test_a_poll_that_brings_no_car_is_ridden_out_like_a_lost_one():
+    """One bad moment of Geely's server read three ways. With no answer the
+    readings stood for two polls. A refusal made every entity unavailable at
+    once. And a page of the server's own, with no code in it, or an answer
+    with no car in it, was a good read: 60 readings went unknown, a charge
+    was over, and Connected stayed on."""
+    m = _mod()
+    for answer, refused in (({"code": 5000, "msg": "busy"}, "code=5000 "), (_PAGE, "code=None "),
+                            ({"code": None, "data": "x"}, "code=None "),
+                            ({"code": 1000, "data": None}, None), ({"code": 1000, "data": {}}, None),
+                            ({"code": 1000, "data": {"vehicleStatus": None}}, None)):
+        ok, _, _, api, coord, _ = _setup(m)
+        good, heard = coord.data, coord.geely_last_successful_contact
+        assert ok and good["vehicleStatus"] and coord.geely_status_success, answer
+        for _ in range(2):
+            api.status_results = [answer]
+            asyncio.run(coord.refresh())
+            assert coord.data is good and not coord.geely_status_success, answer
+            assert coord.geely_last_successful_contact is heard, answer
+        api.status_results = [answer]
+        if refused:
+            try:
+                asyncio.run(coord.refresh())
+            except m.UpdateFailed as e:
+                assert str(e).startswith(f"vehicle_status: {refused}"), e
+            else:
+                raise AssertionError(f"three in a row, and no failure: {answer}")
+        else:
+            # The server has nothing on the car, and says so again and again:
+            # its controls stay, which a failed update would take away.
+            for _ in range(3):
+                asyncio.run(coord.refresh())
+                assert not coord.data.get("vehicleStatus") and coord.geely_status_success, answer
+                api.status_results = [answer]
+        api.status_results = []
+        asyncio.run(coord.refresh())
+        assert coord.data["vehicleStatus"] and coord.geely_status_success, answer
+        # And two more are ridden out again.
+        api.status_results = [answer]
+        asyncio.run(coord.refresh())
+        assert coord.data["vehicleStatus"] and not coord.geely_status_success, answer
+
+
+def test_failures_of_several_kinds_add_up():
+    """Lost, refused, and then an answer with no car in it: that is the third
+    poll in a row without the car, and no reading of what the server has. It
+    is one once three such answers have come with nothing between them."""
+    m = _mod()
+    ok, _, _, api, coord, _ = _setup(m)
+    good, empty = coord.data, {"code": 1000, "data": {}}
+
+    def poll(answer):
+        api.status_results = [answer]
+        try:
+            asyncio.run(coord.refresh())
+        except m.UpdateFailed as e:
+            return str(e)
+        return "has the car" if coord.data is good else coord.data.get("vehicleStatus")
+
+    assert [poll(ValueError("lost")), poll({"code": 5000})] == ["has the car"] * 2
+    assert "no reading of the car" in poll(empty)
+    assert poll({"code": 5000}).startswith("vehicle_status: code=5000")
+    for _ in range(2):
+        assert "no reading of the car" in poll(empty)
+    assert poll(empty) is None and coord.geely_status_success
+
+
+def test_a_car_is_not_set_up_from_a_page_of_the_server():
+    """What a car is powered by is decided once, from the first read. From
+    such a page a plug-in hybrid had no plug, and none of its charging
+    entities, until the next start. Setup is tried again now. A car the
+    server truly has nothing on is set up as before."""
+    m = _mod()
+    from homeassistant.helpers.update_coordinator import UpdateFailed
+    try:
+        _setup(m, api_tweak=lambda api: setattr(api, "status_results", [_PAGE]))
+    except UpdateFailed as e:
+        assert "msg='Down'" in str(e), e
+    else:
+        raise AssertionError("a car was set up from a page that has none")
+    ok, _, _, _, coord, _ = _setup(m, api_tweak=lambda api: setattr(
+        api, "status_results", [{"code": 1000, "data": None}]))
+    assert ok and coord.geely_status_success
+    # And an answer that has the car is a read, whether it names a code or not.
+    ok, _, _, _, coord, _ = _setup(m, api_tweak=lambda api: setattr(
+        api, "status_results", [{"data": {"vehicleStatus": {"basicVehicleStatus": {}}}}]))
+    assert ok and coord.data["vehicleStatus"] == {"basicVehicleStatus": {}}
 
 
 def test_a_rejected_status_code_fails_the_poll_loudly():
@@ -2835,14 +2934,25 @@ def test_a_failed_poll_quotes_the_gateway_and_outside_errors_without_the_session
                                  CancelledError=asyncio.CancelledError)
 
     def refused(answer):
-        api.status_results = [answer]
+        """What the third such answer in a row says. The two before it say
+        the same, in a warning."""
+        lines = _Lines()
+        logging.getLogger().addHandler(lines)
+        api.status_results = [None, answer, answer, answer]
         try:
             with _Patched(m, asyncio=fast):
-                asyncio.run(coord.refresh())
+                for _ in range(4):
+                    asyncio.run(coord.refresh())
         except m.UpdateFailed as e:
             assert e.__cause__ is None, "the raw answer must not ride along"
-            assert str(e).startswith("vehicle_status code=") and len(str(e)) < 2100, str(e)
+            assert str(e).startswith("vehicle_status: code=") and len(str(e)) < 2100, str(e)
+            why = str(e).removeprefix("vehicle_status: ")
+            assert [text for level, text in lines.lines if level >= logging.WARNING] == [
+                f"vehicle_status failed ({n}/2 consecutive); reusing last snapshot: {why}"
+                for n in (1, 2)], lines.lines
             return str(e)
+        finally:
+            logging.getLogger().removeHandler(lines)
         raise AssertionError("an error answer was taken as data")
 
     # Its code and the names of its fields are the gateway's words as well,
@@ -2857,6 +2967,7 @@ def test_a_failed_poll_quotes_the_gateway_and_outside_errors_without_the_session
     # line break in one starts no line of its own in the log.
     said = refused({"code": 5000, "msg": "a\nb" + "x" * 90_000, "hint": ""})
     assert "keys=['code', 'hint', 'msg'] msg='a\\nb" in said, said[:90]
+    _quoted_clean(refused({"status": 503, "error": words}), secret)
     # A sentence can hold a value escaped already. Masked in the quoted line
     # alone, where the escape is escaped once more, it was missed.
     api.without_secrets, _, _ = _real_quoter(email="o'brien@example.com")
@@ -2870,8 +2981,8 @@ def test_a_failed_poll_quotes_the_gateway_and_outside_errors_without_the_session
     root.setLevel(logging.DEBUG)
     failed = None
     try:
-        api.status_results = [OSError(words) for _ in range(9)]
-        for _ in range(3):
+        api.status_results = [None, *(OSError(words) for _ in range(9))]
+        for _ in range(4):
             try:
                 with _Patched(m, asyncio=fast):
                     asyncio.run(coord.refresh())

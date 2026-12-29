@@ -372,8 +372,8 @@ def _polling(bundle: dict, coordinator: Any, held: tuple) -> dict[str, Any]:
         # the grace hands back the last snapshot, so last_update_success stays
         # true while this turns false, and last_exception is whatever error
         # came before it: Home Assistant never clears that one. The status
-        # read's own flag is not reported alone: an auth failure or an error
-        # code raises without clearing it.
+        # read's own flag is not reported alone: an auth failure raises
+        # without clearing it.
         "connected": (bool(ok and getattr(coordinator, "geely_status_success", True))
                       if ok is not None else None),
         # The time Last Updated shows; none before the first good read.

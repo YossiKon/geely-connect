@@ -802,7 +802,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Retain general entity availability for two failed polls. Contact outcome
     # and age are independent of this grace, including at Eco's long interval.
     _FAILURE_TOLERANCE = 2
-    fail_state = {"consecutive": 0}
+    fail_state = {"consecutive": 0, "empty": 0}
+
+    def _missed(prev: dict, why: str, *, empty: bool = False) -> dict:
+        """A poll that brought no reading of the car: `prev`, the snapshot
+        before it, stands for two of them in a row, and the next one fails the
+        update. A failed update stays one - after a dead sign-in `prev` can be
+        days old. `why` goes into the log, so it comes scrubbed."""
+        fail_state["consecutive"] += 1
+        fail_state["empty"] = fail_state["empty"] + 1 if empty else 0
+        if (prev and coordinator.last_update_success
+                and fail_state["consecutive"] <= _FAILURE_TOLERANCE):
+            coordinator.geely_status_success = False
+            _LOGGER.warning(
+                "vehicle_status failed (%d/%d consecutive); reusing last "
+                "snapshot: %s", fail_state["consecutive"], _FAILURE_TOLERANCE, why)
+            return prev
+        # `from None`: a chained error carries its raw text into the
+        # traceback Home Assistant prints at debug.
+        raise UpdateFailed(f"vehicle_status: {why}") from None
+
     # Efficient-polling state: cycle counter, idle streak, last-change signature.
     # `charge_slot` is the charge-server slot the schedule lives in: 6, until
     # the catalogue says 2 (an E2, #72) - read after the first refresh.
@@ -896,43 +915,45 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except GeelyAuthError as e:
             raise ConfigEntryAuthFailed(api.without_secrets(e)) from e
         except Exception as e:  # noqa: BLE001
-            fail_state["consecutive"] += 1
-            if fail_state["consecutive"] <= _FAILURE_TOLERANCE and prev:
-                coordinator.geely_status_success = False
-                _LOGGER.warning(
-                    "vehicle_status failed (%d/%d consecutive); reusing last "
-                    "snapshot: %s", fail_state["consecutive"], _FAILURE_TOLERANCE,
-                    api.without_secrets(e),
-                )
-                return prev
-            # `from None`: a chained error carries its raw text into the
-            # traceback Home Assistant prints at debug.
-            raise UpdateFailed(f"vehicle_status: {api.without_secrets(e)}") from None
+            return _missed(prev, api.without_secrets(e))
         code = resp.get("code")
         data = resp.get("data")
-        # Said once per change. The first good read after a start takes down
-        # one that an earlier start left.
+        has_car = isinstance(data, dict) and bool(data.get("vehicleStatus"))
+        # No code and no data is no answer of Geely's: a server on the way
+        # that says it is down says so in JSON of its own. Taken for a good
+        # read, it turned every reading unknown with Connected on, and at a
+        # start it decided which entities the car has.
+        refused = code not in _SUCCESS_CODES or (
+            code is None and not isinstance(data, dict))
+        # Said once per change. The first read of the car after a start takes
+        # down one that an earlier start left.
         unknown = (str(code) == _CAR_UNKNOWN
                    and entry.data.get(CONF_PLATFORM, DEFAULT_PLATFORM) != PLATFORM_ZEEKR)
-        if poll_state["car_unknown"] is not unknown and (
-                unknown or code in _SUCCESS_CODES):
+        if poll_state["car_unknown"] is not unknown and (unknown or has_car):
             _car_unknown_repair(hass, entry, unknown=unknown)
             poll_state["car_unknown"] = unknown
-        if code not in _SUCCESS_CODES:
+        if refused:
             # The gateway's own words, handed back as data: no client scrubbed
             # them on the way, nor cut them short. The existing one calls them
-            # `message`, the new one `msg`. They are masked as they came:
-            # quoted in the line, what they hold escaped is escaped once more,
-            # which the masking does not match.
-            msg = resp.get("message") or resp.get("msg")
+            # `message`, the new one `msg`, and a server's own page `error`.
+            # They are masked as they came: quoted in the line, what they hold
+            # escaped is escaped once more, which the masking does not match.
+            msg = resp.get("message") or resp.get("msg") or resp.get("error")
             if msg is not None:
                 msg = api.without_secrets(msg if isinstance(msg, str) else redact(msg))
-            raise UpdateFailed("vehicle_status " + api.without_secrets(
+            return _missed(prev, api.without_secrets(
                 f"code={code!r} keys={sorted(resp.keys())} msg={msg!r}"))
         if not isinstance(data, dict):
             _LOGGER.debug("vehicle_status returned non-dict data: top-level=%s",
                           api.without_secrets(redact(resp)))
             data = {}
+        # Accepted, and no car in it. After a snapshot that had one, two such
+        # answers in a row count as failed reads. The third is what the server
+        # has, and the car's controls stay with it.
+        if (not has_car and prev.get("vehicleStatus")
+                and fail_state["empty"] < _FAILURE_TOLERANCE):
+            return _missed(prev, api.without_secrets(
+                f"code={code!r} and no reading of the car in the answer"), empty=True)
         coordinator.geely_status_success = True
         coordinator.geely_last_successful_contact = dt_util.utcnow()
 
@@ -1095,7 +1116,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 poll_state.pop("force_secondary", None)
                 poll_state.pop("force_woke", None)
 
-        fail_state["consecutive"] = 0
+        fail_state.update(consecutive=0, empty=0)
 
         # Idle back-off tracking: if parked and nothing meaningful changed, grow
         # the idle streak so the interval stretches out (see _adaptive_interval).

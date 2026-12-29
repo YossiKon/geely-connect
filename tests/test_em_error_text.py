@@ -863,8 +863,14 @@ def test_a_failed_poll_is_worded_without_the_token():
     assert warned and "reusing last snapshot" in warned[0], warned
     for text in warned:
         _clean(text)
-    # An answer handed back with a code that is not a success.
+    # An answer handed back with a code that is not a success: the second
+    # poll in a row, and the third.
     api.vehicle_status = lambda: answer
+    with _Patched(m, asyncio=fast):
+        _, lines = _logged(lambda: asyncio.run(_FakeCoordinator.instance.refresh()))
+    (text,) = [text for level, text in lines if level >= logging.WARNING]
+    assert "(2/2 consecutive)" in text and "079001" in text, text
+    _clean(text)
     e = poll()
     assert isinstance(e, m.UpdateFailed) and "079001" in str(e), e
     _clean(str(e))

@@ -503,7 +503,8 @@ def test_the_notice_on_a_car_the_existing_backend_lost_is_not_for_this_platform(
     api.vehicle_status = lambda: {"code": "8060", "message": "no such car"}
     try:
         with _Patched(m, ir=ir):
-            asyncio.run(hass.data["geely_connect"]["e1"]["coordinator"].refresh())
+            for _ in range(3):                  # two are ridden out
+                asyncio.run(hass.data["geely_connect"]["e1"]["coordinator"].refresh())
     except m.UpdateFailed as e:
         assert "code='8060'" in str(e) and "no such car" in str(e), e
     else:
