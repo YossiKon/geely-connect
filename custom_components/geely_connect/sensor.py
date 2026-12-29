@@ -550,7 +550,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add_entitie
     add_entities([
         GeelyEfficiencySensor(coordinator, vin, device_name),
         GeelyLastUpdatedSensor(coordinator, vin, device_name),
-        GeelyFullRangeSensor(coordinator, vin, device_name, battery_kwh),
+        GeelyFullRangeSensor(coordinator, vin, device_name, battery_kwh, has_tank),
         GeelyCarReportedAtSensor(coordinator, vin, device_name),
         GeelyLastTripSensor(coordinator, vin, device_name),
         GeelyTripInProgressSensor(coordinator, vin, device_name),
@@ -969,12 +969,35 @@ class GeelyChargeCompleteSensor(CoordinatorEntity, SensorEntity):
         return done.replace(second=0, microsecond=0)
 
 
+# The range the car gives for a full battery stands in the field named for
+# 20 %, and its range at 20 % in the one named for 100. On eight cars, five EX5s
+# and three EX2s on Geely EM, at 50 to 100 % of charge, the first is the range
+# left divided by the charge, to about two kilometres, and the second a fifth of
+# it. The larger of the two is read, so a server that puts the names right
+# changes nothing here, and only beside a much smaller one, since a stand-in for
+# "no reading" is the same in both. A Starray sends 0 in both; an EX2 on the
+# original platform sends neither.
+_FULL_RANGE_FIELDS = ("distanceToEmptyOnBattery20Soc",
+                      "distanceToEmptyOnBattery100Soc")
+
+# The part of its charge a plug-in hybrid keeps for driving as a hybrid, in
+# percent: its electric range counts down to there, not to an empty battery.
+# Three Starray EM-i sent eight electric ranges between 36 and 100 % of charge,
+# and each is 83 km x (charge - 25) / 75, to a kilometre. No other hybrid has
+# been seen; one that keeps less would read too high at a low charge.
+_HYBRID_RESERVE = 25.0
+# Below this, the percent or the kilometre lost to rounding moves the answer by
+# more than about 5 km of the 83.
+_HYBRID_MIN_CHARGE = 40.0
+
+
 class GeelyFullRangeSensor(CoordinatorEntity, _AutoPrecision):
     """Range the car would show on a full battery, at the current efficiency.
 
     Remaining range on its own says nothing about whether the pack is ageing or
-    the weather is costing you; extrapolated to 100% it is comparable week to
-    week. Unknown below 10% charge, where the estimate is mostly noise."""
+    the weather is costing you; at 100% it is comparable week to week. On a car
+    that sends no such figure it is worked out from the range left, and unknown
+    below 10% charge (40% on a hybrid), where rounding moves it too far."""
 
     _value_kind = "int"
     _attr_has_entity_name = True
@@ -984,16 +1007,18 @@ class GeelyFullRangeSensor(CoordinatorEntity, _AutoPrecision):
     _attr_icon = "mdi:map-marker-path"
 
     def __init__(self, coordinator, vin: str, device_name: str,
-                 capacity_kwh: float = 0.0) -> None:
+                 capacity_kwh: float = 0.0, hybrid: bool = False) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"geely_{vin}_full_range"
         self._attr_name = "Range At Full Charge"
         self._capacity_kwh = capacity_kwh or 0.0
+        self._hybrid = hybrid
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, vin)}, manufacturer="Geely", name=device_name)
 
     def _projected(self) -> float | None:
-        """The car's own remaining-range estimate, scaled to 100%.
+        """The car's own estimate at 100%: the figure it sends for a full
+        battery, or its remaining range scaled up.
 
         Inherits whatever the car assumed about the driving to come, which on an
         EX5 lands near the WLTP figure - one owner's card read 426 km while the
@@ -1003,13 +1028,22 @@ class GeelyFullRangeSensor(CoordinatorEntity, _AutoPrecision):
         """
         data = self.coordinator.data or {}
         try:
+            low, full = sorted(float(_walk(data, (*_EV, k)))
+                               for k in _FULL_RANGE_FIELDS)
+        except (TypeError, ValueError):
+            low = full = 0.0
+        if 0 < low < full / 3:
+            return full
+        try:
             charge = float(_walk(data, (*_EV, "chargeLevel")))
             rng = float(_walk(data, (*_EV, "distanceToEmptyOnBatteryOnly")))
         except (TypeError, ValueError):
             return None
-        if charge < 10 or rng <= 0:
+        reserve, least = ((_HYBRID_RESERVE, _HYBRID_MIN_CHARGE) if self._hybrid
+                          else (0.0, 10.0))
+        if charge < least or rng <= 0:
             return None
-        return rng * 100.0 / charge
+        return rng * (100.0 - reserve) / (charge - reserve)
 
     def _measured(self) -> float | None:
         """Pack size x the car's own measured efficiency.
@@ -1019,8 +1053,12 @@ class GeelyFullRangeSensor(CoordinatorEntity, _AutoPrecision):
         cannot be guessed: the EX5 ships 49.52, 60.22 and 68.39 kWh, and the
         rated range then moves again with the trim's wheels and weight. So it is
         configured, and unset means this method is simply unavailable.
+
+        Unavailable on a hybrid too, whatever is configured: its average counts
+        the kilometres driven on fuel as well. A Starray's 12.6 kWh/100 km made
+        146 km of its 18.4 kWh, beside the 83 km its own estimate gave at 100%.
         """
-        if not self._capacity_kwh:
+        if not self._capacity_kwh or self._hybrid:
             return None
         try:
             consumption = float(_walk(self.coordinator.data or {},

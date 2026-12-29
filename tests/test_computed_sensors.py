@@ -126,6 +126,98 @@ def test_full_range_is_blank_at_a_low_charge_where_it_is_noise():
     assert s.native_value is None
 
 
+# Charge, range left, and the fields named for 100 % and for 20 %, as eight
+# cars sent them: five EX5s, then three EX2s on Geely EM (one of them twice).
+_OWN_FIGURES = (("100", "362", "74", "362"), ("87", "315", "74", "362"),
+                ("89", "323", "74", "365"), ("86", "357", "85", "415"),
+                ("100", "397", "82", "397"), ("59.0", "175", "59", "296"),
+                ("50.4", "148", "58", "293"), ("96.0", "332", "69", "345"),
+                ("91", "268", "58", "294"))
+
+
+def _full_range(charge, left, at_100=None, at_20=None, *args):
+    return _make("GeelyFullRangeSensor", _status(ev={
+        "chargeLevel": charge, "distanceToEmptyOnBatteryOnly": left,
+        "distanceToEmptyOnBattery100Soc": at_100,
+        "distanceToEmptyOnBattery20Soc": at_20}), *args)
+
+
+def test_full_range_is_the_car_s_own_figure_where_it_sends_one():
+    for charge, left, at_100, at_20 in _OWN_FIGURES:
+        full = int(at_20)
+        # What makes it that figure: it is what the range left scales up to.
+        assert abs(full - _full_range(charge, left).native_value) <= 2, charge
+        s = _full_range(charge, left, at_100, at_20)
+        assert s.native_value == full, charge
+        assert s.extra_state_attributes["car_estimate_scaled_km"] == full
+        # Named the right way round, they would say the same.
+        assert _full_range(charge, left, at_20, at_100).native_value == full
+    # Not scaled up from anything, so no charge is too low for it.
+    assert _full_range("6", "22", "74", "362").native_value == 362
+    assert _full_range(None, "22", "74", "362").native_value == 362
+
+
+def test_full_range_is_scaled_up_where_the_car_s_own_figure_is_missing():
+    """A Starray sends 0 in both fields; one of the two alone cannot be told
+    from the range at 20 %, and two alike are no pair."""
+    for at_100, at_20 in (("0", "0"), (None, None), ("", ""), ("74", None),
+                          (None, "362"), ("74", "0"), ("abc", "362"), ("-74", "362"),
+                          ("2047", "2047"), ("362", "362"), ("150", "362")):
+        assert _full_range("50", "200", at_100, at_20).native_value == 400, (at_100, at_20)
+
+
+# Charge and electric range as three Starray EM-i sent them.
+_STARRAYS = (("56", "34"), ("85", "67"), ("74", "54"), ("98", "81"),
+             ("76", "57"), ("100", "83"))
+
+
+def test_a_hybrid_s_full_range_does_not_move_with_its_charge():
+    """Scaled from 0 %, the same three cars read from 9 km at 22 % of charge to
+    83 at 100: a hybrid keeps a quarter of its battery for the engine's help."""
+    for charge, left in _STARRAYS:
+        got = _full_range(charge, left, "0", "0", 0.0, True).native_value
+        assert 82 <= got <= 84, (charge, left, got)
+    assert _full_range("40", "17", "0", "0", 0.0, True).native_value == 85
+    for charge, left in (("39.9", "16"), ("36", "12"), ("25", "1"), ("22", "2"), ("80", "0")):
+        assert _full_range(charge, left, "0", "0", 0.0, True).native_value is None, charge
+    # One that sends its own figure is taken at its word, at any charge.
+    assert _full_range("30", "6", "17", "85", 0.0, True).native_value == 85
+
+
+def test_a_hybrid_is_never_shown_the_measured_figure():
+    """Its lifetime average counts the kilometres driven on fuel as well."""
+    s = _make("GeelyFullRangeSensor", _status(ev={
+        "chargeLevel": "100", "distanceToEmptyOnBatteryOnly": "83",
+        "averPowerConsumption": "12.6"}), 18.4, True)
+    assert s.native_value == 83
+    a = s.extra_state_attributes
+    assert a["method"] == "car estimate scaled to 100%"
+    assert a["at_measured_consumption_km"] is None
+    assert a["battery_capacity_kwh"] == 18.4
+
+
+def test_the_full_range_of_a_car_with_a_tank_is_a_hybrid_s():
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    import asyncio
+    import types
+    sensor, p = load("sensor"), load("propulsion")
+    for tank, want in ((True, 83), (False, 75)):
+        kind = p.Propulsion.HYBRID if tank else p.Propulsion.ELECTRIC
+        hass = types.SimpleNamespace(data={"geely_connect": {"e1": {
+            "api": object(), "vin": FAKE_VIN, "device_name": "Geely", "capabilities": {},
+            "coordinator": _Coord(_status(ev={"chargeLevel": "76",
+                                              "distanceToEmptyOnBatteryOnly": "57"})),
+            "propulsion": p.Verdict(kind=kind, has_tank=tank, has_plug=True,
+                                    source="declared")}}})
+        entry = types.SimpleNamespace(entry_id="e1", data={"vin": FAKE_VIN},
+                                      options={"battery_capacity_kwh": 18.4} if tank else {})
+        got = []
+        asyncio.run(sensor.async_setup_entry(hass, entry, lambda e, *a, **k: got.extend(e)))
+        full = next(e for e in got if e.unique_id.endswith("_full_range"))
+        assert full.native_value in (want, want + 1), (tank, full.native_value)
+
+
 def test_full_range_survives_a_zero_or_missing_charge():
     for junk in ("0", "", None, "abc"):
         s = _make("GeelyFullRangeSensor", _status(ev={"chargeLevel": junk}))

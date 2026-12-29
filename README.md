@@ -39,8 +39,8 @@ a tank gets the fuel and engine ones on top.
   masked in logs and in the diagnostics report.
 - 📊 **Everything enabled** - all 88 entities are on from the start (101 on a
   hybrid), no duplicates, nothing to switch on by hand.
-- 🧮 **Computed extras** - charging power, charge completion time, range at full
-  charge and efficiency, none of which the car reports itself.
+- 🧮 **Computed extras** - charging power, charge completion time and efficiency,
+  none of which the car reports itself, and the range at full charge.
 - ⛽ **Hybrids and PHEVs** - fuel level and range, engine state, oil and coolant,
   the fuel flap, and the split of the odometer between petrol and battery, added
   automatically when the car has a tank.
@@ -530,9 +530,10 @@ same car. One owner's card said **426 km** while their lifetime consumption was
 **22.7 kWh/100 km** - which on a 60.22 kWh pack is **265 km**. Both numbers are
 real:
 
-- **The car's own estimate, scaled to 100%** (the default). It inherits what
-  the car assumes about the driving to come, which lands near the *rated*
-  figure.
+- **The car's own estimate at 100%** (the default): the figure the car sends for
+  a full battery, or the range it has left scaled up where it sends none. It
+  inherits what the car assumes about the driving to come, which lands near the
+  *rated* figure.
 - **The range at this car's measured consumption** - pack size × the efficiency
   the car itself reports.
 
@@ -549,6 +550,14 @@ Set **usable battery capacity (kWh)** under [Configure](#%EF%B8%8F-changing-sett
 and the entity switches to the measured figure; leave it at 0 and nothing
 changes. Either way both numbers, and which one is shown, are in the entity's
 attributes (`method`, `at_measured_consumption_km`, `car_estimate_scaled_km`).
+
+**A plug-in hybrid always shows the first answer**, whatever capacity is set. Its
+average consumption counts the kilometres driven on fuel as well, so the second
+comes out far too high: 146 km on a Starray that itself says 83 at 100%. A hybrid
+also keeps part of its battery for driving as a hybrid, and its electric range
+ends there. On the three Starrays seen so far that is a quarter of the charge,
+and the estimate allows for as much. Below 40% of charge it reads unknown, since
+a percent lost to rounding would move it by several kilometres.
 
 ### Driving & trip
 
@@ -644,7 +653,7 @@ banner print `mi` and `mph` when that is what the entity is in
 | **Charge Voltage** / **Charge Current** | The two halves behind that number (diagnostic). A derated circuit shows up as low current, not low voltage |
 | **DC Charge Current** / **DC Charge Voltage** | The same, for a DC fast charge only (diagnostic). Blank on an AC session and when idle. The voltage is the charger's own output, not the pack's |
 | **Pack Power** | The battery's own power flow in kW: positive leaving the pack, negative going in - the figure the car's dashboard shows while driving. Reads unknown when the pack voltage the car reports is physically impossible |
-| **Range At Full Charge** | Remaining range extrapolated to 100% - see [above](#-range-at-full-charge---two-honest-answers). Blank below 10% charge, where the estimate is mostly noise |
+| **Range At Full Charge** | The range on a full battery - see [above](#-range-at-full-charge---two-honest-answers). Some cars send this figure themselves. On the others it is worked out from the range left, and unknown at a low charge, where that is too rough: below 10%, or 40% on a plug-in hybrid |
 | **Last Trip** | How far the last completed journey went, from the odometer between engine-on and engine-off |
 | **Trip In Progress** | How far the current journey has gone; 0 when parked |
 | **Connected** | Whether the last status read from Geely's server succeeded. Off from the first read that fails |
@@ -815,7 +824,8 @@ at any time - no reinstall, no restart:
   is kept.
 - **Usable battery capacity (kWh)** - optional, 0 by default. A real figure
   switches *Range At Full Charge* to the range at this car's measured
-  consumption; see [Range at full charge](#-range-at-full-charge---two-honest-answers).
+  consumption, except on a plug-in hybrid; see
+  [Range at full charge](#-range-at-full-charge---two-honest-answers).
 - **Exterior temperature offset** - degrees added to that one entity, 0 by
   default. Only worth setting if you have compared your own car against its own
   cluster; see [Outside temperature](#outside-temperature).
@@ -1404,8 +1414,8 @@ Everything built on top of it is original work under MIT (see `LICENSE`):
   clear error for regions with no public credentials
 - **Adaptive polling** - Eco / Normal / Live profiles with idle back-off and
   quiet hours, which matters because Geely allows one session per account
-- **Computed sensors** - efficiency, trip distance, charge-completion time and
-  range-at-full-charge, none of which the car reports directly
+- **Computed sensors** - efficiency, trip distance and charge-completion time,
+  none of which the car reports directly, and range-at-full-charge
 - **Setup and upkeep** - options flow, config-entry migrations, diagnostics,
   tyre-pressure unit choice, and seven translations
 - **Ready-made dashboards** - cards, views, blueprints, automations and
