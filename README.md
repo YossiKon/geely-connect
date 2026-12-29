@@ -378,7 +378,7 @@ resources only when it loads
   something needs a look; the `--geely-accent` and `--geely-warn` theme
   variables override both.
 - **Your language.** Every label follows Home Assistant's UI language (English,
-  Thai, Italian, Bulgarian and Brazilian Portuguese today; Home Assistant's
+  Thai, Italian, Bulgarian, Brazilian Portuguese and Hebrew today; Home Assistant's
   Portuguese from Portugal gets the Brazilian wording too) and falls back to
   English wherever a translation has a gap. A Lovelace card cannot read the
   integration's `translations/` files, so the cards carry their own table:

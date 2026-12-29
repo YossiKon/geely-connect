@@ -16,7 +16,7 @@ import re
 from conftest import PKG
 from run import skip
 from test_cards_in_a_browser import (ARROW, DASH, DEG_C, DEGREE, MID, _CUT_LINES,
-                                     _DRAWN_LINES, _HASS_FACTORY, _source)
+                                     _DRAWN_LINES, _HASS_FACTORY, _from_the_right, _source)
 
 MAIN = os.path.join(PKG, "geely-card.js")
 FILE = os.path.join(PKG, "geely-card-3d.js")
@@ -204,7 +204,7 @@ def _main_dictionaries():
     src = _source(MAIN)
     body = src[src.index("const STR"):]
     out = {}
-    for lang in ("en", "th", "it", "bg", "pt"):
+    for lang in ("en", "th", "it", "bg", "pt", "he"):
         start = body.index(f"\n    {lang}: {{")
         block = body[start:body.index("\n    },", start)]
         out[lang] = dict(re.findall(r'\n      "([^"]+)":\s*"((?:[^"\\]|\\.)*)"', block))
@@ -244,7 +244,7 @@ def test_no_hidden_marks_in_the_card_files():
 
 def test_every_language_has_every_word_of_the_3d_card():
     words = _words(_source(FILE))
-    assert list(words) == ["en", "th", "it", "bg", "pt"], list(words)
+    assert list(words) == ["en", "th", "it", "bg", "pt", "he"], list(words)
     english = words["en"]
     assert len(english) > 60, len(english)
     holes = lambda text: sorted(set(re.findall(r"\{(\w+)\}", text)))
@@ -258,6 +258,20 @@ def test_every_language_has_every_word_of_the_3d_card():
                 assert holes(text) == [], text
                 continue
             assert holes(text) == holes(english[key]), (lang, key, text)
+
+
+def test_the_hebrew_tables_are_hebrew_and_keep_each_value_in_one_piece():
+    """A text left in English reads as one that was never translated. A value
+    with a sign or a unit, or a sentence of the browser's, stands between
+    isolate marks inside a Hebrew text, or it is drawn in pieces."""
+    tables = {**_main_dictionaries()["he"], **_words(_source(FILE))["he"]}
+    foreign = {key for key, text in tables.items() if not re.search("[א-ת]", text)}
+    assert foreign == {"status.no_vehicle_title", "topview.unknown"}, foreign
+    for key, piece in (("label.temp_in", "{temp}°"), ("label.temp_out", "{temp}°"),
+                       ("label.battery_fuel_pct", "{batt}%"),
+                       ("label.battery_fuel_pct", "{fuel}%"),
+                       ("status.render_failed", "{error}")):
+        assert f"\\u2068{piece}\\u2069" in tables[key], (key, tables[key])
 
 
 def test_the_3d_card_brings_no_word_the_cards_already_have():
@@ -1158,15 +1172,19 @@ def test_a_language_change_rewrites_the_whole_card():
 
 
 def test_a_line_of_the_3d_card_reads_in_order_in_a_right_to_left_page():
-    """As on the other cards (test_cards_in_a_browser): in the page of a
-    Hebrew profile the tile of a cabin at 25 degrees that is being cooled to
-    21.5 drew the two the other way round, 21.5 then the arrow then 25, and
-    the lines that start with a number came out in pieces. Every line of the
-    card, of each part's panel and of its questions reads as it is written,
-    and a part's word or name too long for its place is cut at its end:
-    "Unplugged" lost its first letters on a small phone, and read "plugged".
-    A word that has room stands where the page's lines begin, on the
-    right."""
+    """As on the other cards (test_cards_in_a_browser): in the page of an
+    Arabic profile, which draws the English words, the tile of a cabin at 25
+    degrees that is being cooled to 21.5 drew the two the other way round,
+    21.5 then the arrow then 25, and the lines that start with a number came
+    out in pieces. Every line of the card, of each part's panel and of its
+    questions reads as it is written, and a part's word or name too long for
+    its place is cut at its end: "Unplugged" lost its first letters on a
+    small phone, and read "plugged". A word that has room stands where the
+    page's lines begin, on the right.
+
+    The Hebrew words are read from the right, on the drawing too, whose own
+    places are counted from the left: its marks, its hint and its questions
+    take the direction of their words."""
     unit = lambda value, of: [value, {"unit_of_measurement": of}]
     car = {"sensor.interior_temperature": unit("25", DEG_C),
            "sensor.exterior_temperature": unit("-3", DEG_C),
@@ -1179,21 +1197,22 @@ def test_a_line_of_the_3d_card_reads_in_order_in_a_right_to_left_page():
            "time.scheduled_charging_start": "22:00:00", "time.scheduled_charging_end": "06:00:00",
            "cover.all_windows": ["open", {"open_windows": ["rear_left"], "current_position": 8}]}
 
-    def run(page, asked):
-        page.evaluate("""([lines, he]) => {
+    def run(page, asked, lang):
+        page.evaluate("""([lines, own]) => {
             document.dir = "rtl";
             const tag = document.createElement("script");
             tag.textContent = lines;
             document.head.append(tag);
-            window.he = he;
+            window.own = own;
         }""", [_DRAWN_LINES + _CUT_LINES,
-              {"language": "he", "time_format": "24", "time_zone": "local"}])
+              {"language": lang, "time_format": "24", "time_zone": "local"}])
         _open(page, car=car, cfg={"name": "2026 EX5 (blue)!"},
               fuel={}, seats={}, service={"days": "21", "km": "820"})
         return page.evaluate("""() => {
-            const out = {}, panel = () => drawnLines(it.root().querySelector(".panel"));
-            it.set({}, { language: "he", locale: he });
-            out.card = drawnLines(it.root());
+            const apart = own.language === "he", read = (el) => drawnLines(el, apart);
+            const out = {}, panel = () => read(it.root().querySelector(".panel"));
+            it.set({}, { language: own.language, locale: own });
+            out.card = read(it.root());
             for (const part of ["doors", "tires", "hood", "trunk", "roof", "port", "cabin", "lights"]) {
                 it.card._select3(part);
                 out[part] = panel();
@@ -1204,14 +1223,31 @@ def test_a_line_of_the_3d_card_reads_in_order_in_a_right_to_left_page():
             it.card._select3(null);
             it.root().querySelector("[data-more]").click();
             out["the readings"] = panel();
+            for (const part of ["doors", "port", "cabin", "tfl"]) {
+                it.card._hold3(part);
+                out["actions, " + part] = read(it.root().querySelector(".sheet"));
+                it.card._shut3();
+            }
             it.card._hold3("trunk");
-            out["the trunk's actions"] = drawnLines(it.root().querySelector(".sheet"));
+            out["the trunk's question"] = read(it.root().querySelector(".sheet"));
+            it.card._shut3();
+            it.root().querySelector(".view").dispatchEvent(new WheelEvent("wheel", { deltaY: 60 }));
+            out["the hint"] = read(it.root().querySelector(".hint").parentElement);
             it.set({ "binary_sensor.trunk": "on", "binary_sensor.hood": "on",
                      "sensor.charger_connection": "Unplugged", "sensor.charging_power": "0",
                      "sensor.combined_range": "unavailable", "sensor.electric_range": "unavailable",
                      "sensor.fuel_range": "unavailable", "sensor.distance_to_service": "unavailable" });
             it.card._select3(null);
-            out["two open, no range"] = drawnLines(it.root());
+            out["two open, no range"] = read(it.root());
+            // Climate on with no goal, and the car on its way.
+            it.set({ "climate.climate": ["heat_cool", { preset_mode: "none" }],
+                     "sensor.interior_temperature": ["-5", { unit_of_measurement: "°C" }] });
+            out["no goal"] = read(it.root());
+            it.set({ "binary_sensor.trunk": "off", "binary_sensor.hood": "off",
+                     "sensor.speed": ["63", { unit_of_measurement: "km/h" }],
+                     "sensor.engine_state": "Running" });
+            out.moving = read(it.root());
+            it.set({ "sensor.speed": "0", "sensor.engine_state": "Off" });
             const end = (el) => {
                 const r = document.createRange();
                 r.selectNodeContents(el.querySelector("bdi") || el);    // the letters, not their box
@@ -1228,21 +1264,35 @@ def test_a_line_of_the_3d_card_reads_in_order_in_a_right_to_left_page():
             return out;
         }""")
 
-    got = _browse(run)
-    cut, short = got.pop("cut"), got.pop("short")
-    assert {"Unplugged", "Charging", "Sunroof", "Passenger door"} <= set(cut), cut
-    assert all(seen == {"first": True, "last": False, "dots": True} for seen in cut.values()), cut
-    assert len(short) == 16 and all(abs(gap) < 1.5 for _, gap in short), short
-    faults = [(where, text, drawn) for where, lines in got.items()
-              for text, drawn in lines if drawn != text]
-    assert faults == [], faults
-    seen = {text for lines in got.values() for text, _ in lines}
-    for text in ("25%s%s21.5%s" % (DEGREE, ARROW, DEGREE), "7.4kW", "1low",
-                 "61%%%s62%%fuel" % MID, "256EV%s480fuel" % MID, "2openingsopen",
-                 "12Vbattery", "21d/820km", "-3.2kW", "22:00%s06:00(off)" % ARROW,
-                 "Pressuresasthecarlastreportedthem.", "sure?", DASH + "km",
-                 "2026EX5(blue)!", "Fuel%sTrip&health%sServicein21d/%s" % (MID, MID, DASH)):
-        assert text in seen, (text, sorted(seen))
+    for lang, turned, too_long, lines_of_it in (
+            ("ar", str, {"Unplugged", "Charging", "Sunroof", "Passenger door"},
+             ("25%s%s21.5%s" % (DEGREE, ARROW, DEGREE), "7.4kW", "1low",
+              "61%%%s62%%fuel" % MID, "256EV%s480fuel" % MID, "2openingsopen",
+              "12Vbattery", "21d/820km", "-3.2kW", "22:00%s06:00(off)" % ARROW,
+              "Pressuresasthecarlastreportedthem.", "sure?", DASH + "km",
+              "2026EX5(blue)!", "Closewindows", "Releasethetrunklatch?",
+              "Ctrl+scrolltozoom", "-5%s%son" % (DEGREE, MID), "Driving%s63km/h" % MID,
+              "Fuel%sTrip&health%sServicein21d/%s" % (MID, MID, DASH))),
+            ("he", _from_the_right, {"מכסה מנוע", "תא מטען", "לא מחובר", "דלת אחורית ימנית"},
+             ("25%s%s21.5%s" % (DEGREE, ARROW, DEGREE), "1בלחץנמוך", "נמוך%s176" % MID,
+              "הסוללהבטעינה%s7.4kW" % MID, "256בחשמל%s480בדלק" % MID, "פתוחיםברכב:2",
+              "מצבר12V", "22:00%s06:00(כבוי)" % ARROW, "לאשר?",
+              "לחץהאווירבצמיגיםלפיהדיווחהאחרוןשלהרכב.", "סגירתחלונות",
+              "תאמטען:לשחרראתהנעילה?", "גלילהעםCtrlלהגדלהולהקטנה",
+              "-5%s%sפועל" % (DEGREE, MID), "בנסיעה%s63km/h" % MID,
+              "דלק%sנסיעהומצבהרכב%sטיפולבעוד21d/%s" % (MID, MID, DASH)))):
+        got = _browse(lambda page, asked: run(page, asked, lang))
+        cut, short = got.pop("cut"), got.pop("short")
+        assert too_long <= set(cut), (lang, cut)
+        assert all(seen == {"first": True, "last": False, "dots": True}
+                   for seen in cut.values()), (lang, cut)
+        assert len(short) == 16 and all(abs(gap) < 1.5 for _, gap in short), (lang, short)
+        faults = [(where, text, drawn, turned(text)) for where, lines in got.items()
+                  for text, drawn in lines if drawn != turned(text)]
+        assert faults == [], (lang, faults)
+        seen = {text for lines in got.values() for text, _ in lines}
+        for text in lines_of_it:
+            assert text in seen, (lang, text, sorted(seen))
 
 
 def test_a_name_and_a_colour_are_never_markup():

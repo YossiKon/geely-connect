@@ -2544,7 +2544,7 @@ def test_a_schedule_that_is_off_says_so_in_the_cards_language():
     """It read (off) in every language. Italian keeps it: its own word for
     the schedule's switch is on / off."""
     said = {"en": "off", "th": "ปิดใช้งานอยู่", "it": "off", "bg": "изключен",
-            "pt-BR": "desligado"}
+            "pt-BR": "desligado", "he": "כבוי"}
     got = _evaluate(_SCHEDULE, arg={
         f"{lang} {switch}": {"off": switch == "off", **_profile(lang, "24")}
         for lang in said for switch in ("on", "off")})
@@ -2741,7 +2741,7 @@ def test_the_schedule_keeps_each_day_period_beside_its_digits():
 # line from its left edge (Range rectangles). Spaces and direction marks are
 # left out of both, and so are drawings.
 _DRAWN_LINES = r"""
-window.drawnLines = (root) => {
+window.drawnLines = (root, apart) => {
     const out = [];
     const texts = (n) => (n.nodeType === 3 ? [n]
         : /^(style|svg)$/.test(n.localName) ? [] : [...n.childNodes].flatMap(texts));
@@ -2760,16 +2760,16 @@ window.drawnLines = (root) => {
                 // one's height, as a small unit does with its large number.
                 let line = lines.find((l) => Math.min(l.b, q.bottom) - Math.max(l.t, q.top)
                     > Math.min(l.b - l.t, q.height) / 2);
-                if (!line) lines.push(line = { t: q.top, b: q.bottom, chars: [] });
+                if (!line) lines.push(line = { t: q.top, b: q.bottom, chars: [], text: "" });
                 line.chars.push([q.left, node.data[i]]);
+                line.text += node.data[i];
                 text += node.data[i];
             }
         }
         lines.sort((a, b) => a.t - b.t);
-        if (text) {
-            out.push([text, lines.map((l) => l.chars.sort((a, b) => a[0] - b[0])
-                .map((c) => c[1]).join("")).join("")]);
-        }
+        const drawn = (l) => l.chars.sort((a, b) => a[0] - b[0]).map((c) => c[1]).join("");
+        if (apart) lines.forEach((l) => out.push([l.text, drawn(l)]));
+        else if (text) out.push([text, lines.map(drawn).join("")]);
     };
     const walk = (el) => {
         if (/^(style|svg)$/.test(el.localName)) return;
@@ -2790,69 +2790,16 @@ window.drawnLines = (root) => {
 };
 """
 
-# Each card in a page of the given direction and in each state of the car,
-# as drawnLines reads it; `plain`, a bare line put into the same page.
-_LINES_OF_ALL = "(arg) => {" + _DRAWN_LINES + r"""
-    document.dir = arg.dir;
-    const wrap = document.createElement("div");
-    wrap.style.width = "520px";
-    document.body.appendChild(wrap);
-    const plain = document.createElement("div");
-    plain.innerHTML = "<p>256 EV \u00b7 480 fuel</p>";
-    wrap.appendChild(plain);
-    const out = { plain: drawnLines(plain) };
-    plain.remove();
-    for (const [name, c] of Object.entries(arg.cases)) {
-        for (const [tag, cfg] of arg.cards) {
-            const el = document.createElement(tag);
-            wrap.appendChild(el);
-            el.setConfig({ ...cfg, ...c.cfg });
-            const h = window.mkHass({ seats: {}, fuel: {}, service: { days: "21", km: "820" },
-                covers: { windows: "open", windowsPos: 8, sunroof: "closed" }, ...c.opts });
-            h.language = c.locale.language;
-            h.locale = c.locale;
-            for (const [id, v] of Object.entries({ ...arg.states, ...c.states })) {
-                const [state, unit] = Array.isArray(v) ? v : [v];
-                h.states[id] = { entity_id: id, state,
-                                 attributes: unit ? { unit_of_measurement: unit } : {} };
-            }
-            if (c.none) h.entities = { "light.hall": { platform: "hue" } };
-            el.hass = h;
-            for (const key of c.arm || []) el._onAction(key);
-            const lines = drawnLines(el.shadowRoot);
-            if (c.menu && tag === "geely-card-compact") {
-                el._openWindowsMenu();
-                const menu = document.querySelector("dialog .win-menu");
-                menu.querySelector("button").click();
-                lines.push(...drawnLines(menu));
-                menu.parentElement.close();
-            }
-            out[name + ", " + tag + (cfg.battery_size ? " with its options" : "")] = lines;
-            el.remove();
-        }
-    }
-    wrap.remove();
-    return out;
-}"""
-
-
-def test_a_line_reads_in_the_order_of_its_words_in_a_right_to_left_page():
-    """The page of a Hebrew, an Arabic or a Persian profile reads right to
-    left, and the cards have none of those languages: their words are the
-    English ones there. A line that starts with a number was drawn in
-    pieces, the number past the words it belongs with: "256 EV, 480 fuel"
-    as EV, 480 fuel 256, "21 d / 820 km" as d / 820 km 21, "12 V battery" as
-    V battery 12, a cabin at -5 degrees with its minus after the 5, "sure?"
-    as ?sure. Every line of every card must read in the order it is written
-    in, whatever the car reports. `plain` shows that the page does this to a
-    line nobody took care of: if it ever stops, the rest proves nothing."""
-    he = {"language": "he", "time_format": "24", "time_zone": "local"}
+def _lines_arg(lang, plain):
+    """The states and cases the two tests below draw, `arg` for _LINES_OF_ALL,
+    with a profile in `lang`."""
+    own = {"language": lang, "time_format": "24", "time_zone": "local"}
     en = {"language": "en", "time_format": "12", "time_zone": "local"}
     es = {"language": "es", "time_format": "12", "time_zone": "local"}
     charging = {"sensor.car_charger_connection": "Charging",
                 "sensor.car_charging_power": ["7.4", "kW"]}
-    got = _evaluate(_LINES_OF_ALL, context=_US, arg={
-        "dir": "rtl",
+    return {
+        "dir": "rtl", "lang": lang, "plain": plain,
         "cards": [[tag, {}] for tag in CARD_TAGS] + [
             ["geely-card-compact", {"battery_size": 24, "show_parked": True,
                                     "charging_countdown": True}]],
@@ -2871,20 +2818,83 @@ def test_a_line_reads_in_the_order_of_its_words_in_a_right_to_left_page():
             "sensor.car_average_consumption": ["16.8", "kWh/100 km"],
         },
         "cases": {
-            "charging": {"locale": he, "states": charging},
-            "charging on 12 hours": {"locale": en, "states": charging},
-            "charging in Spanish time": {"locale": es, "states": charging},
-            "two open": {"locale": he, "opts": {"driverDoor": "on", "defrost": "off"},
+            "charging": {"locale": own, "states": charging},
+            **({"charging on 12 hours": {"locale": en, "states": charging},
+                "charging in Spanish time": {"locale": es, "states": charging}}
+               if lang != "he" else
+               {"charging on 12 hours": {"locale": {**own, "time_format": "12"},
+                                         "states": charging}}),
+            "two open": {"locale": own, "opts": {"driverDoor": "on", "defrost": "off"},
                          "states": {"binary_sensor.car_trunk": "on",
                                     "lock.car_doors": "unlocked"}},
-            "moving": {"locale": he, "opts": {"speed": "63", "engine": "Running"}},
-            "asking twice": {"locale": he, "arm": ["unlock"], "menu": True},
-            "asking twice for the windows": {"locale": he, "arm": ["windows_open"]},
-            "another car's name": {"locale": he, "cfg": {"name": "2026 EX5 (blue)!"}},
-            "no reading": {"locale": he, "cfg": {"prefix": "nocar"}},
-            "no climate now": {"locale": he, "states": {"climate.car_climate": "unavailable"}},
-            "no car": {"locale": he, "none": True},
-        }})
+            "moving": {"locale": own, "opts": {"speed": "63", "engine": "Running"}},
+            "asking twice": {"locale": own, "arm": ["unlock"], "menu": True},
+            "asking twice for the windows": {"locale": own, "arm": ["windows_open"]},
+            "another car's name": {"locale": own, "cfg": {"name": "2026 EX5 (blue)!"}},
+            "no reading": {"locale": own, "cfg": {"prefix": "nocar"}},
+            "no climate now": {"locale": own, "states": {"climate.car_climate": "unavailable"}},
+            "no car": {"locale": own, "none": True},
+        }}
+
+
+# Each card in a page of the given direction and in each state of the car,
+# as drawnLines reads it; `plain`, a bare line put into the same page.
+_LINES_OF_ALL = "(arg) => {" + _DRAWN_LINES + r"""
+    document.dir = arg.dir;
+    const wrap = document.createElement("div");
+    wrap.style.width = "520px";
+    document.body.appendChild(wrap);
+    const plain = document.createElement("div");
+    plain.innerHTML = `<p>${arg.plain}</p>`;
+    wrap.appendChild(plain);
+    const out = { plain: drawnLines(plain) }, apart = arg.lang === "he";
+    plain.remove();
+    for (const [name, c] of Object.entries(arg.cases)) {
+        for (const [tag, cfg] of arg.cards) {
+            const el = document.createElement(tag);
+            wrap.appendChild(el);
+            el.setConfig({ ...cfg, ...c.cfg });
+            const h = window.mkHass({ seats: {}, fuel: {}, service: { days: "21", km: "820" },
+                covers: { windows: "open", windowsPos: 8, sunroof: "closed" }, ...c.opts });
+            h.language = c.locale.language;
+            h.locale = c.locale;
+            for (const [id, v] of Object.entries({ ...arg.states, ...c.states })) {
+                const [state, unit] = Array.isArray(v) ? v : [v];
+                h.states[id] = { entity_id: id, state,
+                                 attributes: unit ? { unit_of_measurement: unit } : {} };
+            }
+            if (c.none) h.entities = { "light.hall": { platform: "hue" } };
+            el.hass = h;
+            for (const key of c.arm || []) el._onAction(key);
+            const lines = drawnLines(el.shadowRoot, apart);
+            if (c.menu && tag === "geely-card-compact") {
+                el._openWindowsMenu();
+                const menu = document.querySelector("dialog .win-menu");
+                menu.querySelector("button").click();
+                lines.push(...drawnLines(menu, apart));
+                menu.parentElement.close();
+            }
+            out[name + ", " + tag + (cfg.battery_size ? " with its options" : "")] = lines;
+            el.remove();
+        }
+    }
+    wrap.remove();
+    return out;
+}"""
+
+
+def test_a_line_reads_in_the_order_of_its_words_in_a_right_to_left_page():
+    """The page of an Arabic or a Persian profile reads right to left, and
+    the cards have neither language: their words are the English ones there,
+    as they were in a Hebrew one. A line that starts with a number was drawn in
+    pieces, the number past the words it belongs with: "256 EV, 480 fuel"
+    as EV, 480 fuel 256, "21 d / 820 km" as d / 820 km 21, "12 V battery" as
+    V battery 12, a cabin at -5 degrees with its minus after the 5, "sure?"
+    as ?sure. Every line of every card must read in the order it is written
+    in, whatever the car reports. `plain` shows that the page does this to a
+    line nobody took care of: if it ever stops, the rest proves nothing."""
+    got = _evaluate(_LINES_OF_ALL, context=_US,
+                    arg=_lines_arg("ar", "256 EV %s 480 fuel" % MID))
     assert got.pop("plain") == [["256EV%s480fuel" % MID, "EV%s480fuel256" % MID]], got
     faults = [(where, text, drawn) for where, lines in got.items()
               for text, drawn in lines if drawn != text]
@@ -2902,6 +2912,69 @@ def test_a_line_reads_in_the_order_of_its_words_in_a_right_to_left_page():
     for tag in CARD_TAGS:
         assert any(text.startswith("NoGeelyvehiclefound.") and text.endswith("_battery.")
                    for text, _ in got["no car, " + tag]), (tag, got["no car, " + tag])
+
+
+def _from_the_right(text):
+    """A line with Hebrew words in it as its letters stand from left to right
+    where it is read from the right: the words and their letters turned over,
+    and a value among them - 7.4kW, -3 degrees, 18:05 - in one piece, as it
+    is written. The schedule's two times keep their order in any page, and
+    a line without such a word is one that reads from the left. One line of
+    the drawing at a time (drawnLines' `apart`)."""
+    if not re.search("[א-ת]", text):
+        return text
+    pieces = re.findall("[א-ת׳]+-?|[-+]?[0-9A-Za-z](?:[0-9A-Za-z.,:/+_%s-]*[0-9A-Za-z%%%s%s])?|%s%%|."
+                        % (ARROW, DEGREE, DASH, DASH), text)
+    pieces = [p[::-1] if re.match("[א-ת]", p) else p for p in pieces]
+    return "".join(pieces if ARROW in text else reversed(pieces))
+
+
+def test_a_hebrew_line_reads_from_the_right_and_a_value_in_it_from_the_left():
+    """The cards have Hebrew words, in the page that is laid out for them.
+    The words of a line follow one another from the right, and each value
+    among them stays in one piece: "7.4 kW" was drawn as kW 7.4 after the
+    word for charging, and a cabin at -3 degrees with its minus on the far
+    side, before such a value went in between isolate marks. `plain` is a
+    line nobody took care of, drawn in pieces."""
+    got = _evaluate(_LINES_OF_ALL, context=_US,
+                    arg=_lines_arg("he", "בטעינה %s 7.4 kW" % MID))
+    (text, drawn), = got.pop("plain")
+    assert (text, drawn) == ("בטעינה%s7.4kW" % MID, "kW7.4%sהניעטב" % MID), (text, drawn)
+    # A card that finds no car says so in a sentence that names a setting and
+    # two ids: each in one piece, and the full stops on the left of their words.
+    for where in [where for where in got if where.startswith("no car")]:
+        text, drawn = ("".join(part) for part in zip(*got.pop(where)))
+        assert text.startswith("GeelyConnectלאנמצארכבGeely.ישלהגדירprefix:"), (where, text)
+        for piece in (".Geelyבכר", "prefix:", "my_geely_ex5", ".sensor.my_geely_ex5_battery"):
+            assert piece in drawn, (where, piece, drawn)
+    faults = [(where, text, drawn, _from_the_right(text)) for where, lines in got.items()
+              for text, drawn in lines if drawn != _from_the_right(text)]
+    assert faults == [], faults
+    seen = {text for lines in got.values() for text, _ in lines}
+    for text in ("הסוללהבטעינה%s7.4kW" % MID, "בנסיעה%s63km/h" % MID,
+                 "256בחשמל%s480בדלק" % MID, "61%%%s62%%דלק%s-5%sבפנים" % (MID, MID, DEGREE),
+                 "בפנים%s-3%sבחוץ" % (MID, DEGREE), "סונכרןב-18:05", "מצבר12V",
+                 "טווחב-100%", "22:00%s06:00(כבוי)" % ARROW, "פתוחיםברכב:2",
+                 "פתוחים:2", "לאשר?", "21d/820km", "2026EX5(blue)!"):
+        assert text in seen, (text, sorted(seen))
+
+
+def test_the_words_on_the_car_from_above_are_not_spaced_in_hebrew():
+    """WebKit, Safari's engine, sets the letters of a spaced text in a drawing
+    one at a time and from the left: the Hebrew names on the car came out
+    mirrored there. Their places do not show it - that engine gives each
+    letter the rectangle of the whole word - so this holds the spacing, in a
+    page whose theme spaces its letters too."""
+    spacing = """(() => {
+        document.body.style.letterSpacing = "2px";
+        return ["lab", "stat"].map((of) => getComputedStyle(
+            el.shadowRoot.querySelector(".tv-" + of)).letterSpacing);
+    })()"""
+    got = _mount_lang("geely-card-top", spacing, "he")
+    assert set(got) <= {"normal", "0px"}, got
+    # Arabic has no words of its own here: the English ones keep theirs.
+    for lang in ("en", "ar"):
+        assert _mount_lang("geely-card-top", spacing, lang) == ["1.25px", "2px"], lang
 
 
 # cutLines(root): for each element that hides what does not fit in it, and
@@ -2948,11 +3021,11 @@ def test_a_line_too_long_for_its_place_is_cut_at_its_end_in_a_right_to_left_page
     lock, read as "g, actions locked" on a phone, and Rapid heat as "pid
     heat". Such a line is cut at the end of its own words, as in a
     left-to-right page. One that has room stands where the page's lines
-    begin."""
-    he = {"language": "he", "time_format": "24", "time_zone": "local"}
+    begin. The English words, in a page of either direction, and the Hebrew
+    ones in the page a Hebrew profile gets."""
     script = "(arg) => {" + _CUT_LINES + r"""
         const out = [], short = {};
-        for (const dir of ["ltr", "rtl"]) {
+        for (const dir of arg.dirs) {
             document.dir = dir;
             const strip = document.createElement("geely-card-strip");
             strip.style.cssText = "display:block;width:480px;font-family:Arial,sans-serif";
@@ -2980,19 +3053,27 @@ def test_a_line_too_long_for_its_place_is_cut_at_its_end_in_a_right_to_left_page
         }
         return [out, short];
     }"""
-    got, short = _evaluate(script, arg={"tags": list(CARD_TAGS), "locale": he})
-    faults = [(dir, tag, width, text, seen) for dir, tag, width, lines in got
-              for text, seen in lines.items()
-              if seen != {"first": True, "last": False, "dots": True}]
-    assert faults == [], faults
-    for dir, near, far in (("ltr", 1, 2), ("rtl", 2, 1)):
-        assert short[dir][0] == "Locked" and abs(short[dir][near]) < 1.5 and short[dir][far] > 50, short
-    # The two lines this is about were cut, in the page of either direction.
-    for dir in ("ltr", "rtl"):
-        cut = {(tag, text) for where, tag, _, lines in got if where == dir for text in lines}
-        assert ("geely-card-strip", "Driving %s actions locked" % MID) in cut, (dir, cut)
-        for tag in ("geely-card", "geely-card-top"):
-            assert {(tag, "Rapid heat"), (tag, "Rapid cool")} <= cut, (dir, cut)
+    for lang, dirs, locked, driving, heat, cool in (
+            ("ar", ("ltr", "rtl"), "Locked", "Driving %s actions locked" % MID,
+             "Rapid heat", "Rapid cool"),
+            ("he", ("rtl",), "נעול", "בנסיעה %s הפעולות חסומות" % MID,
+             "חימום מהיר", "קירור מהיר")):
+        got, short = _evaluate(script, arg={"tags": list(CARD_TAGS), "dirs": dirs,
+                                            **_profile(lang, "24")})
+        faults = [(lang, dir, tag, width, text, seen) for dir, tag, width, lines in got
+                  for text, seen in lines.items()
+                  if seen != {"first": True, "last": False, "dots": True}]
+        assert faults == [], faults
+        for dir in dirs:
+            near, far = (1, 2) if dir == "ltr" else (2, 1)
+            assert (short[dir][0] == locked and abs(short[dir][near]) < 1.5
+                    and short[dir][far] > 50), (lang, short)
+        # The two lines this is about were cut, in every page.
+        for dir in dirs:
+            cut = {(tag, text) for where, tag, _, lines in got if where == dir for text in lines}
+            assert ("geely-card-strip", driving) in cut, (lang, dir, cut)
+            for tag in ("geely-card", "geely-card-top"):
+                assert {(tag, heat), (tag, cool)} <= cut, (lang, dir, cut)
 
 
 def test_the_top_views_door_words_stand_beside_the_car_in_any_page():
@@ -5387,7 +5468,8 @@ def test_the_trunk_button_says_it_only_unlocks():
     for lang, ending in (("th", "ล็อกกลับเอง ถ้ายกไม่ขึ้น ลองกดปุ่มที่ท้ายรถ"),
                          ("it", "da solo. Se non si solleva, prova a premere il pulsante sul bagagliaio."),
                          ("bg", "отново. Ако не се повдига, опитайте с бутона на багажника."),
-                         ("pt", "trave de novo. Se não levantar, tente o botão no porta-malas.")):
+                         ("pt", "trave de novo. Se não levantar, tente o botão no porta-malas."),
+                         ("he", "מעצמה. אם דלת תא המטען לא עולה, אפשר לנסות את הכפתור שעליה.")):
         got = _mount_lang("geely-card", probe, lang)
         assert got is not None, lang
         assert got["title"].endswith(ending), (lang, got["title"])
@@ -6014,7 +6096,7 @@ def test_hours_and_minutes_are_written_in_the_cards_language():
     })"""
     want = {"en": ("4h 9m", "45m", "left"), "th": ("4ชม. 9นาที", "45นาที", ""),
             "it": ("4h 9min", "45min", "rimanenti"), "bg": ("4ч 9мин", "45мин", ""),
-            "pt-BR": ("4h 9min", "45min", "")}
+            "pt-BR": ("4h 9min", "45min", ""), "he": ("4 שע׳ 9 דק׳", "45 דק׳", "")}
     got = _evaluate(script, arg=list(want))
     for (lang, (long, short, after)), (row, chip, row2, chip2) in zip(want.items(), got):
         assert (row, row2) == (long, short), (lang, row, row2)
@@ -6577,7 +6659,7 @@ def test_a_row_that_fits_is_left_as_it_was():
     probe = """(() => {
         const got = {};
         for (const tag of ["geely-card", "geely-card-top", "geely-card-compact"]) {
-            for (const lang of ["en", "th", "it", "bg", "pt"]) {
+            for (const lang of ["en", "th", "it", "bg", "pt", "he"]) {
                 const card = document.createElement(tag);
                 card.style.display = "block";
                 card.style.width = "900px";
@@ -6593,7 +6675,7 @@ def test_a_row_that_fits_is_left_as_it_was():
         return got;
     })()""" % _ROW_FIT
     got = _mount_wide("geely-card", 900, "en", probe)
-    assert len(got) == 15, got
+    assert len(got) == 18, got
     for name, rows in got.items():
         assert rows, (name, "no action row")
         for row in rows:
@@ -6731,7 +6813,7 @@ def test_a_grid_of_readings_that_fits_keeps_two_columns():
         const charging = %s;
         el.remove();
         for (const tag of ["geely-card", "geely-card-top"]) {
-            for (const lang of ["en", "th", "it", "bg", "pt"]) {
+            for (const lang of ["en", "th", "it", "bg", "pt", "he"]) {
                 const card = document.createElement(tag);
                 card.style.display = "block";
                 card.style.width = "900px";
@@ -6747,7 +6829,7 @@ def test_a_grid_of_readings_that_fits_keeps_two_columns():
         return got;
     })()""" % (_CHARGING_SECTION, _GRID_FIT)
     got = _mount_wide("geely-card", 900, "en", probe)
-    assert len(got) == 10, got
+    assert len(got) == 12, got
     for name, grids in got.items():
         assert len(grids) >= 2, (name, grids)
         for g in grids:
@@ -6857,7 +6939,7 @@ def test_a_row_sets_its_letters_closer_before_it_cuts_a_label():
         const got = {};
         el.remove();
         for (const tag of ["geely-card", "geely-card-top", "geely-card-compact"]) {
-            for (const lang of ["en", "it", "bg", "th", "pt"]) {
+            for (const lang of ["en", "it", "bg", "th", "pt", "he"]) {
                 const card = document.createElement(tag);
                 card.style.display = "block";
                 card.style.width = "800px";
@@ -6894,7 +6976,7 @@ def test_a_row_sets_its_letters_closer_before_it_cuts_a_label():
         return got;
     })()"""
     got = _mount_wide("geely-card-compact", 800, "en", probe)
-    assert len(got) == 15, got
+    assert len(got) == 18, got
     order = ["loose", "snug", "tight"]
     for name, found in got.items():
         assert found["seen"], (name, "no action row")
@@ -7052,7 +7134,7 @@ def test_the_strip_s_range_never_runs_under_its_buttons():
             seven: ["lock", "heat", "cool", "climate", "trunk", "find", "refresh"] };
         const plan = [];
         for (const car of ["ev", "hybrid"]) {
-            for (const lang of ["en", "it", "bg", "th", "pt"]) plan.push([car, lang, "five"]);
+            for (const lang of ["en", "it", "bg", "th", "pt", "he"]) plan.push([car, lang, "five"]);
             for (const list of ["two", "seven"]) plan.push([car, "en", list]);
         }
         plan.push(["driving", "bg", "five"], ["unavailable", "en", "five"],
@@ -7114,7 +7196,7 @@ def test_the_strip_s_range_never_runs_under_its_buttons():
         return got;
     })()""" % _STRIP_LINE
     got = _mount_wide("geely-card-strip", 700, "en", probe)
-    assert len(got) == 17, got
+    assert len(got) == 19, got
     for name, found in got.items():
         assert found["faults"] == [], (name, found["faults"][:3])
         assert len(found["heights"]) == 1, (name, found["heights"])
@@ -7362,7 +7444,8 @@ def test_the_frunk_button_says_frunk_and_looks_unlike_the_trunk():
     assert not shares_a_stroke(got["icon"], got["trunkIcon"]), got
     label = """el.shadowRoot.querySelector('[data-act="frunk"] span').textContent"""
     for lang, word in (("th", "กระโปรงหน้า"), ("it", "Bagagliaio anteriore"),
-                       ("bg", "Преден багажник"), ("pt", "Porta-malas dianteiro")):
+                       ("bg", "Преден багажник"), ("pt", "Porta-malas dianteiro"),
+                       ("he", "מכסה מנוע")):
         assert _mount_lang("geely-card", label, lang, frunk="unknown") == word, lang
 
 

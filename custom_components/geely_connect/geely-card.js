@@ -799,7 +799,132 @@
       "toast.retry_driving": "{command}: sem nova tentativa, pois o carro está em movimento",
       "topview.tire_flat": "FURADO",
     },
+    he: {
+      "action.charging": "טעינה",
+      "action.climate": "מיזוג",
+      "action.close": "סגירה",
+      "action.confirm_tap": "לאשר?",
+      "action.defrost": "הפשרת שמשות",
+      "action.find": "צפירה והבהוב",
+      "action.frunk": "מכסה מנוע",
+      "action.lock": "נעילה",
+      "action.open": "פתיחה",
+      "action.rapid_cool": "קירור מהיר",
+      "action.rapid_heat": "חימום מהיר",
+      "action.schedule": "תזמון",
+      "action.start_charging": "התחלת טעינה",
+      "action.stop_charging": "עצירת טעינה",
+      "action.sync": "סנכרון",
+      "action.unlock": "פתיחת נעילה",
+      "action.vent": "חלונות לאוורור",
+      "boot.boot": "תא מטען",
+      "boot.trunk": "תא מטען",
+      "chip.charge_ready": "מוכן ב-{at} · עוד {left}",
+      "chip.climate_on": "המיזוג פועל",
+      "chip.driving": "בנסיעה",
+      "chip.locked": "נעול",
+      "chip.n_open": "פתוחים: {count}",
+      "chip.parked": "חונה",
+      "chip.plugged_in": "מחובר לטעינה",
+      "chip.unlocked": "לא נעול",
+      "label.battery_fuel_pct": "\u2068{batt}%\u2069 · \u2068{fuel}%\u2069 דלק",
+      "label.driver": "נהג",
+      "label.electric_range": "טווח חשמלי",
+      "label.end": "סיום",
+      "label.ev_short": "{n} בחשמל",
+      "label.fresh_air": "אוויר צח",
+      "label.fuel_short": "{n} בדלק",
+      "label.hood": "מכסה מנוע",
+      "label.inside": "בפנים",
+      "label.maps": "מפות",
+      "label.parking_comfort": "נוחות בזמן חניה",
+      "label.passenger": "נוסע",
+      "label.range": "טווח",
+      "label.seat_cooling": "קירור מושב",
+      "label.seat_heat": "חימום מושב",
+      "label.shade": "וילון",
+      "label.start": "התחלה",
+      "label.sunroof": "חלון גג",
+      "label.windows": "חלונות",
+      "label.synced": "סונכרן ב-{time}",
+      "label.temp_in": "\u2068{temp}°\u2069 בפנים",
+      "label.temp_out": "\u2068{temp}°\u2069 בחוץ",
+      "label.wheel_heat": "חימום הגה",
+      "level.high": "חזק",
+      "level.low": "חלש",
+      "level.medium": "בינוני",
+      "level.off": "כבוי",
+      "row.battery_12v": "מצבר 12V",
+      "row.charger": "חיבור לטעינה",
+      "row.combined_range": "טווח משולב",
+      "row.complete_at": "שעת סיום",
+      "row.efficiency": "יעילות",
+      "row.engine": "מנוע בנזין",
+      "row.fuel_level": "מפלס דלק",
+      "row.fuel_range": "טווח בדלק",
+      "row.lifetime_avg": "צריכה ממוצעת כוללת",
+      "row.odometer": "מד מרחק",
+      "row.pack_power": "הספק הסוללה",
+      "row.power": "הספק הטעינה",
+      "row.range_at_full": "טווח ב-100%",
+      "row.schedule": "תזמון",
+      "row.schedule_off": "{range} (כבוי)",
+      "row.service_in": "טיפול בעוד",
+      "row.time_to_full": "זמן עד טעינה מלאה",
+      "row.trip_meter": "מונה נסיעה",
+      "section.charging": "טעינה",
+      "section.fuel": "דלק",
+      "section.locate": "מיקום הרכב",
+      "section.navigate": "ניווט אל הרכב",
+      "section.seat_cooling": "קירור מושבים",
+      "section.seat_heating": "חימום מושבים",
+      "section.tires": "צמיגים",
+      "section.trip_health": "נסיעה ומצב הרכב",
+      "status.charging_line": "הסוללה בטעינה{power}",
+      "status.driving_body": "פעולות מרחוק לא זמינות עד שהרכב יחנה",
+      "status.driving_line": "בנסיעה{speed}",
+      "status.driving_locked": "בנסיעה · הפעולות חסומות",
+      "status.driving_title": "בנסיעה",
+      "status.n_openings_open": "פתוחים ברכב: {count}",
+      "status.no_vehicle_body": "לא נמצא רכב Geely. יש להגדיר <code dir='ltr'>prefix:</code> לפי תחילת מזהי הישויות, למשל <code dir='ltr'>my_geely_ex5</code> עבור <code dir='ltr'>sensor.my_geely_ex5_battery</code>.",
+      "status.no_vehicle_title": "Geely Connect",
+      "status.parked_locked": "חונה · נעול",
+      "status.tire_low": "לחץ אוויר נמוך בצמיג",
+      "status.tire_flat": "תקר · יש לבדוק את הצמיג",
+      "status.render_failed": "הצגת הכרטיס נכשלה: \u2068{error}\u2069",
+      "time.hours_minutes": "{h} שע׳ {m} דק׳",
+      "time.minutes": "{m} דק׳",
+      "tooltip.charging_toggle": "התחלה / עצירה של הטעינה",
+      "tooltip.cooler": "קר יותר",
+      "tooltip.cover_close": "סגירת {label}",
+      "tooltip.cover_open": "פתיחת {label}",
+      "tooltip.fresh_air": "אוויר צח (G-Clean)",
+      "tooltip.lifetime_avg": "צריכה ממוצעת מאז שהרכב היה חדש. מסך הרכב מציג בדרך כלל את הממוצע של הנסיעה הנוכחית, ולרוב המספר שם נמוך יותר. הממוצע ההוא נמצא בישות Trip Consumption, לא כאן.",
+      "tooltip.navigate_with": "ניווט אל הרכב עם {app}",
+      "tooltip.open_the_full_card": "פתיחת הכרטיס המלא",
+      "tooltip.parking_comfort": "נוחות בזמן חניה: הכפתור מציג את מצב Camping של הרכב. עד היום לא נמצא רכב שבו הפעלה או כיבוי מרחוק שינו משהו.",
+      "tooltip.rapid_cool": "קירור מהיר: תוכנית של הרכב עצמו - מורידה את הטמפרטורה למינימום, מקררת את שני המושבים הקדמיים ופותחת מעט את החלונות",
+      "tooltip.rapid_heat": "חימום מהיר: תוכנית של הרכב עצמו - מעלה את הטמפרטורה למקסימום ומחממת את שני המושבים הקדמיים, וגם את ההגה ברכב שיש בו חימום הגה",
+      "tooltip.schedule_toggle": "הפעלה / כיבוי של תזמון הטעינה",
+      "tooltip.show_in": "הצגת הרכב באמצעות {app}",
+      "tooltip.trunk_release": "{word}: שחרור הנעילה בלבד, בלי פתיחה חשמלית. בתוך כמה שניות יש להרים את דלת תא המטען ביד, או להשתמש בשלט הרכב, לפני שהנעילה חוזרת מעצמה. אם דלת תא המטען לא עולה, אפשר לנסות את הכפתור שעליה.",
+      "tooltip.warmer": "חם יותר",
+      "tooltip.wheel_heat": "הפעלה / כיבוי של חימום ההגה. נבדק ברכב אמיתי. הרכב מדווח באיחור, ולכן הכפתור מציג לרגע את המצב שנבחר.",
+      "tooltip.windows_menu": "פתיחה או סגירה של החלונות",
+      "topview.closed": "סגור",
+      "topview.open": "פתוח",
+      "topview.unknown": "—",
+      "topview.tire_low": "נמוך",
+      "toast.command": "הפעולה שנבחרה",
+      "toast.retry_dropped": "{command}: הפקודה לא בוצעה ולא תישלח שוב מעצמה, כי נשלחה פקודה אחרת",
+      "toast.retry_driving": "{command}: הפקודה לא בוצעה ולא תישלח שוב מעצמה, כי הרכב בנסיעה",
+      "topview.tire_flat": "תקר",
+    },
   };
+
+  /* The languages Home Assistant lays a page out from the right for. The
+   * cards read from the right in one that STR has (_fromRight). */
+  const RIGHT_TO_LEFT = new Set(["ar", "fa", "he", "ur"]);
 
   const DEFAULT_COOLDOWN_S = 3;
   /* How long the temperature stepper waits for the tapping to stop. */
@@ -928,13 +1053,13 @@
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
     }[c]));
 
-  /* A line of a card's own, in the direction of its own words. The words are
-   * in left-to-right languages (STR) in every page, and a page that reads
-   * right to left - a Hebrew, an Arabic or a Persian profile's - drew a line
-   * that starts with a number in pieces, with the number past the words it
-   * goes with: "256 EV · 480 fuel" as EV · 480 fuel 256, a cabin at -5° as
-   * 5°-. The element takes its direction from the first letter in it, and
-   * the line's place on the card stays the page's. */
+  /* A line of a card's own, in the direction of its own words. A page that
+   * reads right to left - a Hebrew, an Arabic or a Persian profile's - draws
+   * a value, and an English line that starts with a number, in pieces, with
+   * the number past the words it goes with: "256 EV · 480 fuel" as EV · 480
+   * fuel 256, a cabin at -5° as 5°-. The element takes its direction from the
+   * first letter in it, and the line's place on the card stays the page's. A
+   * value among Hebrew words needs marks of its own besides (_iso). */
   const bdi = (text) => `<bdi>${esc(text)}</bdi>`;
 
   /* The 12- or 24-hour clock the frontend reads for a language
@@ -2806,10 +2931,10 @@
      * draw an English range as PM-06:00 AM 10:00, the start's PM on the far
      * side of the end, and a left-to-right page a Persian range's day
      * periods away from their digits. The start is on the left in every
-     * page and language, as the English words round it read (_chargingRows
-     * gives the row that direction). Who reads from the right may take a
-     * range from either end, so in a right-to-left page - Home Assistant
-     * sets the document's direction - an arrow says which way it goes. */
+     * page and language (_chargingRows gives the row that direction). Who
+     * reads from the right may take a range from either end, so in a
+     * right-to-left page - Home Assistant sets the document's direction -
+     * an arrow says which way it goes. */
     _schedule(start, end, on) {
       if (!start || !end || !OK(start) || !OK(end)) return null;
       const time = (st) => "\u2068" + this._clockOf(st.state) + "\u2069";
@@ -2982,6 +3107,20 @@
       if (out == null) out = fallback;
       if (subs) for (const k in subs) out = out.split(`{${k}}`).join(subs[k]);
       return out;
+    }
+
+    /* Whether the card's words are read from the right. An Arabic page is
+     * too, but has the English words as long as STR has no Arabic ones. */
+    _fromRight() {
+      const lang = this._lang(this._hass);
+      return RIGHT_TO_LEFT.has(lang) && !!STR[lang];
+    }
+
+    /* A value that goes into a line of the card's words, in one piece. In a
+     * line that reads from the right "7.4 kW" is drawn as kW 7.4, so there it
+     * goes between isolate marks, as the times do in every language. */
+    _iso(value) {
+      return this._fromRight() ? `\u2068${value}\u2069` : value;
     }
 
     /* Counts kept per car rather than per card, so that every card on this
@@ -4704,7 +4843,7 @@
       const chargeComplete = countdown ? this._st("sensor.charge_complete") : null;
       const chargingLine = countdown && s.charging
         ? this._t("status.charging_line", "Charging{power}",
-            { power: power != null ? " · " + power : "" })
+            { power: power != null ? " · " + this._iso(power) : "" })
         : "";
       const readyChip = (() => {
         if (!countdown || !s.charging) return null;
@@ -4870,10 +5009,10 @@
       // shown when the car actually reports one.
       const statusLine = s.charging
         ? this._t("status.charging_line", "Charging{power}",
-            { power: OK(power) ? " · " + this._fmt(power) : "" })
+            { power: OK(power) ? " · " + this._iso(this._fmt(power)) : "" })
         : driving
         ? this._t("status.driving_line", "Driving{speed}",
-            { speed: speed != null && speed > 0 ? ` · ${Math.round(speed)} ${speedUnit}` : "" })
+            { speed: speed != null && speed > 0 ? ` · ${this._iso(`${Math.round(speed)} ${speedUnit}`)}` : "" })
         : s.doorsOpen.length ? this._t("status.n_openings_open",
             "{count} opening{plural} open",
             { count: s.doorsOpen.length, plural: s.doorsOpen.length > 1 ? "s" : "" })
@@ -5060,7 +5199,7 @@
         ? this._t("status.driving_locked", "Driving · actions locked")
         : s.charging
         ? this._t("status.charging_line", "Charging{power}",
-            { power: power != null ? " · " + power : "" })
+            { power: power != null ? " · " + this._iso(power) : "" })
         : s.doorsOpen.length ? this._t("chip.n_open", "{count} open", { count: s.doorsOpen.length })
         : this._lockLine(s);
 
@@ -5189,7 +5328,7 @@
         ? this._t("status.driving_locked", "Driving · actions locked")
         : s.charging
         ? this._t("status.charging_line", "Charging{power}",
-            { power: power != null ? " · " + power : "" })
+            { power: power != null ? " · " + this._iso(power) : "" })
         : s.doorsOpen.length ? this._t("chip.n_open", "{count} open", { count: s.doorsOpen.length })
         : this._lockLine(s);
 
@@ -5406,10 +5545,10 @@
       const statusLine = flats ? this._t("status.tire_flat", "Puncture · check tire")
         : s.charging
         ? this._t("status.charging_line", "Charging{power}",
-            { power: OK(power) ? " · " + this._fmt(power) : "" })
+            { power: OK(power) ? " · " + this._iso(this._fmt(power)) : "" })
         : driving
         ? this._t("status.driving_line", "Driving{speed}",
-            { speed: speed != null && speed > 0 ? ` · ${Math.round(speed)} ${speedUnit}` : "" })
+            { speed: speed != null && speed > 0 ? ` · ${this._iso(`${Math.round(speed)} ${speedUnit}`)}` : "" })
         : s.doorsOpen.length ? this._t("status.n_openings_open",
             "{count} opening{plural} open",
             { count: s.doorsOpen.length, plural: s.doorsOpen.length > 1 ? "s" : "" })
@@ -5512,6 +5651,10 @@
         .sec { margin-top:2px; }
         .footer { display:flex; justify-content:space-between; margin-top:10px; }
         .footer .micro { letter-spacing:.1em; }
+        ${/* WebKit sets the letters of a spaced word of a drawing one by one,
+           * from the left: a Hebrew one came out mirrored. A theme can space
+           * the page's, and so the words that have no spacing of their own. */
+          this._fromRight() ? ".cartop text { letter-spacing:0; }" : ""}
         </style>
         <div class="shell">
           ${this._drivingNotice()}

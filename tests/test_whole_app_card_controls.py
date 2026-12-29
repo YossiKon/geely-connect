@@ -1193,12 +1193,13 @@ def test_disconnect_before_temperature_busy_refusal_still_retries():
 
 def test_localized_retry_dropped_toasts():
     """Retry-dropped toasts use label-first phrasing in Thai, Italian,
-    Bulgarian and Portuguese."""
+    Bulgarian, Portuguese and Hebrew."""
     cases = (
         ("th", "Geely: ล็อก: ไม่ได้ลองใหม่ เพราะมีการส่งคำสั่งอื่นไปแล้ว"),
         ("it", "Geely: Blocca: nessun nuovo tentativo, è stato inviato un altro comando"),
         ("bg", "Geely: Заключи: без повторен опит, защото е изпратена друга команда"),
         ("pt", "Geely: Travar: sem nova tentativa, pois outro comando foi enviado"),
+        ("he", "Geely: נעילה: הפקודה לא בוצעה ולא תישלח שוב מעצמה, כי נשלחה פקודה אחרת"),
     )
     for lang, expected_toast in cases:
         with _keyboard_page() as page:

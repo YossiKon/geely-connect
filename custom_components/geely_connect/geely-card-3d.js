@@ -385,6 +385,79 @@
       "card3d.ask_defrost_off": "Desligar o desembaçador?",
       "card3d.ask_find": "Piscar as luzes e tocar a buzina?",
     },
+    he: {
+      "card3d.door_driver": "דלת הנהג",
+      "card3d.door_passenger": "דלת הנוסע",
+      "card3d.door_rear_left": "דלת אחורית שמאלית",
+      "card3d.door_rear_right": "דלת אחורית ימנית",
+      "card3d.tire_fl": "צמיג קדמי שמאלי",
+      "card3d.tire_fr": "צמיג קדמי ימני",
+      "card3d.tire_rl": "צמיג אחורי שמאלי",
+      "card3d.tire_rr": "צמיג אחורי ימני",
+      "card3d.doors": "דלתות",
+      "card3d.cabin": "קבינה",
+      "card3d.lights": "אורות",
+      "card3d.charge_port": "שקע הטעינה",
+      "card3d.window_open": "חלון פתוח",
+      "card3d.unplugged": "לא מחובר",
+      "card3d.on": "פועל",
+      "card3d.n_flat": "{count} עם תקר",
+      "card3d.n_low": "{count} בלחץ נמוך",
+      "card3d.tires_ok": "הכול תקין",
+      "card3d.view": "הרכב בתלת-ממד. גרירה או מקשי החצים מסובבים את ההדמיה, ומקשי הפלוס והמינוס מגדילים ומקטינים אותה",
+      "card3d.closer": "הגדלה",
+      "card3d.further": "הקטנה",
+      "card3d.whole": "חזרה לכל הרכב",
+      "card3d.hold": "לחיצה ארוכה על חלק ברכב מציגה את הפעולות",
+      "card3d.wheel": "גלילה עם Ctrl להגדלה ולהקטנה",
+      "card3d.car_wide": "פקודות הנעילה והחלונות חלות על כל הרכב, לא על דלת אחת.",
+      "card3d.tires_note": "לחץ האוויר בצמיגים לפי הדיווח האחרון של הרכב.",
+      "card3d.no_frunk": "ברכב הזה אין שחרור מרחוק של מכסה המנוע.",
+      "card3d.find_note": "הכפתור גורם לרכב להבהב באורות ולצפור, כדי שיהיה קל למצוא אותו.",
+      "card3d.release": "שחרור",
+      "card3d.cancel": "ביטול",
+      "card3d.sent": "נשלח: {name}",
+      "card3d.whole_car": "הפעולה חלה על כל הרכב.",
+      "card3d.by_hand": "בתוך כמה שניות יש להרים את דלת תא המטען ביד, לפני שהנעילה חוזרת מעצמה.",
+      "card3d.no_action": "אין כאן פעולה מרחוק: החלק הזה רק מדווח.",
+      "card3d.open_windows": "פתיחת חלונות",
+      "card3d.close_windows": "סגירת חלונות",
+      "card3d.open_sunroof": "פתיחת חלון גג",
+      "card3d.close_sunroof": "סגירת חלון גג",
+      "card3d.open_shade": "פתיחת וילון",
+      "card3d.close_shade": "סגירת וילון",
+      "card3d.schedule_on": "הפעלת תזמון",
+      "card3d.schedule_off": "כיבוי תזמון",
+      "card3d.climate_on": "הפעלת מיזוג",
+      "card3d.climate_off": "כיבוי מיזוג",
+      "card3d.end_heat": "כיבוי חימום מהיר",
+      "card3d.end_cool": "כיבוי קירור מהיר",
+      "card3d.defrost_on": "הפעלת הפשרה",
+      "card3d.defrost_off": "כיבוי הפשרה",
+      "card3d.ask_lock": "לנעול את כל הדלתות?",
+      "card3d.ask_unlock": "לפתוח את הנעילה של כל הדלתות?",
+      "card3d.ask_open_windows": "לפתוח את כל החלונות?",
+      "card3d.ask_close_windows": "לסגור את כל החלונות?",
+      "card3d.ask_open_sunroof": "לפתוח את חלון הגג?",
+      "card3d.ask_close_sunroof": "לסגור את חלון הגג?",
+      "card3d.ask_open_shade": "לפתוח את הווילון?",
+      "card3d.ask_close_shade": "לסגור את הווילון?",
+      "card3d.ask_frunk": "לשחרר את מכסה המנוע?",
+      "card3d.ask_trunk": "{word}: לשחרר את הנעילה?",
+      "card3d.ask_start": "להתחיל טעינה?",
+      "card3d.ask_stop": "לעצור את הטעינה?",
+      "card3d.ask_schedule_on": "להפעיל את תזמון הטעינה?",
+      "card3d.ask_schedule_off": "לכבות את תזמון הטעינה?",
+      "card3d.ask_climate_on": "להפעיל את המיזוג?",
+      "card3d.ask_climate_off": "לכבות את המיזוג?",
+      "card3d.ask_heat": "להפעיל חימום מהיר?",
+      "card3d.ask_end_heat": "לכבות את החימום המהיר?",
+      "card3d.ask_cool": "להפעיל קירור מהיר? החלונות ייפתחו מעט.",
+      "card3d.ask_end_cool": "לכבות את הקירור המהיר?",
+      "card3d.ask_defrost_on": "להפעיל הפשרת שמשות?",
+      "card3d.ask_defrost_off": "לכבות את הפשרת השמשות?",
+      "card3d.ask_find": "להבהב באורות ולצפור?",
+    },
   };
 
   /* ------------------------------------------------------- the 3D car ----- */
@@ -2044,6 +2117,13 @@
     // geely-card.js has it. Of this file's own: a page still running an older
     // geely-card.js, open since before an update, hands over none.
     const bdi = (text) => `<bdi>${esc(text)}</bdi>`;
+    // And a value that goes into a line of the card's words, in one piece
+    // where they are read from the right, as _iso there. Its own as well.
+    const RIGHT_TO_LEFT = new Set(["ar", "fa", "he", "ur"]);
+    const iso = (card, value) => {
+      const lang = card._lang(card._hass);
+      return RIGHT_TO_LEFT.has(lang) && STR[lang] ? `\u2068${value}\u2069` : value;
+    };
     ICONS.door = `<path d="M5 20v-9l5.2-6.5H19V20z"/><path d="M5.4 11.2H19M15.4 14.4h1.8"/>`;
     ICONS.lamp = `<path d="M11.2 6.4C7 6.4 4.8 9 4.8 12s2.2 5.6 6.4 5.6c.9-3.6.9-7.6 0-11.2z"/>
       <path d="M14.6 8.2l4.8-.9M15 12h4.8M14.6 15.8l4.8.9"/>`;
@@ -2146,7 +2226,7 @@
       .sheet .do { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:7px; margin-top:10px; }
       .sheet .yn { display:grid; grid-template-columns:1fr 1.4fr; gap:8px; margin-top:12px; }
       .sheet .top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-      .sheet .top button { flex:none; width:44px; border:0; margin:-12px -10px -12px 0; }
+      .sheet .top button { flex:none; width:44px; border:0; margin-block:-12px; margin-inline:0 -10px; }
       .sheet .top svg { transform:rotate(45deg); opacity:.75; }
       .sheet button { font:inherit; font-size:13px; font-weight:600; min-height:44px; padding:6px 10px;
         border-radius:12px; cursor:pointer; color:var(--primary-text-color); background:none; min-width:0;
@@ -2446,7 +2526,7 @@
           const temp = OK(inside) && NUM(inside) != null ? `${Math.round(NUM(inside))}°` : dash, goal = d.cabin.target;
           W.cabin = { name: this._t("card3d.cabin", "Cabin"), tone: on ? "good" : temp === dash ? "none" : "",
             word: !on ? temp : isFinite(goal) ? `${temp} → ${String(goal).replace(/\.0$/, "")}°`
-              : `${temp} · ${this._t("card3d.on", "on")}`,
+              : `${iso(this, temp)} · ${this._t("card3d.on", "on")}`,
             mark: d.tint || (on ? "climate" : d.cabin.melt ? "defrost" : "") };
         }
         if (this._st("button.find_car")) {
@@ -2542,9 +2622,9 @@
               </div>
               <svg class="press" data-r="press" viewBox="0 0 64 64" aria-hidden="true">
                 <circle cx="32" cy="32" r="27"/></svg>
-              <div class="hint" data-r="hint" role="status"></div>
+              <div class="hint" dir="auto" data-r="hint" role="status"></div>
               <div class="veil" data-r="veil" hidden>
-                <div class="sheet" data-r="sheet" role="dialog" tabindex="-1"></div></div>
+                <div class="sheet" dir="auto" data-r="sheet" role="dialog" tabindex="-1"></div></div>
             </div>${!under ? "" : `
             <div class="tiles" data-r="tiles"></div>
             <div class="panel" data-r="panel"></div>
@@ -2586,9 +2666,9 @@
         const pace = this._st("sensor.speed"), speed = NUM(pace), n = s.doorsOpen.length;
         put("status", flats ? this._t("status.tire_flat", "Puncture · check tire")
           : s.charging ? this._t("status.charging_line", "Charging{power}",
-            { power: OK(power) ? ` · ${this._fmt(power)}` : "" })
+            { power: OK(power) ? ` · ${iso(this, this._fmt(power))}` : "" })
           : d.driving ? this._t("status.driving_line", "Driving{speed}",
-            { speed: speed != null && speed > 0 ? ` · ${Math.round(speed)} ${UNIT(pace) || "km/h"}` : "" })
+            { speed: speed != null && speed > 0 ? ` · ${iso(this, `${Math.round(speed)} ${UNIT(pace) || "km/h"}`)}` : "" })
           : n ? this._t("status.n_openings_open", "{count} opening{plural} open",
             { count: n, plural: n > 1 ? "s" : "" })
           : lows ? this._t("status.tire_low", "Tire pressure low")
@@ -2642,7 +2722,7 @@
           if (!t) {
             const el = document.createElement("button");
             el.className = "spot"; el.dataset.part = k;
-            el.innerHTML = "<i></i><span></span>";
+            el.innerHTML = "<i></i><span dir=\"auto\"></span>";
             box.append(el);
             t = this._tags[k] = { el, html: null, w: 0, tone: "" };
           }
@@ -2704,7 +2784,7 @@
         const name = this._t("section.trip_health", "Trip & health"), fuel = this._t("section.fuel", "Fuel");
         const days = this._st("sensor.days_to_service"), due = OK(days) && NUM(days) != null && NUM(days) <= 30;
         const words = [...(s.hybrid ? [fuel] : []), name,
-          ...(due ? [`${this._t("row.service_in", "Service in")} ${this._serviceIn(days)}`] : [])];
+          ...(due ? [`${this._t("row.service_in", "Service in")} ${iso(this, this._serviceIn(days))}`] : [])];
         return `<div class="actions">${this._actionRow(s, on, this._st("switch.defrost"),
           this._st("switch.window_ventilation"))}</div>${this._navRow()}
           <button class="more${due ? " warn" : ""}" data-more="1" aria-expanded="${this._more3}">${icon("trip")}
@@ -2937,7 +3017,7 @@
         box.innerHTML = p
           ? `<h4>${esc(p.ask)}</h4>${note ? `<p>${esc(note)}</p>` : ""}
             <div class="yn"><button class="no" data-no="1">${cancel}</button>${btn('data-yes="1"', "yes", p)}</div>`
-          : `<div class="top"><h4>${esc(w.name)} <i class="${w.tone}">${esc(w.word)}</i></h4>
+          : `<div class="top"><h4>${esc(w.name)} <i class="${w.tone}">${bdi(w.word)}</i></h4>
               <button data-no="1" title="${cancel}" aria-label="${cancel}">${icon("plus")}</button></div>
             ${acts.length ? `<div class="do">${acts.map((a) => btn(`data-do="${a.key}"`, "", a)).join("")}</div>`
             : `<p>${esc(none)}</p>`}`;
