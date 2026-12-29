@@ -23,8 +23,9 @@ jobs:
         # stops at 2026.2.3, the oldest release the gate runs (hacs.json still
         # admits older ones); 3.14 takes the current release, where Home
         # Assistant's own changes show first (the climate rename of 2026.11,
-        # probatio in place of voluptuous).
-        python: ["3.13", "3.14"]
+        # probatio in place of voluptuous). 3.15 takes the same release, ahead
+        # of the Python that Home Assistant itself ships with.
+        python: ["3.13", "3.14", "3.15"]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -83,6 +84,8 @@ jobs:
         uses: actions/checkout@v7
 
       - name: HACS validation
+        id: hacs
+        continue-on-error: true
         uses: hacs/action@main
         with:
           category: integration
@@ -92,3 +95,17 @@ jobs:
           # The brands check is satisfied by
           # custom_components/geely_connect/brand/icon.png - it only falls
           # back to home-assistant/brands when that folder is absent.
+
+      # The action downloads hacs.json from GitHub, and calls it invalid when
+      # that download fails: six times in late December 2026, on a file that
+      # had not changed. So a check that failed is made once more, a minute
+      # later. A fault of the repository fails that one too, and the job.
+      - name: Wait a minute
+        if: steps.hacs.outcome == 'failure'
+        run: sleep 60
+
+      - name: HACS validation, once more
+        if: steps.hacs.outcome == 'failure'
+        uses: hacs/action@main
+        with:
+          category: integration
