@@ -1718,18 +1718,24 @@ def test_a_question_cannot_be_answered_before_it_is_seen():
     """The half second counts from the frame that shows the question, not
     from the press that asked it - a page busy with something else draws it
     late - and from the release of the finger that asked. And the car can
-    change while Yes is held, when nothing is drawn."""
+    change while Yes is held, when nothing is drawn.
+
+    A press that has to come too early is made by the page itself: asked for
+    from here, on a busy machine it came after the half second."""
     def run(page, asked):
         _open(page, cfg={"cooldown": 0})
-        yes = "() => { it.root().querySelector('[data-yes]').click(); return [it.sheet() !== null, it.calls.length]; }"
+        page.evaluate("""() => { window.yes = () => {
+            it.root().querySelector("[data-yes]").click(); return [it.sheet() !== null, it.calls.length]; }; }""")
+        yes = "() => yes()"
         # A page that has drawn no frame yet.
         page.evaluate("""() => { window.frames3 = []; window.realRaf = window.requestAnimationFrame;
             window.requestAnimationFrame = (fn) => frames3.push(fn); it.card._hold3("trunk"); }""")
         page.wait_for_timeout(700)
         out = {"unseen": page.evaluate(yes)}
-        page.evaluate("""() => { for (let i = 0; i < 2; i++) frames3.splice(0).forEach((fn) => fn(performance.now()));
-            window.requestAnimationFrame = realRaf; }""")
-        out["just seen"] = page.evaluate(yes)
+        out["just seen"] = page.evaluate("""() => {
+            for (let i = 0; i < 2; i++) frames3.splice(0).forEach((fn) => fn(performance.now()));
+            window.requestAnimationFrame = realRaf;
+            return yes(); }""")
         _read(page)
         out["read"] = page.evaluate(yes)
         # Held for longer than the half second, then let go: that release may
@@ -1740,9 +1746,10 @@ def test_a_question_cannot_be_answered_before_it_is_seen():
         page.mouse.down()
         page.wait_for_function("() => it.sheet() !== null", timeout=8000)
         page.wait_for_timeout(700)
+        page.evaluate("""() => addEventListener("pointerup", () => {
+            it.card._moved3 = false; window.letGo = yes(); }, { once: true })""")
         page.mouse.up()
-        page.evaluate("() => { it.card._moved3 = false; }")
-        out["let go"] = page.evaluate(yes)
+        out["let go"] = page.evaluate("() => letGo")
         # The schedule's switch goes away under a held Yes.
         page.evaluate("""() => { it.card._shut3(); it.card._hold3("port");
             it.root().querySelector('[data-do="sched_sw"]').click(); }""")
@@ -1810,9 +1817,19 @@ def test_a_press_the_view_loses_does_not_stop_the_next():
             it.view.pick = () => ({ part: "fl", glass: false, p: [0, 1, -1] });
             const r = it.root().querySelector(".view").getBoundingClientRect(); return [r.right, r.y + 20]; }""")
         yaw = page.evaluate("() => it.view.cam.yaw")
-        page.mouse.move(x - 2, y)
-        page.mouse.down()
-        page.mouse.move(x + 3, y)
+        page.evaluate("""() => { let down = 0; window.within = 0;
+            addEventListener("pointerdown", () => { down = performance.now(); }, true);
+            addEventListener("pointerout", () => { within = performance.now() - down; }, true); }""")
+        for _ in range(6):          # a busy machine is too late with the move: once more
+            page.mouse.move(x - 2, y)
+            page.mouse.down()
+            page.mouse.move(x + 3, y)
+            if page.evaluate("() => within") < 400:
+                break
+            page.mouse.up()
+            page.evaluate("() => it.card._shut3()")
+        else:
+            raise AssertionError("the mouse was late six times")
         page.wait_for_timeout(650)
         out["left"] = page.evaluate("() => it.sheet()")
         page.mouse.up()
