@@ -3252,6 +3252,46 @@ def test_a_button_that_asks_stays_under_the_finger():
             assert not wrong, (tag, lang, wrong)
 
 
+def test_a_cover_that_asks_takes_no_more_room():
+    """"sure?" is wider than Open in some languages. The button grew as it asked,
+    its pair went to the next line, and in Dutch on a phone the second tap on
+    the sunroof opened the sunshade."""
+    probe = """([tag, langs]) => {
+        const out = [];
+        const el = document.createElement(tag);
+        el.style.display = "block";
+        document.body.style.margin = "0";
+        document.body.appendChild(el);
+        for (const language of langs) {
+            el.setConfig({});
+            const h = window.mkHass({ covers: { windows: "closed", sunroof: "closed", sunshade: "closed" } });
+            h.locale = { language };
+            el.hass = h;
+            for (let w = 560; w >= 300; w -= 7) {
+                el.style.width = w + "px";
+                for (const act of ["windows_open", "sunroof_open"]) {
+                    const place = () => { const r = el.shadowRoot.querySelector(`[data-act="${act}"]`).getBoundingClientRect();
+                        return [r.left, r.top, r.width, r.height].map((n) => Math.round(n)).join(); };
+                    const was = place();
+                    el._onAction(act);
+                    out.push([language, w, act, el._armed === act, was === place() || [was, place()]]);
+                    clearTimeout(el._armedTimer);
+                    el._armed = null; el._sig = ""; el._update();
+                }
+            }
+        }
+        const room = (act) => [act, el.shadowRoot.querySelector(`[data-act="${act}"]`).dataset.room || null];
+        return [out, Object.fromEntries(["windows_open", "sunroof_open", "shade_open"].map(room))];
+    }"""
+    for tag in ("geely-card", "geely-card-top"):
+        seen, rooms = _evaluate(probe, arg=[tag, ["it", "bg", "th", "pt", "he", "en"]])
+        assert len(seen) > 400 and all(asks for _, _, _, asks, _ in seen), (tag, len(seen))
+        moved = [s for s in seen if s[4] is not True]
+        assert not moved, (tag, len(moved), moved[:4])
+        # The shade's Open sends at once, and keeps no room for a question.
+        assert rooms == {"windows_open": "sure?", "sunroof_open": "sure?", "shade_open": None}, (tag, rooms)
+
+
 def test_the_two_presets_leave_the_temperature_s_line_together():
     """In a column of 300px - three to a view on a laptop's screen - the presets
     had 54px each beside the stepper and read "Rap|id..."; so did longer words

@@ -2018,6 +2018,11 @@
              font-size:11.5px; padding:8px 11px; min-height:34px; border-radius:10px;
              cursor:pointer; -webkit-tap-highlight-color: transparent; }
     .cmini:active { transform: scale(.95); }
+    /* As wide as the longer of "Open" and "sure?", whichever it says: one that
+     * grew as it asked could send its pair to the next line, and the second
+     * tap to another cover. */
+    .cmini[data-room]::after { content: attr(data-room); display: block;
+             height: 0; overflow: hidden; visibility: hidden; }
     .cmini.armed, .win-menu button.armed {
       color: ${WARN_TEXT};
       border-color: ${AMBER};
@@ -4140,12 +4145,12 @@
         // Armed by a first tap (the windows and the sunroof, see _onAction),
         // the open button asks before it sends, as Unlock does.
         const armed = this._armed === openKey;
-        const openWord = armed ? this._t("action.confirm_tap", "sure?")
-          : this._t("action.open", "Open");
+        const openWord = this._t("action.open", "Open"), sure = this._t("action.confirm_tap", "sure?");
+        const room = openKey === "shade_open" ? "" : ` data-room="${esc(armed ? openWord : sure)}"`;
         const closeWord = this._t("action.close", "Close");
         return `<div class="cpair ${isOpen ? "on" : ""}">
             ${icon(ic)}<span>${esc(label)}${pct}</span>
-            <button class="cmini${armed ? " armed" : ""}" data-act="${openKey}" title="${esc(this._t("tooltip.cover_open", "Open {label}", { label }))}">${bdi(openWord)}</button>
+            <button class="cmini${armed ? " armed" : ""}" data-act="${openKey}"${room} title="${esc(this._t("tooltip.cover_open", "Open {label}", { label }))}">${bdi(armed ? sure : openWord)}</button>
             <button class="cmini" data-act="${closeKey}" title="${esc(this._t("tooltip.cover_close", "Close {label}", { label }))}">${esc(closeWord)}</button>
           </div>`;
       };

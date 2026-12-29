@@ -2822,11 +2822,12 @@
           const st = this._st(`cover.${suffix}`);
           if (!st) return "";
           const up = st.state === "open" || st.state === "opening", armed = this._armed === openKey;
+          const open = this._t("action.open", "Open"), sure = this._t("action.confirm_tap", "sure?");
+          const room = openKey === "shade_open" ? "" : ` data-room="${esc(armed ? open : sure)}"`;
           const pos = st.attributes && st.attributes.current_position;
           const pct = up && typeof pos === "number" && pos > 0 && pos < 100 ? ` ${pos}%` : "";
           return `<div class="cpair ${up ? "on" : ""}">${icon(ic)}<span>${esc(label)}${pct}</span>
-            <button class="cmini${armed ? " armed" : ""}" data-act="${openKey}">${bdi(armed
-              ? this._t("action.confirm_tap", "sure?") : this._t("action.open", "Open"))}</button>
+            <button class="cmini${armed ? " armed" : ""}" data-act="${openKey}"${room}>${bdi(armed ? sure : open)}</button>
             <button class="cmini" data-act="${closeKey}">${esc(this._t("action.close", "Close"))}</button></div>`;
         };
         const wrap = (html) => (html ? `<div class="crow wrap">${html}</div>` : "");
