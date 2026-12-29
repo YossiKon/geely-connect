@@ -385,6 +385,24 @@ def test_a_trip_is_measured_from_the_odometer_between_engine_on_and_off():
     assert abs(trip._last_trip - 50.0) < 0.1, trip._last_trip
 
 
+def test_an_engine_that_ran_without_moving_the_car_is_no_trip():
+    """An E2 reports its engine running while remote climate runs (#72), so
+    warming the car up in the morning put 0.0 in place of yesterday's trip."""
+    trip = _make("GeelyLastTripSensor", _status())
+    trip._last_trip = 12.5
+    for engine, km in (("engine_running", "3678.0"), ("engine_off", "3678.0")):
+        trip.coordinator.data = _status(basic={"engineStatus": engine},
+                                        maint={"odometer": km})
+        assert trip.native_value == 12.5, engine
+    assert trip._start_km is None and trip._was_running is False
+    # The next one that goes anywhere is counted from its own start.
+    for engine, km in (("engine_running", "3678.0"), ("engine_off", "3678.4")):
+        trip.coordinator.data = _status(basic={"engineStatus": engine},
+                                        maint={"odometer": km})
+        trip._advance()
+    assert trip._last_trip == 0.4
+
+
 def test_an_absurd_or_negative_odometer_delta_is_ignored():
     """A misreported odometer must not overwrite a good trip value."""
     trip = _make("GeelyLastTripSensor", _status())

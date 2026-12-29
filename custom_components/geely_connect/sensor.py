@@ -1781,8 +1781,10 @@ class _GeelyTripBase(CoordinatorEntity, _AutoPrecision, RestoreSensor):
         elif not running and self._was_running and self._start_km is not None:
             covered = km - self._start_km
             # A negative or absurd delta means the odometer was misreported,
-            # not that the car drove backwards - keep the previous trip.
-            if 0 <= covered < 2000:
+            # not that the car drove backwards - keep the previous trip. Keep
+            # it at 0 as well: the engine ran and the car stayed where it was,
+            # as an E2 reports for as long as its remote climate is on (#72).
+            if 0 < covered < 2000:
                 self._last_trip = round(covered, 1)
             self._start_km = None        # journey over
         self._was_running = running

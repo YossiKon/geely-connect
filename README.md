@@ -654,7 +654,7 @@ banner print `mi` and `mph` when that is what the entity is in
 | **DC Charge Current** / **DC Charge Voltage** | The same, for a DC fast charge only (diagnostic). Blank on an AC session and when idle. The voltage is the charger's own output, not the pack's |
 | **Pack Power** | The battery's own power flow in kW: positive leaving the pack, negative going in - the figure the car's dashboard shows while driving. Reads unknown when the pack voltage the car reports is physically impossible |
 | **Range At Full Charge** | The range on a full battery - see [above](#-range-at-full-charge---two-honest-answers). Some cars send this figure themselves. On the others it is worked out from the range left, and unknown at a low charge, where that is too rough: below 10%, or 40% on a plug-in hybrid |
-| **Last Trip** | How far the last completed journey went, from the odometer between engine-on and engine-off |
+| **Last Trip** | How far the last completed journey went, from the odometer between engine-on and engine-off. A start that does not move the odometer, such as remote climate on an E2, leaves it as it was |
 | **Trip In Progress** | How far the current journey has gone; 0 when parked |
 | **Connected** | Whether the last status read from Geely's server succeeded. Off from the first read that fails |
 | **Last Updated** | When a status read from Geely's server last succeeded |
