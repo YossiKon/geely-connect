@@ -1329,7 +1329,7 @@ Two things let you see this rather than guess at it:
   is the integration's clock and advances on every successful status read from
   Geely's server; this one advances only when the car actually says something.
 - **Interior / Exterior Temperature** carry `car_reported_at` and `age_minutes`
-  attributes.
+  attributes. These two are not kept in the history; *Car Reported At* is.
 
 If a temperature looks wrong, check its age first.
 

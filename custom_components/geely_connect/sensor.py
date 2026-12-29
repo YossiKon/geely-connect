@@ -647,6 +647,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add_entitie
 
 class GeelySensor(CoordinatorEntity, _AutoPrecision):
     _attr_has_entity_name = True
+    # An age is new at every poll, and each new set of attributes a row of its
+    # own in the database. When the car reported is Car Reported At's history.
+    _unrecorded_attributes = frozenset({"car_reported_at", "age_minutes"})
 
     def __init__(self, coordinator, vin: str, device_name: str,
                  key: str, friendly_name: str, path: tuple[str, ...],

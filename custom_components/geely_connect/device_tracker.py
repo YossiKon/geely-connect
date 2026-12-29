@@ -108,6 +108,16 @@ class GeelyTracker(CoordinatorEntity, TrackerEntity):
         return "gps"
 
     @property
+    def force_update(self) -> bool:
+        """Home Assistant writes a tracker at every update, moved or not: a
+        phone that sends the same place again has still said where it is. A
+        poll that finds a parked car's last position has heard nothing from
+        it. Written all the same, it was one more row in the database at every
+        poll, and it made the car the newest of a person's trackers, ahead of
+        a phone that lies still."""
+        return False
+
+    @property
     def extra_state_attributes(self) -> dict[str, Any]:
         pos = _walk(self.coordinator.data or {}, _POS_PATH)
         if not isinstance(pos, dict):

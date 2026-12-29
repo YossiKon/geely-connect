@@ -899,6 +899,17 @@ def test_tracker_decodes_arc_millisecond_coordinates():
     assert t.source_type == "gps"
 
 
+def test_a_position_read_again_is_not_written_again():
+    """Home Assistant writes a GPS tracker at every update unless it says
+    otherwise. Every poll of a parked car was a row in the database, and the
+    newest word on where a person is, in a home that gave them the car's
+    tracker beside their phone's."""
+    _need_ha()
+    t = _make_tracker(_pos_data(latitude="185400000", longitude="0"))
+    assert t.should_poll is False, "Home Assistant forces one that is not polled"
+    assert t.force_update is False
+
+
 def test_tracker_decodes_negative_and_boundary_coordinates():
     _need_ha()
     t = _make_tracker(_pos_data(latitude="-185400000", longitude="-648000"))

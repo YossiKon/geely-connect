@@ -773,6 +773,18 @@ def test_the_two_temperatures_carry_their_own_age():
         assert a["car_reported_at"].endswith("+00:00"), a
 
 
+def test_an_age_is_shown_and_not_kept_in_the_history():
+    """It is another number at every poll, so each poll of a parked car stored
+    both temperatures' attributes anew. Home Assistant leaves out of the
+    database what the class names, and shows it as ever."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    sensor = load("sensor")
+    spec = next(x for x in sensor.SENSOR_SPECS if x[0] == "interior_temp")
+    e = sensor.GeelySensor(_Coord(_with_update_time("1785990368223")), FAKE_VIN, "Geely", *spec)
+    assert set(e.extra_state_attributes) == set(sensor.GeelySensor._unrecorded_attributes)
+
+
 def test_nothing_else_is_cluttered_with_an_age():
     """Every field in the payload ages together; these are the two anyone holds a
     thermometer against, and 70-odd entities carrying the same attribute would be
