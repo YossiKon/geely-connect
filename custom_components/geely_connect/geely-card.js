@@ -6033,24 +6033,29 @@
     for (let i = window.customCards.length - 1; i >= 0; i--) {
       if (OURS.includes(window.customCards[i].type)) window.customCards.splice(i, 1);
     }
+    // The question mark in the card editor, which has only YAML to offer here.
+    const ABOUT = "https://github.com/YossiKon/geely-connect";
     window.customCards.push(
       {
         type: "geely-card",
         name: "Geely Card",
         description: "The full Geely cockpit: battery, charging, climate, tires, trip and one-tap controls.",
         preview: true,
+        documentationURL: `${ABOUT}#card-options`,
       },
       {
         type: "geely-card-compact",
         name: "Geely Card (compact)",
         description: "Battery, range and the controls that matter - lock, rapid heat / cool, defrost, trunk by default, or the buttons you choose with buttons:, a map app among them.",
         preview: true,
+        documentationURL: `${ABOUT}#card-options`,
       },
       {
         type: "geely-card-top",
         name: "Geely Card (top view)",
         description: "The car from above: tire pressures at each wheel, and live status on every door, the hood, the sunroof and the trunk.",
         preview: true,
+        documentationURL: `${ABOUT}#card-options`,
       },
       {
         type: "geely-card-3d",
@@ -6059,18 +6064,21 @@
         // No live preview: the picker draws one for whoever opens it, and
         // this one would load the 3D file and a graphics context for them.
         preview: false,
+        documentationURL: `${ABOUT}#the-3d-card`,
       },
       {
         type: "geely-card-mini",
         name: "Geely Card (mini)",
         description: "A small square: range, cabin temperature, status, a lock button that follows the car, and quick heat / cool.",
         preview: true,
+        documentationURL: `${ABOUT}#card-options`,
       },
       {
         type: "geely-card-strip",
         name: "Geely Card (strip)",
         description: "One row: range, battery, lock state - and icon buttons you choose with buttons: (lock, rapid heat / cool, trunk and find by default; defrost, frunk, charging, climate, refresh and the map apps available).",
         preview: true,
+        documentationURL: `${ABOUT}#card-options`,
       },
       {
         type: "geely-card-status",

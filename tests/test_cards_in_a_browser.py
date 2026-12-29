@@ -276,6 +276,21 @@ def test_the_card_binds_to_the_pack_not_the_12v_battery():
     assert got["header"] == "61%", got
 
 
+def test_each_card_says_where_its_options_are_written_down():
+    """Home Assistant's card editor puts a question mark beside a card that
+    names its documentation. These have no form there, only YAML, so without
+    it the dialog said nothing of what could go in. A heading reworded in the
+    README would leave the link at the top of the page."""
+    got = dict(_evaluate("() => customCards.map((c) => [c.type, c.documentationURL || null])"))
+    readme = _source(os.path.join(HERE, "..", "README.md"))
+    headings = {re.sub(r"[^\w -]", "", line.lstrip("# ").lower()).strip().replace(" ", "-")
+                for line in readme.split("\n") if re.match(r"#{2,4} ", line)}
+    for tag in ALL_TAGS:
+        page, _, heading = (got[tag] or "").partition("#")
+        assert page == "https://github.com/YossiKon/geely-connect", (tag, got[tag])
+        assert heading in headings, (tag, heading)
+
+
 # --------------------------------------------- #8: the scoped-registry wipe
 
 def test_all_six_cards_register_on_load():
