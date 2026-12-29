@@ -6,7 +6,7 @@ moment the integration is set up - no HACS frontend package, no manual resource
 entry. The 3D card is drawn by a file of its own, geely-card-3d.js, which
 geely-card.js asks for the first time that card is about to be seen; it is
 served the same way, and needs no resource. So are the files in card_words/,
-one a language, of which a page asks for the one it is read in.
+one a language, of which a page asks for the ones its cards are read in.
 
 Delivery is a Lovelace *resource* wherever possible, and only falls back to
 `add_extra_js_url`. The distinction matters: Lovelace awaits its resources

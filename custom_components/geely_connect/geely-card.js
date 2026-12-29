@@ -276,6 +276,13 @@
       "section.seat_heating": "Seat heating",
       "section.tires": "Tires",
       "section.trip_health": "Trip & health",
+      "state.engine_off": "Off",
+      "state.engine_running": "Running",
+      "state.locking": "Locking",
+      "state.unavailable": "Unavailable",
+      "state.unknown": "Unknown",
+      "state.unlocking": "Unlocking",
+      "state.unplugged": "Disconnected",
       "status.charging_line": "Charging{power}",
       "status.driving_body": "Remote actions are unavailable until the car is parked",
       "status.driving_line": "Driving{speed}",
@@ -397,6 +404,13 @@
       "section.seat_heating": "เบาะทำความร้อน",
       "section.tires": "ยาง",
       "section.trip_health": "ทริปและสุขภาพรถ",
+      "state.engine_off": "ดับอยู่",
+      "state.engine_running": "กำลังทำงาน",
+      "state.locking": "กำลังล็อก",
+      "state.unavailable": "ไม่พร้อมใช้งาน",
+      "state.unknown": "ไม่ทราบสถานะ",
+      "state.unlocking": "กำลังปลดล็อก",
+      "state.unplugged": "ไม่ได้เสียบปลั๊ก",
       "status.charging_line": "กำลังชาร์จ{power}",
       "status.driving_body": "สั่งงานระยะไกลไม่ได้จนกว่ารถจะจอด",
       "status.driving_line": "กำลังขับ{speed}",
@@ -518,6 +532,13 @@
       "section.seat_heating": "Riscaldamento sedili",
       "section.tires": "Pneumatici",
       "section.trip_health": "Viaggio e salute",
+      "state.engine_off": "Spento",
+      "state.engine_running": "Acceso",
+      "state.locking": "Blocco in corso",
+      "state.unavailable": "Non disponibile",
+      "state.unknown": "Sconosciuto",
+      "state.unlocking": "Sblocco in corso",
+      "state.unplugged": "Scollegata",
       "status.charging_line": "In carica{power}",
       "status.driving_body": "I comandi remoti non sono disponibili finché l'auto non è parcheggiata",
       "status.driving_line": "In marcia{speed}",
@@ -639,6 +660,13 @@
       "section.seat_heating": "Отопление на седалките",
       "section.tires": "Гуми",
       "section.trip_health": "Пътуване и състояние",
+      "state.engine_off": "Изключен",
+      "state.engine_running": "Работи",
+      "state.locking": "Заключва се",
+      "state.unavailable": "Недостъпно",
+      "state.unknown": "Неизвестно",
+      "state.unlocking": "Отключва се",
+      "state.unplugged": "Изключен кабел",
       "status.charging_line": "Зарежда{power}",
       "status.driving_body": "Дистанционните команди са недостъпни, докато колата не бъде паркирана",
       "status.driving_line": "В движение{speed}",
@@ -760,6 +788,13 @@
       "section.seat_heating": "Aquecimento dos bancos",
       "section.tires": "Pneus",
       "section.trip_health": "Viagem e saúde",
+      "state.engine_off": "Desligado",
+      "state.engine_running": "Ligado",
+      "state.locking": "Travando",
+      "state.unavailable": "Indisponível",
+      "state.unknown": "Desconhecido",
+      "state.unlocking": "Destravando",
+      "state.unplugged": "Desconectado",
       "status.charging_line": "Carregando{power}",
       "status.driving_body": "Os comandos remotos ficam indisponíveis até o carro estacionar",
       "status.driving_line": "Em movimento{speed}",
@@ -881,6 +916,13 @@
       "section.seat_heating": "חימום מושבים",
       "section.tires": "צמיגים",
       "section.trip_health": "נסיעה ומצב הרכב",
+      "state.engine_off": "כבוי",
+      "state.engine_running": "פועל",
+      "state.locking": "מתבצעת נעילה",
+      "state.unavailable": "לא זמין",
+      "state.unknown": "לא ידוע",
+      "state.unlocking": "מתבצעת פתיחת נעילה",
+      "state.unplugged": "לא מחובר",
       "status.charging_line": "הסוללה בטעינה{power}",
       "status.driving_body": "פעולות מרחוק לא זמינות עד שהרכב יחנה",
       "status.driving_line": "בנסיעה{speed}",
@@ -924,8 +966,8 @@
   };
 
   /* The other languages: card_words/<code>.json beside this file, with the
-   * 3D card's words in it too. A page fetches the one it is read in and no
-   * other, so however many there are, they cost the rest nothing. */
+   * 3D card's words in it too. A page fetches the ones its cards are read in
+   * and no other, so however many there are, they cost the rest nothing. */
   const MORE_WORDS = ["ar", "cs", "da", "de", "el", "es", "fi", "fr", "hr", "hu",
     "id", "nb", "nl", "pl", "ro", "ru", "sk", "sl", "sr", "sv", "tr", "uk", "vi", "zh"];
   /* The longest a card's first drawing waits for its words: after it the card
@@ -987,6 +1029,16 @@
   /* The languages Home Assistant lays a page out from the right for. The
    * cards read from the right in one that STR has (_fromRight). */
   const RIGHT_TO_LEFT = new Set(["ar", "fa", "he", "ur"]);
+
+  /* The states a card shows as words, by the word (_word): the charger's, the
+   * engine's as either platform spells it, and a lock's between the two. */
+  const STATE_WORDS = {
+    "Disconnected": "state.unplugged", "Plugged in": "chip.plugged_in", "Charging": "action.charging",
+    "Off": "state.engine_off", "engine-off": "state.engine_off",
+    "Running": "state.engine_running", "engine-running": "state.engine_running",
+    "locking": "state.locking", "unlocking": "state.unlocking",
+    "unavailable": "state.unavailable", "unknown": "state.unknown",
+  };
 
   const DEFAULT_COOLDOWN_S = 3;
   /* How long the temperature stepper waits for the tapping to stop. */
@@ -2262,6 +2314,7 @@
       this._sig = "";
       this._fmtFn = null;          // the formatter the next update is compared with (set hass)
       this._timeTyped = null;      // the time field typed into, its time not sent yet (_wireTime)
+      this._own = "";              // the language on the card, where it has a `language:` of its own
       this._lastKeyAt = -Infinity; // the last key pressed in a time field (_holdDrawing)
       this._heldDraw = null;       // draws a held-back update when the hold runs out (_holdDrawing)
       this._pressAt = -Infinity;   // a press on the card began, until it is over (_followPress)
@@ -2720,6 +2773,17 @@
       if (this._hass && wordsComing(this._lang(this._hass), this) && !this._drawnHass) return;
       // What the drawing shows, for a press on it (_shownStale).
       this._drawnHass = this._hass;
+      // With a `language:` of its own a card is laid out from the side its
+      // words are read from, whatever the page's, and says which they are:
+      // the browser's capitals and a screen reader go by it.
+      const lang = this._lang(this._hass), own = !this._config.language ? "" : STR[lang] ? lang : "en";
+      if (own !== this._own) {
+        this._own = own;
+        this.lang = own;
+        this.dir = this._fromRight() ? "rtl" : "ltr";
+        // An empty `lang` would say that nobody knows the language.
+        if (!own) ["lang", "dir"].forEach((name) => this.removeAttribute(name));
+      }
       try {
         this._render();
         this.toggleAttribute("arabic", !!STR.ar && this._lang(this._hass) === "ar");
@@ -2965,10 +3029,12 @@
      * `set hass()` would compare an unchanged signature, skip the render,
      * and a user who switched languages without a full page reload would
      * see this card keep showing the old one - the same class of bug as
-     * #12's frozen banner, just triggered by a setting instead of a state. */
+     * #12's frozen banner, just triggered by a setting instead of a state.
+     * `language:` in the card's config goes before the profile's. */
     _lang(hass) {
-      return ((hass && ((hass.locale && hass.locale.language) || hass.language)) || "en")
-        .split("-")[0].toLowerCase();
+      return String(this._config.language
+          || (hass && ((hass.locale && hass.locale.language) || hass.language)) || "en")
+        .split(/[-_]/)[0].toLowerCase();
     }
 
     /* How a time of day reads on these cards - the charging countdown's
@@ -2987,15 +3053,17 @@
      * the default, takes the clock the frontend reads for that language
      * (langCycle): an Italian profile read 06:05 PM in a US-English
      * browser where Home Assistant shows 18:05. One left on the system's
-     * keeps the browser's own clock. The language the time is written in
-     * is `_clockLang()`'s. */
+     * keeps the browser's own clock, which takes saying in a card with a
+     * `language:` of its own. The language the time is written in is
+     * `_clockLang()`'s. */
     _clockOptions(hass) {
       const locale = (hass && hass.locale) || {};
       const opts = { hour: "2-digit", minute: "2-digit" };
       if (locale.time_format === "12") opts.hourCycle = "h12";
       else if (locale.time_format === "24") opts.hourCycle = "h23";
-      else if (locale.time_format === "language") {
-        const cycle = langCycle(locale.language);
+      else {
+        const cycle = langCycle(locale.time_format === "language" ? locale.language
+          : this._config.language && navigator.language);
         if (cycle) opts.hourCycle = cycle;
       }
       const server = hass && hass.config && hass.config.time_zone;
@@ -3018,8 +3086,11 @@
      * [], as before, and so do a profile left on the system's format and
      * one with no format - for the system's, the cards' own choice: Home
      * Assistant writes that one in the profile's language too, with the
-     * clock its use_am_pm.ts reads from the browser's language. */
+     * clock its use_am_pm.ts reads from the browser's language. A card with a
+     * `language:` of its own writes the time in that. */
     _clockLang(hass) {
+      const own = String(this._config.language || "").replace("_", "-");
+      if (langCycle(own)) return own;
       const locale = (hass && hass.locale) || {};
       if (!["12", "24", "language"].includes(locale.time_format)) return [];
       return langCycle(locale.language) ? locale.language : [];
@@ -3077,12 +3148,12 @@
      * periods away from their digits. The start is on the left in every
      * page and language (_chargingRows gives the row that direction). Who
      * reads from the right may take a range from either end, so in a
-     * right-to-left page - Home Assistant sets the document's direction -
-     * an arrow says which way it goes. */
+     * right-to-left page - Home Assistant sets the document's direction, and
+     * `language:` the card's - an arrow says which way it goes. */
     _schedule(start, end, on) {
       if (!start || !end || !OK(start) || !OK(end)) return null;
       const time = (st) => "\u2068" + this._clockOf(st.state) + "\u2069";
-      const to = document.dir === "rtl" ? " \u2192 " : "\u2013";
+      const to = (this.dir || document.dir) === "rtl" ? " \u2192 " : "\u2013";
       const range = `${time(start)}${to}${time(end)}`;
       return on && on.state === "on" ? range
         : this._t("row.schedule_off", "{range} (off)", { range });
@@ -3251,6 +3322,14 @@
       if (out == null) out = fallback;
       if (subs) for (const k in subs) out = out.split(`{${k}}`).join(subs[k]);
       return out;
+    }
+
+    /* A state that is a word and not a number, in the card's language: Home
+     * Assistant has it in the profile's, or in English alone. Nothing for any
+     * other. */
+    _word(st) {
+      const key = STATE_WORDS[st.state];
+      return key && this._t(key);
     }
 
     /* A word in capitals, as its language writes them: a Greek one loses its
@@ -3605,12 +3684,12 @@
 
     /* The parked status line's last word. Unlocked only when the car says so:
      * any other state - an outage, no reading yet, the "locking" a Lock tap
-     * shows for forty seconds - is put the way Home Assistant words it. */
+     * shows for forty seconds - is named as what it is. */
     _lockLine(s) {
       if (!s.locked) return this._t("chip.parked", "Parked");
       if (s.locked.state === "locked") return this._t("chip.locked", "Locked");
       if (s.locked.state === "unlocked") return this._t("chip.unlocked", "Unlocked");
-      return this._fmt(s.locked);
+      return this._word(s.locked) || this._fmt(s.locked);
     }
 
     /* The banner every card shows while the car is moving. Rendered by each
@@ -4294,7 +4373,7 @@
     _row(label, st, opts = {}) {
       if (!st && !opts.value) return "";
       const value = opts.value != null ? opts.value
-        : OK(st) ? this._fmt(st) : "—";
+        : OK(st) ? this._word(st) || this._fmt(st) : "—";
       const title = opts.title ? ` title="${esc(opts.title)}"` : "";
       return `<div class="row ${opts.accent ? "accent" : ""} ${opts.warn ? "warn" : ""}"${title}>
           <span dir="auto">${esc(label)}</span><b dir="${opts.dir || "auto"}">${esc(value)}</b></div>`;
@@ -4641,6 +4720,7 @@
      * card is (_followPress). */
     _openWindowsMenu() {
       const dlg = document.createElement("dialog");
+      if (this._own) Object.assign(dlg, { lang: this.lang, dir: this.dir });
       dlg.style.cssText = [
         "position:fixed", "inset:0", "margin:auto", "border:none",
         "padding:0", "background:transparent", "color:inherit",
@@ -5031,7 +5111,7 @@
         s.locked && `<span class="chip ${s.locked.state === "unlocked" ? "warn" : ""}">
             ${esc(s.locked.state === "locked" ? this._t("chip.locked", "Locked")
               : s.locked.state === "unlocked" ? this._t("chip.unlocked", "Unlocked")
-              : this._fmt(s.locked))}</span>`,
+              : this._word(s.locked) || this._fmt(s.locked))}</span>`,
         s.charging && `<span class="chip on">${iconFilled("bolt")} ${bdi(countdown ? readyChip : power != null ? power : chargingWord)}</span>`,
         !s.charging && s.conn && s.conn.state === "Plugged in" && `<span class="chip">${esc(this._t("chip.plugged_in", "Plugged in"))}</span>`,
         climateOn && `<span class="chip on">${esc(this._t("chip.climate_on", "Climate on"))}</span>`,

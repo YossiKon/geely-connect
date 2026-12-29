@@ -794,8 +794,8 @@ def test_a_renamed_park_brake_still_lifts_the_driving_lock():
 def test_only_an_unlocked_car_reads_unlocked():
     """Every lock state but locked read as Unlocked, in the warning colour on
     the compact card: an outage (unavailable), no reading (unknown), and the
-    forty seconds of locking after a Lock tap. The rest is now shown the way
-    Home Assistant words it."""
+    forty seconds of locking after a Lock tap. The rest is named as what it
+    is."""
     got = _evaluate(r"""() => {
         const out = {};
         for (const state of ["locked", "unlocked", "unavailable", "locking"]) {
@@ -822,7 +822,8 @@ def test_only_an_unlocked_car_reads_unlocked():
         assert "Unlocked" in got[f"{tag}:unlocked"]["text"], (tag, got)
         for state in ("locked", "unavailable", "locking"):
             assert "Unlocked" not in got[f"{tag}:{state}"]["text"], (tag, state, got)
-        assert "unavailable" in got[f"{tag}:unavailable"]["text"], (tag, got)
+        assert "Unavailable" in got[f"{tag}:unavailable"]["text"], (tag, got)
+        assert "Locking" in got[f"{tag}:locking"]["text"], (tag, got)
     assert got["geely-card-compact:unlocked"]["amber"] == ["Unlocked"], got
     for state in ("locked", "unavailable", "locking"):
         assert got[f"geely-card-compact:{state}"]["amber"] == [], (state, got)
@@ -1931,26 +1932,26 @@ _WORDING_SCRIPT = r"""(cases) => {
 
 
 def test_a_new_formatter_that_words_a_state_otherwise_reaches_the_card():
-    """A formatter words a state as well as a number: a lock that is locking
-    reads Locking once the frontend's translations load, and an unavailable
-    one Unavailable (the card shows the state as it stands until then). A
+    """A formatter words a state as well as a number: a lock that is jammed
+    reads Jammed once the frontend's translations load, and one that opens
+    Opening (the card shows the state as it stands until then). A
     new formatter that words a state the card shows otherwise draws the
     card: the strip's status line, the compact card's chip, and the full
     card's Engine row on a car with a tank, which the full card watches only
     as one of the entities every card watches."""
     got = _evaluate(_WORDING_SCRIPT, arg=[
-        {"name": "strip lock", "tag": "geely-card-strip", "opts": {}, "lock": "locking",
-         "read": "status", "words": [{}, {"locking": "Locking"}]},
-        {"name": "compact lock", "tag": "geely-card-compact", "opts": {}, "lock": "locking",
-         "read": "chips", "words": [{}, {"locking": "Locking"}]},
-        {"name": "strip unavailable", "tag": "geely-card-strip", "opts": {},
-         "lock": "unavailable", "read": "status",
-         "words": [{"unavailable": ""}, {"unavailable": "Unavailable"}]},
+        {"name": "strip lock", "tag": "geely-card-strip", "opts": {}, "lock": "jammed",
+         "read": "status", "words": [{}, {"jammed": "Jammed"}]},
+        {"name": "compact lock", "tag": "geely-card-compact", "opts": {}, "lock": "jammed",
+         "read": "chips", "words": [{}, {"jammed": "Jammed"}]},
+        {"name": "strip opening", "tag": "geely-card-strip", "opts": {},
+         "lock": "opening", "read": "status",
+         "words": [{"opening": ""}, {"opening": "Opening"}]},
         {"name": "full engine", "tag": "geely-card", "opts": {"fuel": {}, "engine": "running"},
          "read": "engine", "words": [{}, {"running": "Running"}]},
     ])
-    want = {"strip lock": ["locking", "Locking"], "compact lock": ["locking", "Locking"],
-            "strip unavailable": ["unavailable", "Unavailable"],
+    want = {"strip lock": ["jammed", "Jammed"], "compact lock": ["jammed", "Jammed"],
+            "strip opening": ["opening", "Opening"],
             "full engine": ["running", "Running"]}
     for name, texts in want.items():
         assert [step["text"] for step in got[name]] == texts, (name, got[name])

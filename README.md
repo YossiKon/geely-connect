@@ -400,25 +400,28 @@ resources only when it loads
   Finnish, French, German, Greek, Hebrew, Hungarian, Indonesian, Italian,
   Norwegian (Bokmål), Polish, Portuguese (in its Brazilian wording), Romanian,
   Russian, Serbian (in Latin letters), Slovak, Slovenian, Spanish, Swedish, Thai,
-  Turkish, Ukrainian and Vietnamese. In any other the cards are in English. Most
-  of these were not written by a native speaker: if a word reads wrong to you, an
-  issue or a PR is welcome. A Lovelace card cannot read the integration's
+  Turkish, Ukrainian and Vietnamese. In any other the cards are in English. One
+  card can have a language of its own, whatever the profile's, with `language:`
+  (see the options below). Most of these were not written by a native speaker: if
+  a word reads wrong to you, an issue or a PR is welcome. A Lovelace card cannot
+  read the integration's
   `translations/` files, so the cards bring their own: six languages inside
   `geely-card.js` and `geely-card-3d.js`, and a file each for the others in
   [`card_words/`](custom_components/geely_connect/card_words), of which a page
-  fetches the one it is read in and no other. A new language is one more file
-  there, and its code in `MORE_WORDS` in `geely-card.js`. In a page that reads
-  right to left, such as a Hebrew or an Arabic one, the cards are laid out from
-  the right, and each line of them keeps the order of its own words.
+  fetches the ones its cards are read in and no other. A new language is one more
+  file there, and its code in `MORE_WORDS` in `geely-card.js`. In a page that
+  reads right to left, such as a Hebrew or an Arabic one, the cards are laid out
+  from the right, and each line of them keeps the order of its own words. So is a
+  card whose own language reads that way, in any page.
 - **Your clock.** The compact card's ready time and the Complete at,
   Synced and charging schedule times of the full and top cards follow the
   12- or 24-hour clock set in your Home Assistant profile, and its server
   time zone when the profile picks that; the schedule's start and end are
   the car's own times, which no time zone moves. Left on the language's
   own format (the default), they take the clock Home Assistant reads for
-  that language; on the system's, your browser's. They are written in
-  your profile's language, as Home Assistant writes its own (an English
-  profile reads 06:05 PM in a browser in any language, where Home
+  that language; on the system's, your browser's. They are written in the
+  card's `language:`, or in your profile's, as Home Assistant writes its own
+  (an English profile reads 06:05 PM in a browser in any language, where Home
   Assistant drops the leading zero), except on the system's format, which
   keeps your browser's language. The Start and End fields that set the
   schedule are your browser's own and follow its clock and language.
@@ -467,6 +470,7 @@ Everything else is optional:
 
 | Option | Default | What it does |
 |---|---|---|
+| `language:` | *the profile's* | The language of this card, whatever your Home Assistant profile's is: `ar`, `bg`, `cs`, `da`, `de`, `el`, `en`, `es`, `fi`, `fr`, `he`, `hr`, `hu`, `id`, `it`, `nb`, `nl`, `pl`, `pt`, `ro`, `ru`, `sk`, `sl`, `sr`, `sv`, `th`, `tr`, `uk`, `vi` or `zh`. The 12- or 24-hour clock and the way numbers are written stay the profile's |
 | `nav:` | `[maps, waze]` | Which navigate-to-the-car links to show, in this order: any of **`maps`** (Google Maps), **`waze`**, **`apple`** (Apple Maps), **`here`** (HERE WeGo). An empty list hides the row |
 | `nav_travel:` | *the app's own default* | `walking`, `driving`, `transit` or `bicycling`. Google Maps gets it as given; Apple Maps gets walking or transit, and driving for anything else; HERE gets walking, and driving otherwise; Waze takes no mode |
 | `nav_mode:` | `navigate` | `locate` shows the car as a pin instead of a route to it. Apple Maps does this from iOS 18.4 |

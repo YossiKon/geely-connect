@@ -309,6 +309,239 @@ def test_capitals_are_written_as_the_language_writes_them():
     assert {got[lang][-4:] for lang in ("de", "en", "xx")} == {"TIRE"}, got
 
 
+# ------------------------------------------------- a card with its own language ---
+
+# Two of each card side by side, one with a `language:` of its own.
+_OWN = """([tags, page, own]) => {
+    document.body.innerHTML = "";
+    document.dir = ["he", "ar"].includes(page) ? "rtl" : "ltr";
+    const put = (tag, config) => {
+        const el = document.createElement(tag);
+        el.style.cssText = "display:block;width:420px";
+        document.body.appendChild(el);
+        el.setConfig({ animations: false, ...config });
+        const h = window.mkHass({ doors: { door_driver: "on" } });
+        h.locale = { language: page };
+        el.hass = h;
+        return el;
+    };
+    window.pairs = tags.map((tag) => [put(tag, { language: own }), put(tag, {})]);
+    window.is = (el) => {
+        const at = (s) => el.shadowRoot.querySelector(s), b = at('[data-act="lock"], [data-act="unlock"]');
+        if (!b) return null;
+        const row = [...b.parentElement.children].map((n) => n.getBoundingClientRect().left);
+        return { word: (b.querySelector("span") || {}).textContent, title: b.title, dir: el.getAttribute("dir"),
+                 laid: getComputedStyle(at(".shell")).direction, first: row[0] < row[1] ? "left" : "right" };
+    };
+}"""
+_ALL = ["geely-card", "geely-card-compact", "geely-card-top", "geely-card-strip", "geely-card-mini"]
+
+
+def test_a_card_speaks_the_language_in_its_config():
+    """`language:` is one card's, whatever the page's: its words, and the side it
+    is laid out from. The card beside it stays the page's."""
+    words = {"en": _main_dictionaries()["en"], "he": _main_dictionaries()["he"], "de": _files()["de"]}
+
+    def run(page, asked):
+        got = {}
+        for at, own in (("en", "he"), ("he", "en"), ("en", "de"), ("he", "de")):
+            page.evaluate(_OWN, [_ALL, at, own])
+            page.wait_for_function("() => pairs.flat().every(is)", timeout=8000)
+            got[at, own] = page.evaluate("() => pairs.map((pair) => pair.map(is))")
+        return got, [a for a in asked if "card_words" in a]
+
+    got, asked = _browse(run)
+    assert asked == [f"/geely_connect/card_words/de.json{QUERY}"], asked
+    sides = {"he": ("rtl", "right")}
+    for (at, own), pairs in got.items():
+        for tag, (mine, other) in zip(_ALL, pairs):
+            for card, lang in ((mine, own), (other, at)):
+                where = (at, own, tag, card)
+                laid, first = sides.get(lang, ("ltr", "left"))
+                assert (card["laid"], card["first"]) == (laid, first), where
+                assert words[lang]["action.unlock"] in (card["word"], card["title"]) \
+                    or words[lang]["action.lock"] in (card["word"], card["title"]), where
+            assert mine["dir"] == sides.get(own, ("ltr",))[0] and other["dir"] is None, (at, own, tag)
+
+
+def test_the_language_is_read_however_it_is_spelled():
+    """As Home Assistant's own tags are, and in capitals. One nobody has is English,
+    and an empty one is the page's."""
+    def run(page, asked):
+        got = {}
+        for own in ("DE", "de-AT", "pt-BR", "pt_BR", "PT", "xx", "", None):
+            page.evaluate(_OWN, [["geely-card"], "he", own])
+            page.wait_for_function("() => pairs.flat().every(is)", timeout=8000)
+            got[own] = page.evaluate("() => is(pairs[0][0]).word")
+        return got
+
+    got = _browse(run)
+    own = _main_dictionaries()
+    want = {"DE": _files()["de"], "de-AT": _files()["de"], "pt-BR": own["pt"], "pt_BR": own["pt"],
+            "PT": own["pt"], "xx": own["en"], "": own["he"], None: own["he"]}
+    assert got == {k: t["action.lock"] for k, t in want.items()}, got
+
+
+def test_a_change_of_the_language_draws_the_card_again():
+    """In the card editor's preview: no state moves then."""
+    def run(page, asked):
+        page.evaluate(_OWN, [["geely-card-compact"], "en", "he"])
+        page.wait_for_function("() => pairs.flat().every(is)", timeout=8000)
+        return page.evaluate("""() => { const el = pairs[0][0], out = [is(el)];
+            for (const language of ["en", "bg", undefined]) { el.setConfig({ language }); out.push(is(el)); }
+            return [...out.map((o) => [o.word, o.dir]), ["lang", el.getAttribute("lang")]]; }""")
+
+    own = _main_dictionaries()
+    assert _browse(run) == [[own["he"]["action.lock"], "rtl"], [own["en"]["action.lock"], "ltr"],
+                            [own["bg"]["action.lock"], "ltr"], [own["en"]["action.lock"], None], ["lang", None]]
+
+
+def test_a_time_is_written_in_the_card_s_language_by_the_profile_s_clock():
+    """12 or 24 hours is a choice of the profile's, or of the browser's where the
+    profile leaves it to that; the words round the hour are the card's."""
+    def run(page, asked):
+        return page.evaluate("""() => {
+            const el = document.createElement("geely-card");
+            document.body.appendChild(el);
+            const time = (language, locale) => {
+                el.setConfig({ language });
+                el.hass = { ...window.mkHass({}), locale };
+                return el._clock(new Date(2026, 11, 22, 18, 5)).replace(/[\\u00a0\\u202f]/g, " ");
+            };
+            const at = (time_format, language = "en") => ({ language, time_format });
+            return [time("fi", at("24")), time("fi", at("12")), time("fi", at("language")), time("fi", at("system")),
+                    time("en", at("language", "fi")), time("en", at("system", "fi")), time("pt_BR", at("24")),
+                    time("no such tag", at("24", "fi")), time(undefined, at("system", "fi"))];
+        }""")
+
+    got = _browse(run, context={"locale": "en-US"})
+    twelve = got[1]
+    assert twelve.startswith("06.05") or twelve.startswith("6.05"), got
+    assert got == ["18.05", twelve, twelve, twelve, "18:05", "06:05 PM", "18:05", "18.05", "06:05 PM"], got
+
+
+def test_capitals_are_the_card_s_language_s_in_any_page():
+    """The browser writes them by the language of the element, which was the
+    page's: a Greek card kept its accents in an English one, and lost its
+    Turkish dots."""
+    def run(page, asked):
+        got = {}
+        for at, own in (("en", "el"), ("en", "tr"), ("tr", "en"), ("en", None)):
+            page.evaluate("(at) => { document.documentElement.lang = at; }", at)
+            page.evaluate(_OWN, [["geely-card"], at, own])
+            page.wait_for_function("() => pairs.flat().every(is)", timeout=8000)
+            got[at, own] = page.evaluate("""() => { const el = pairs[0][0];
+                const said = el.shadowRoot.querySelector('.act[data-act="unlock"] span');
+                return [el.getAttribute("lang"), said.innerText]; }""")
+        return got
+
+    got = _browse(run)
+    words = {"en": _main_dictionaries()["en"], **_files()}
+    assert got["en", "el"][0] == "el" and got["en", "tr"][0] == "tr" and got["tr", "en"][0] == "en", got
+    assert got["en", None][0] is None, got
+    assert not set(got["en", "el"][1]) & set("\u0386\u0388\u0389\u038a\u038c\u038e\u038f"), got
+    assert ("\u0130" in got["en", "tr"][1]) == ("i" in words["tr"]["action.unlock"]), got
+    assert got["tr", "en"][1] == "UNLOCK", got
+
+
+def test_the_pop_ups_of_a_card_have_its_language_and_its_side():
+    def run(page, asked):
+        page.evaluate(_OWN, [["geely-card-compact"], "en", "he"])
+        page.wait_for_function("() => pairs.flat().every(is)", timeout=8000)
+        return page.evaluate("""() => {
+            const out = [];
+            for (const el of pairs[0]) {
+                el._openFullCard();
+                const full = el._expandCard;
+                out.push([full.shadowRoot.querySelector('[data-act="lock"] span').textContent,
+                          getComputedStyle(full.shadowRoot.querySelector(".shell")).direction]);
+                el._expandDialog.close();
+                el._openWindowsMenu();
+                const menu = el._windowsMenu;
+                out.push([menu.querySelector("h4").textContent, getComputedStyle(menu).direction, menu.getAttribute("lang")]);
+                menu.close();
+            }
+            return out;
+        }""")
+
+    own = _main_dictionaries()
+    assert _browse(run) == [
+        [own["he"]["action.lock"], "rtl"], [own["he"]["label.windows"], "rtl", "he"],
+        [own["en"]["action.lock"], "ltr"], [own["en"]["label.windows"], "ltr", None]]
+
+
+def test_a_schedule_reads_from_the_card_s_side():
+    """Who reads from the right may take a range from either end, so an arrow says
+    which way it goes: by the card's side, not the page's."""
+    def run(page, asked):
+        got = {}
+        for at, own in (("en", "he"), ("he", "en"), ("he", None), ("en", None)):
+            page.evaluate(_OWN, [["geely-card"], at, own])
+            page.wait_for_function("() => pairs.flat().every(is)", timeout=8000)
+            got[at, own] = page.evaluate("""() => pairs[0][0]._schedule(
+                { state: "22:00:00" }, { state: "06:00:00" }, { state: "on" })""")
+        return got
+
+    arrows = {key: "\u2192" in text for key, text in _browse(run).items()}
+    assert arrows == {("en", "he"): True, ("he", "en"): False, ("he", None): True, ("en", None): False}
+
+
+def test_the_3d_card_speaks_the_language_in_its_config():
+    german = _files()["de"]
+
+    def run(page, asked):
+        page.evaluate("() => { window.it = garage({}, { animations: false, language: 'de' }); }")
+        page.wait_for_function(_READY, timeout=20000)
+        page.wait_for_function("(w) => it.root().textContent.includes(w)", arg=german["card3d.doors"], timeout=8000)
+        german_view = page.evaluate("() => it.root().querySelector('.view').getAttribute('aria-label')")
+        page.evaluate("() => it.card.setConfig({ animations: false, language: 'he' })")
+        return german_view, page.evaluate("""() => [it.root().querySelector('.view').getAttribute('aria-label'),
+            getComputedStyle(it.root().querySelector('.shell')).direction]""")
+
+    view, (hebrew, side) = _browse(run)
+    assert view == german["card3d.view"]
+    assert (hebrew, side) == (_words(_source(FILE))["he"]["card3d.view"], "rtl")
+
+
+def test_a_state_that_is_a_word_is_in_the_card_s_language():
+    """The charger's and the engine's row and the lock between two states had
+    Home Assistant's word: the profile's language, or English in every one."""
+    states = {"sensor.car_charger_connection": {"Disconnected": "state.unplugged", "Plugged in": "chip.plugged_in",
+                                                "Charging": "action.charging"},
+              "sensor.car_engine_state": {"Off": "state.engine_off", "engine-off": "state.engine_off",
+                                          "Running": "state.engine_running", "engine-running": "state.engine_running"},
+              "lock.car_doors": {s: f"state.{s}" for s in ("locking", "unlocking", "unavailable", "unknown")}}
+
+    def run(page, asked):
+        return page.evaluate("""([states, langs]) => {
+            const out = [];
+            const cards = Object.keys(states).flatMap((id) => (id.startsWith("lock.")
+                ? ["geely-card-compact", "geely-card-strip", "geely-card-mini"] : ["geely-card", "geely-card-top"])
+                .map((tag) => [id, document.body.appendChild(document.createElement(tag))]));
+            for (const language of langs) {
+                for (const [id, el] of cards) {
+                    el.setConfig({ language, driving_lock: false });
+                    for (const [state, key] of Object.entries(states[id])) {
+                        const h = window.mkHass({ fuel: {} });
+                        h.locale = { language: "en" };
+                        h.formatEntityState = (st) => `HA:${st.state}`;
+                        h.states[id] = { entity_id: id, state, attributes: {} };
+                        el.hass = h;
+                        out.push([language, key, el._t(key), el.shadowRoot.textContent.includes(`HA:${state}`),
+                                  el.shadowRoot.textContent.includes(el._t(key))]);
+                    }
+                }
+            }
+            return out;
+        }""", [states, ["en", "he"]])
+
+    own = _main_dictionaries()
+    got = _browse(run)
+    assert len(got) == 2 * (2 * 3 + 2 * 4 + 3 * 4)
+    for lang, key, word, ha, ours in got:
+        assert word == own[lang][key] and ours and not ha, (lang, key, word, ha, ours)
+
+
 # What of a card's text its place is too small for: past the card's edge, or cut.
 _FIT = """() => els.map((el) => {
     const shell = el.shadowRoot.querySelector(".shell"), box = shell.getBoundingClientRect(), bad = [];
