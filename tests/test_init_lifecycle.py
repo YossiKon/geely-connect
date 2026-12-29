@@ -2572,6 +2572,53 @@ def test_a_trip_this_integration_never_saw_still_refreshes_the_fix():
     assert _wakes(api) > settled, "an unobserved trip left a stale position"
 
 
+def test_a_car_is_not_woken_for_a_server_that_does_not_answer():
+    """The last snapshot stands through an outage, and it is what calls for a
+    wake: a car on the road in it was woken at every poll, for as long as the
+    server was down. Once it has been read again it is asked where it is, in
+    that very poll, so that one missed poll does not make a parked car's place
+    late."""
+    m = _mod()
+    for down in (ValueError("reset"), {"code": 5000, "msg": "busy"}):
+        _, hass, _, api, coord, _ = _setup(m)
+        poll_state = hass.data["geely_connect"]["e1"]["poll_state"]
+
+        def polls(*answers, press=False):
+            """The calls of each poll: P the position, S the status."""
+            out = []
+            for answer in answers:
+                poll_state.update({"force_secondary": True} if press else {})
+                press = False
+                api.status_results, before = [answer], len(api.calls)
+                try:
+                    asyncio.run(coord.refresh())
+                except m.UpdateFailed:
+                    pass
+                out.append("".join({"position": "P", "status": "S"}.get(c, "")
+                                   for c in api.calls[before:] if isinstance(c, str)))
+            return out
+
+        driving, parked = _snap("60", "2180"), _snap("0", "2186")
+        polls(driving)
+        # The poll that meets the outage has sent its wake by then.
+        assert polls(driving, *[down] * 6) == ["PS", "PS"] + ["S"] * 5, down
+        # Refresh Data goes out all the same, once a press.
+        assert polls(down, down, press=True) == ["PS", "S"], down
+        poll_state.pop("force_secondary"), poll_state.pop("force_woke")
+        # Read again: one more fix, where the car stands now.
+        assert polls(*[parked] * 4) == ["SP", "S", "S", "S"], down
+        # A press in that poll is that one.
+        polls(driving, driving, down)
+        assert polls(*[parked] * 3, press=True) == ["PS", "S", "S"], down
+        # A single poll missed as the car parks costs nothing, and a server
+        # that fails every other time wakes a parked car no more than once.
+        polls(driving, driving, down)
+        assert polls(parked, down, parked, down, parked, down) == ["SP", "S", "S", "S", "S", "S"], down
+        # An answer with no car in it says nothing of where it is.
+        polls(driving, driving, down)
+        assert polls(*[{"code": 1000, "data": {}}] * 3)[-1] == "S", down
+
+
 def test_a_car_with_no_readable_odometer_keeps_the_old_cadence():
     """Nothing is proven without an odometer, so the timer stands exactly as it
     did - this change must not cost any car its coverage."""
@@ -2582,6 +2629,14 @@ def test_a_car_with_no_readable_odometer_keeps_the_old_cadence():
         asyncio.run(coord.refresh())
     profile_n = 6      # POLL_PROFILES["normal"]["position_every"]
     assert _wakes(api) >= 12 // profile_n, "the fallback timer stopped firing"
+    # Nor does an outage move it.
+    before, api.status_results = _wakes(api), [ValueError("reset")] * 12
+    for _ in range(12):
+        try:
+            asyncio.run(coord.refresh())
+        except m.UpdateFailed:
+            pass
+    assert _wakes(api) == before + 12 // profile_n
 
 
 

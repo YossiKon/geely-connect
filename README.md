@@ -771,9 +771,10 @@ setup and can change it any time under [Configure](#%EF%B8%8F-changing-settings-
 on the poll after it parks - so the parked location is always the last thing
 recorded - and again if the odometer moves without the integration seeing the
 trip. A car that has not moved is never woken to be asked where it is (a car
-whose odometer cannot be read keeps the old per-cycle cadence). In Manual mode a
-sync is the poll, so after a trip it did not see, it is the second sync that
-asks.
+whose odometer cannot be read keeps the old per-cycle cadence). While Geely's
+server does not answer, the wake waits until the car has been read again. In
+Manual mode a sync is the poll, so after a trip it did not see, it is the second
+sync that asks.
 **Refresh Data** forces a fix in any mode, which is also the answer for a car
 that was towed rather than driven.
 

@@ -822,6 +822,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # traceback Home Assistant prints at debug.
         raise UpdateFailed(f"vehicle_status: {why}") from None
 
+    async def _wake() -> None:
+        """Ask the car for a new position."""
+        try:
+            await _call_with_retry(api.request_position_refresh)
+        except GeelyAuthError as e:
+            raise ConfigEntryAuthFailed(api.without_secrets(e)) from e
+        except GeelyTLSPinError as e:
+            # A pin failure means the server key changed - an active
+            # MITM or a legitimate rotation. Never hide it at DEBUG.
+            _LOGGER.error("position refresh: TLS pin check failed: %s",
+                          api.without_secrets(e))
+        except Exception as e:  # noqa: BLE001
+            _LOGGER.debug("position-refresh PAI non-fatal failure: %s",
+                          api.without_secrets(e))
+
     # Efficient-polling state: cycle counter, idle streak, last-change signature.
     # `charge_slot` is the charge-server slot the schedule lives in: 6, until
     # the catalogue says 2 (an E2, #72) - read after the first refresh.
@@ -892,22 +907,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # never arrived was woken on every poll until a restart (#88), and each
         # wake spends the 12 V battery a parked car lives on (#95).
         force_wake = forced and not poll_state.get("force_woke", False)
-        woke = was_driving or force_wake or moved or timer_due
+        # Nor is it woken for a server that does not answer. What calls for a
+        # wake is the last snapshot, which stands until there is another: a
+        # car on the road in it was woken at every poll of an outage, long
+        # after it had parked. The wake waits until the car has been read. The
+        # timer does not go by the snapshot, and keeps its time.
+        due = was_driving or moved
+        waits = due and fail_state["consecutive"] > 0
+        woke = force_wake or timer_due or (due and not waits)
         if force_wake:
             poll_state["force_woke"] = True
         if woke:
-            try:
-                await _call_with_retry(api.request_position_refresh)
-            except GeelyAuthError as e:
-                raise ConfigEntryAuthFailed(api.without_secrets(e)) from e
-            except GeelyTLSPinError as e:
-                # A pin failure means the server key changed - an active
-                # MITM or a legitimate rotation. Never hide it at DEBUG.
-                _LOGGER.error("position refresh: TLS pin check failed: %s",
-                              api.without_secrets(e))
-            except Exception as e:  # noqa: BLE001
-                _LOGGER.debug("position-refresh PAI non-fatal failure: %s",
-                              api.without_secrets(e))
+            await _wake()
 
         # Primary status - the one call we always make.
         try:
@@ -956,6 +967,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 f"code={code!r} and no reading of the car in the answer"), empty=True)
         coordinator.geely_status_success = True
         coordinator.geely_last_successful_contact = dt_util.utcnow()
+
+        # The car is read again. The wake that waited goes out now, and the
+        # next poll reads what it brought, as after any drive.
+        if waits and has_car and not woke:
+            woke = True
+            await _wake()
 
         # The zeekr adapter renews the old-platform HF JWT silently from the
         # stored password; persist the refreshed token + expiry so the next

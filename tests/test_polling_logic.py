@@ -443,7 +443,7 @@ def test_a_refresh_press_forces_the_position_wake_too():
     from conftest import PKG
     src = io.open(os.path.join(PKG, "__init__.py"), encoding="utf-8").read()
     assert 'force_wake = forced and not poll_state.get("force_woke", False)' in src
-    assert "woke = was_driving or force_wake or moved or timer_due" in src
+    assert "woke = force_wake or timer_due or (due and not waits)" in src
     assert src.count('poll_state.get("force_secondary", False)') == 1, (
         "forced is read twice; the two gates can disagree about one press")
 
