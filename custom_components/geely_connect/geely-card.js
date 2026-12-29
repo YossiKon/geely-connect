@@ -966,8 +966,9 @@
   };
 
   /* The other languages: card_words/<code>.json beside this file, with the
-   * 3D card's words in it too. A page fetches the ones its cards are read in
-   * and no other, so however many there are, they cost the rest nothing. */
+   * words of the 3D card and of the form in it too. A page fetches the ones
+   * its cards are read in and no other, so however many there are, they cost
+   * the rest nothing. */
   const MORE_WORDS = ["ar", "cs", "da", "de", "el", "es", "fi", "fr", "hr", "hu",
     "id", "nb", "nl", "pl", "ro", "ru", "sk", "sl", "sr", "sv", "tr", "uk", "vi", "zh"];
   /* The longest a card's first drawing waits for its words: after it the card
@@ -2281,6 +2282,7 @@
 
   class GeelyCardBase extends HTMLElement {
     static getStubConfig() { return {}; }
+    static getConfigElement() { return formFor(this); }
 
     constructor() {
       super();
@@ -5978,20 +5980,45 @@
     Car3D = ev.detail({ GeelyCardTop, BASE_CSS, NOT_SENT, CONFIRM_GAP_MS, STR, ICONS,
       ACCENT, AMBER, ON_TEXT, WARN_TEXT, BAD_TEXT, NUM, OK, UNIT, esc, icon });
   });
+  /* A script that lies beside this one, asked for with the same version, so
+   * that the two match. `ran` says whether it did what it is there for. */
+  const loadBeside = (name, ran) => new Promise((done, fail) => {
+    const at = new URL(SRC || "/geely_connect/geely-card.js", location.href);
+    const tag = document.createElement("script");
+    tag.src = new URL(`${name}${at.search}`, at).href;
+    tag.onload = () => (ran() ? done() : fail(new Error(`${tag.src} did not run`)));
+    tag.onerror = () => fail(new Error(`${tag.src} could not be loaded`));
+    document.head.appendChild(tag);
+  });
   const loadCar3D = () => {
     if (Car3D) return Promise.resolve();
     if (!car3DFile) {
-      car3DFile = new Promise((done, fail) => {
-        const at = new URL(SRC || "/geely_connect/geely-card.js", location.href);
-        const tag = document.createElement("script");
-        tag.src = new URL(`geely-card-3d.js${at.search}`, at).href;
-        tag.onload = () => (Car3D ? done() : fail(new Error(`${tag.src} did not run`)));
-        tag.onerror = () => fail(new Error(`${tag.src} could not be loaded`));
-        document.head.appendChild(tag);
-      });
+      car3DFile = loadBeside("geely-card-3d.js", () => Car3D);
       car3DFile.catch(() => { car3DFile = null; });          // the next card asks again
     }
     return car3DFile;
+  };
+
+  /* The form for a card's options in Home Assistant's card editor is a file of
+   * its own as well, geely-card-form.js, asked for when a card is edited. With
+   * no form to be had the editor offers its YAML, as it always did. */
+  const FORM = "geely-card-form";
+  let formFile = null;
+  window.addEventListener(FORM, (ev) => {
+    if (typeof ev.detail === "function") defineOnce(FORM, ev.detail({ STR, MORE_WORDS, wordsComing, base: GeelyCardBase.prototype }));
+  });
+  const formFor = (cls) => {
+    if (!formFile) {
+      formFile = loadBeside("geely-card-form.js", () => customElements.get(FORM));
+      formFile.catch(() => { formFile = null; });
+    }
+    return formFile.then(() => {
+      const form = document.createElement(FORM);
+      form.card = CARD_TAGS.find((tag) => customElements.get(tag) === cls) || CARD_TAGS[0];
+      return form;
+    }, (err) => {
+      console.warn(`geely-card: the card editor has YAML only: ${err.message}`);
+    });
   };
 
   /* What the dashboards and the card picker know as the 3D card. It loads the
@@ -6002,6 +6029,7 @@
    * second. */
   class GeelyCard3D extends HTMLElement {
     static getStubConfig() { return {}; }
+    static getConfigElement() { return formFor(this); }
 
     constructor() {
       super();
@@ -6213,7 +6241,7 @@
     for (let i = window.customCards.length - 1; i >= 0; i--) {
       if (OURS.includes(window.customCards[i].type)) window.customCards.splice(i, 1);
     }
-    // The question mark in the card editor, which has only YAML to offer here.
+    // The question mark in the card editor.
     const ABOUT = "https://github.com/YossiKon/geely-connect";
     window.customCards.push(
       {

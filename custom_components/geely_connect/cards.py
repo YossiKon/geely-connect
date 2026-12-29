@@ -5,8 +5,9 @@ picker as `custom:geely-card`, `custom:geely-card-compact` and the others the
 moment the integration is set up - no HACS frontend package, no manual resource
 entry. The 3D card is drawn by a file of its own, geely-card-3d.js, which
 geely-card.js asks for the first time that card is about to be seen; it is
-served the same way, and needs no resource. So are the files in card_words/,
-one a language, of which a page asks for the ones its cards are read in.
+served the same way, and needs no resource. So are geely-card-form.js, the
+form in the card editor, and the files in card_words/, one a language, of
+which a page asks for the ones its cards are read in.
 
 Delivery is a Lovelace *resource* wherever possible, and only falls back to
 `add_extra_js_url`. The distinction matters: Lovelace awaits its resources
@@ -40,8 +41,10 @@ _LOGGER = logging.getLogger(__name__)
 
 CARD_FILE = "geely-card.js"
 CARD_3D_FILE = "geely-card-3d.js"
+CARD_FORM_FILE = "geely-card-form.js"
 CARD_URL = f"/{DOMAIN}/{CARD_FILE}"
 CARD_3D_URL = f"/{DOMAIN}/{CARD_3D_FILE}"
+CARD_FORM_URL = f"/{DOMAIN}/{CARD_FORM_FILE}"
 WORDS_DIR = "card_words"
 WORDS_URL = f"/{DOMAIN}/{WORDS_DIR}/{{lang}}.json"
 _REGISTERED = f"{DOMAIN}_cards_registered"
@@ -85,6 +88,7 @@ async def async_register_cards(hass: HomeAssistant) -> None:
         # means a browser asks at every load whether its copy is the one here.
         hass.http.register_view(GeelyCardView())
         hass.http.register_view(GeelyCard3DView())
+        hass.http.register_view(GeelyCardFormView())
         hass.http.register_view(GeelyWordsView())
         path_3d = _card_path(CARD_3D_FILE)
         if not await hass.async_add_executor_job(os.path.isfile, path_3d):
@@ -101,9 +105,9 @@ async def async_register_cards(hass: HomeAssistant) -> None:
         # the first page after an update would run the old one. Only a URL the
         # worker has not seen waits for the server, and the timestamp changes
         # on every download, including the re-downloads of one version while a
-        # fix is being tested. It is the newer of the two files', as
-        # geely-card.js asks for the 3D card's file with the query it was
-        # loaded with itself.
+        # fix is being tested. It is the newest of the three files', as
+        # geely-card.js asks for the 3D card's and the form's with the query
+        # it was loaded with itself.
         stamp = await hass.async_add_executor_job(_cards_stamp)
         url = f"{CARD_URL}?v={integration.version}&m={stamp}"
         # Both paths, deliberately: the resource is what Lovelace awaits, the
@@ -244,7 +248,7 @@ def _card_mtime(path: str) -> int:
 
 
 def _cards_stamp() -> int:
-    return max(_card_mtime(_card_path()), _card_mtime(_card_path(CARD_3D_FILE)))
+    return max(_card_mtime(_card_path(file)) for file in (CARD_FILE, CARD_3D_FILE, CARD_FORM_FILE))
 
 
 class GeelyCardView(HomeAssistantView):
@@ -322,6 +326,14 @@ class GeelyCard3DView(GeelyCardView):
     url = CARD_3D_URL
     name = f"{DOMAIN}:card3d"
     file = CARD_3D_FILE
+
+
+class GeelyCardFormView(GeelyCardView):
+    """Serve geely-card-form.js, the form in the card editor, the same way."""
+
+    url = CARD_FORM_URL
+    name = f"{DOMAIN}:cardform"
+    file = CARD_FORM_FILE
 
 
 class GeelyWordsView(GeelyCardView):

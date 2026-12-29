@@ -16,6 +16,7 @@ from test_cards import _cards, _Hass, _Req
 from test_cards_in_a_browser import _evaluate, _source
 
 FOLDER = os.path.join(PKG, "card_words")
+FORM = os.path.join(PKG, "geely-card-form.js")
 HOLE = re.compile(r"\{(\w+)\}")
 
 
@@ -31,7 +32,7 @@ def _files():
 
 
 def _english():
-    return {**_main_dictionaries()["en"], **_words(_source(FILE))["en"]}
+    return {**_main_dictionaries()["en"], **_words(_source(FILE))["en"], **_words(_source(FORM))["en"]}
 
 
 # ------------------------------------------------------------------ the files ---

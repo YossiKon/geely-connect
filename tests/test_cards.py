@@ -134,7 +134,7 @@ def test_the_cards_register_once_with_a_version_busted_url():
     assert len(urls) == 1, "a second entry must not re-register"
     assert urls[0].startswith(_expected_url(c)), \
         "without the version query the old card survives every upgrade"
-    assert [v.url for v in hass.http.views] == [c.CARD_URL, c.CARD_3D_URL, c.WORDS_URL]
+    assert [v.url for v in hass.http.views] == [c.CARD_URL, c.CARD_3D_URL, c.CARD_FORM_URL, c.WORDS_URL]
     for view in hass.http.views:
         assert view.requires_auth is False,             "script tags carry no auth token - the view must be public"
         assert os.path.isfile(c._card_path(view.file)), "the served file must actually exist"
@@ -886,16 +886,16 @@ def test_a_missing_3d_file_is_said_and_costs_only_that_card():
     assert any("3D card's file is missing" in s for s in seen), seen
 
 
-def test_a_new_3d_file_alone_moves_the_address():
-    """geely-card.js hands its own query on to the 3D file, and the service
-    worker answers for a day from an address it has seen: a change to either
-    file has to change the one stamp there is."""
+def test_a_new_file_alone_moves_the_address():
+    """geely-card.js hands its own query on to the 3D file and to the form, and
+    the service worker answers for a day from an address it has seen: a change
+    to any of them has to change the one stamp there is."""
     c = _cards()
     times = {}
     orig, c._card_mtime = c._card_mtime, lambda path: times[os.path.basename(path)]
     try:
-        for main, three, want in ((100, 50, 100), (100, 200, 200), (0, 0, 0)):
-            times.update({"geely-card.js": main, "geely-card-3d.js": three})
-            assert c._cards_stamp() == want, (main, three)
+        for main, three, form, want in ((100, 50, 60, 100), (100, 200, 60, 200), (100, 50, 300, 300), (0, 0, 0, 0)):
+            times.update({"geely-card.js": main, "geely-card-3d.js": three, "geely-card-form.js": form})
+            assert c._cards_stamp() == want, (main, three, form)
     finally:
         c._card_mtime = orig

@@ -404,9 +404,8 @@ resources only when it loads
   card can have a language of its own, whatever the profile's, with `language:`
   (see the options below). Most of these were not written by a native speaker: if
   a word reads wrong to you, an issue or a PR is welcome. A Lovelace card cannot
-  read the integration's
-  `translations/` files, so the cards bring their own: six languages inside
-  `geely-card.js` and `geely-card-3d.js`, and a file each for the others in
+  read the integration's `translations/` files, so the cards bring their own: six
+  languages inside the cards' own files, and a file each for the others in
   [`card_words/`](custom_components/geely_connect/card_words), of which a page
   fetches the ones its cards are read in and no other. A new language is one more
   file there, and its code in `MORE_WORDS` in `geely-card.js`. In a page that
@@ -458,8 +457,17 @@ battery-only car and on a plug-in hybrid**:
 
 ### Card options
 
+Every card has a form for its options: edit the dashboard, then the card. It
+shows what holds now, and writes only what you change into the card's YAML. The
+form is a file of its own, asked for when a card is edited.
+The names below are the ones in the YAML (**Show code editor**). The form does
+not have `car_image_hotspots:`, which is set there.
+
+![The form for a card's options in Home Assistant's card editor](docs/images/card-form.png)
+
 With one Geely on the account the cards find their entities on their own, even
-after you rename them. With several cars, point each card at one:
+after you rename them. With several cars, point each card at one, in the form or
+in the YAML:
 
 ```yaml
 type: custom:geely-card
@@ -1425,6 +1433,7 @@ custom_components/geely_connect/   the integration itself (what gets installed)
 ├── translations/                  UI translations (en, he, ar, fr, ru, th, bg, pt-BR)
 ├── geely-card.js                  the built-in dashboard cards
 ├── geely-card-3d.js               the 3D card's model, drawing and words
+├── geely-card-form.js            the form for a card's options in the card editor
 ├── card_words/                    the cards' other languages, a file each
 ├── manifest.json                  integration metadata
 └── *.py                           platforms, API client, config flow, …
