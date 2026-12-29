@@ -5955,8 +5955,8 @@
     }
   } catch (err) { /* status must never break the file */ }
 
-  /* Home Assistant's service worker keeps a CacheFirst copy of every file for
-   * 24 hours, so a page can genuinely run an older copy of this script beside
+  /* Home Assistant's service worker answers with its own copy of a file, up to
+   * 24 hours old, so a page can genuinely run an older copy of this script beside
    * a newer one - which is how a fixed card keeps behaving like the broken
    * one. Whoever is newer wins: drop the other copy's picker entries instead
    * of skipping ours. */

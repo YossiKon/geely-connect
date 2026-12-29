@@ -19,6 +19,8 @@ bug reports showed.
 """
 from __future__ import annotations
 
+import gzip
+import hashlib
 import logging
 import os
 
@@ -76,7 +78,7 @@ async def async_register_cards(hass: HomeAssistant) -> None:
         # deleted path - HTTP 404, "Custom element not found: geely-card" in
         # the browser, while diagnostics truthfully reported the new file
         # present. The view resolves the file on every request, and no-cache
-        # means an updated card reaches browsers without any cache dance.
+        # means a browser asks at every load whether its copy is the one here.
         hass.http.register_view(GeelyCardView())
         hass.http.register_view(GeelyCard3DView())
         path_3d = _card_path(CARD_3D_FILE)
@@ -87,14 +89,15 @@ async def async_register_cards(hass: HomeAssistant) -> None:
                 "integration in HACS and restart Home Assistant.", path_3d,
             )
         integration = await async_get_integration(hass, DOMAIN)
-        # Version AND file timestamp. Home Assistant's service worker keeps a
-        # CacheFirst "file-cache" over every unmatched path for 24 hours, so it
-        # answers from its own copy without asking the server at all - no-cache
-        # headers never get a say. Only a URL the worker has not seen forces a
-        # fetch, and the timestamp changes on every download, including the
-        # re-downloads of one version while a fix is being tested. It is the
-        # newer of the two files', as geely-card.js asks for the 3D card's
-        # file with the query it was loaded with itself.
+        # Version AND file timestamp. Home Assistant's service worker answers
+        # an unmatched path from its own copy, up to 24 hours old, and fetches
+        # the file only behind that ("file-cache", StaleWhileRevalidate), so
+        # the first page after an update would run the old one. Only a URL the
+        # worker has not seen waits for the server, and the timestamp changes
+        # on every download, including the re-downloads of one version while a
+        # fix is being tested. It is the newer of the two files', as
+        # geely-card.js asks for the 3D card's file with the query it was
+        # loaded with itself.
         stamp = await hass.async_add_executor_job(_cards_stamp)
         url = f"{CARD_URL}?v={integration.version}&m={stamp}"
         # Both paths, deliberately: the resource is what Lovelace awaits, the
@@ -241,6 +244,13 @@ def _cards_stamp() -> int:
 class GeelyCardView(HomeAssistantView):
     """Serve geely-card.js, resolved fresh on every request.
 
+    A browser asks for it at every page it loads, and so does Home Assistant's
+    service worker, which fetches a file again each time it hands out its
+    copy. With no tag to ask by, each of those was the whole file, 328 KB. So
+    it goes compressed, at under a third of that, to a browser that says it
+    takes it so, and not at all to one whose copy is this very file: that is
+    answered with a 304.
+
     No auth: the frontend fetches Lovelace resources as plain script tags,
     which carry no token. The file is public UI code.
     """
@@ -249,24 +259,50 @@ class GeelyCardView(HomeAssistantView):
     name = f"{DOMAIN}:card"
     requires_auth = False
     file = CARD_FILE
+    # The tag of a file and the file compressed. Anybody can ask for it, and
+    # compressing is most of what an answer costs, so it is done once.
+    _packed: tuple[str, bytes] = ("", b"")
 
     async def get(self, request: web.Request) -> web.Response:
-        def _read() -> bytes | None:
+        held = request.headers.get("If-None-Match", "")
+        squeeze = "gzip" in request.headers.get("Accept-Encoding", "").lower()
+
+        def _read() -> tuple[str, bytes | None] | None:
+            """The file's tag, and its bytes unless the browser holds them.
+            The tag is of what the file says, so a copy put back with an old
+            date, or a new one of the same size, is never taken for it."""
             try:
                 with open(_card_path(self.file), "rb") as fh:
-                    return fh.read()
+                    body = fh.read()
             except OSError:
                 return None
+            tag = f'"{hashlib.sha256(body).hexdigest()[:20]}"'
+            if tag in held:
+                return tag, None
+            if not squeeze:
+                return tag, body
+            packed = self._packed
+            if packed[0] != tag:
+                packed = self._packed = (tag, gzip.compress(body, 6))
+            return tag, packed[1]
 
-        body = await request.app["hass"].async_add_executor_job(_read)
-        if body is None:
+        found = await request.app["hass"].async_add_executor_job(_read)
+        if found is None:
             return web.Response(status=404, text=f"{self.file} is missing "
                                 "from the integration directory")
+        tag, body = found
+        # Weak (W/): one tag for the file, whether it goes compressed or not.
+        headers = {"Cache-Control": "no-cache", "ETag": f"W/{tag}",
+                   "Vary": "Accept-Encoding"}
+        if body is None:
+            return web.Response(status=304, headers=headers)
+        if squeeze:
+            headers["Content-Encoding"] = "gzip"
         return web.Response(
             body=body,
             content_type="text/javascript",
             charset="utf-8",
-            headers={"Cache-Control": "no-cache"},
+            headers=headers,
         )
 
 

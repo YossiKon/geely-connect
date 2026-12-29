@@ -5,7 +5,9 @@ registration must happen exactly once, survive a broken frontend, and bust
 the browser cache when the version changes.
 """
 import asyncio
+import gzip
 import os
+import tempfile
 import types
 
 from conftest import PKG, have_homeassistant, load
@@ -118,8 +120,8 @@ def _patched(c, version="9.9.9"):
 
 def _expected_url(c, version="9.9.9"):
     """The card URL carries a file timestamp after the version: Home
-    Assistant's service worker keeps a CacheFirst copy of every file for 24
-    hours, so only a URL it has never seen forces a fetch."""
+    Assistant's service worker answers with the copy it has of a file, up to
+    24 hours old, so only a URL it has never seen waits for the server."""
     return f"{c.CARD_URL}?v={version}&m="
 
 
@@ -563,8 +565,9 @@ def test_a_self_check_that_cannot_run_stays_silent():
 # per request, so these pin its behavior.
 
 class _Req:
-    def __init__(self, hass):
+    def __init__(self, hass, **headers):
         self.app = {"hass": hass}
+        self.headers = {k.replace("_", "-"): v for k, v in headers.items()}
 
 
 def test_the_view_serves_the_current_file_with_no_cache():
@@ -588,6 +591,91 @@ def test_the_view_reports_a_vanished_file_as_404_not_a_crash():
     finally:
         c._card_path = orig
     assert resp.status == 404
+
+
+def test_a_browser_that_takes_gzip_gets_the_cards_files_compressed():
+    """328 KB and 196 KB as they stand, and a phone asks at every page."""
+    c = _cards()
+    for view in (c.GeelyCardView(), c.GeelyCard3DView()):
+        with open(c._card_path(view.file), "rb") as fh:
+            on_disk = fh.read()
+        got = asyncio.run(view.get(_Req(_Hass(), Accept_Encoding="gzip, deflate, br")))
+        assert got.status == 200 and got.headers["Content-Encoding"] == "gzip"
+        assert gzip.decompress(got.body) == on_disk, view.file
+        assert len(got.body) * 3 < len(on_disk), (view.file, len(got.body))
+        assert got.content_type == "text/javascript"
+        assert got.headers["Cache-Control"] == "no-cache"
+        # One who did not say so gets the file as it is; a proxy that keeps
+        # one of the two answers is told they differ.
+        plain = asyncio.run(view.get(_Req(_Hass())))
+        assert plain.body == on_disk and "Content-Encoding" not in plain.headers
+        assert got.headers["Vary"] == plain.headers["Vary"] == "Accept-Encoding"
+
+
+def test_a_browser_that_holds_the_file_is_not_sent_it_again():
+    """Home Assistant's service worker fetches a file again each time it hands
+    out its copy, so every page load over https cost the whole of it."""
+    c = _cards()
+    for view in (c.GeelyCardView(), c.GeelyCard3DView()):
+        first = asyncio.run(view.get(_Req(_Hass(), Accept_Encoding="gzip")))
+        tag = first.headers["ETag"]
+        assert tag.startswith('W/"'), "one tag for two forms of the file has to be weak"
+        for held in (tag, tag[2:], f'"another", {tag}'):
+            again = asyncio.run(view.get(_Req(_Hass(), Accept_Encoding="gzip",
+                                              If_None_Match=held)))
+            assert again.status == 304 and not again.body, (view.file, held)
+            assert "Content-Encoding" not in again.headers
+            # What the browser is to do with its copy from here on.
+            assert again.headers["ETag"] == tag
+            assert again.headers["Cache-Control"] == "no-cache"
+        other = asyncio.run(view.get(_Req(_Hass(), If_None_Match='W/"0123456789abcdef0123"')))
+        assert other.status == 200 and other.body, "an older copy is not this one"
+
+
+def test_a_replaced_file_is_sent_whatever_its_size_and_date():
+    """A file put back from a backup keeps its date, and one letter changed
+    keeps the size: only what the file says tells the two apart. The route
+    outlives the file, and so does the compressed copy it keeps."""
+    c = _cards()
+    orig, view = c._card_path, c.GeelyCardView()
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "geely-card.js")
+        c._card_path = lambda name: path
+        try:
+            tags = []
+            for body in (b"const v = 1;", b"const v = 2;"):
+                with open(path, "wb") as fh:
+                    fh.write(body)
+                os.utime(path, (1_700_000_000, 1_700_000_000))
+                held = {"If_None_Match": tags[0]} if tags else {}
+                got = asyncio.run(view.get(_Req(_Hass(), Accept_Encoding="gzip", **held)))
+                assert got.status == 200 and gzip.decompress(got.body) == body
+                assert asyncio.run(view.get(_Req(_Hass(), **held))).body == body
+                tags.append(got.headers["ETag"])
+        finally:
+            c._card_path = orig
+    assert tags[0] != tags[1]
+
+
+def test_the_file_is_compressed_once_for_everybody_who_asks():
+    """The route needs no sign-in, and compressing is most of its work."""
+    c = _cards()
+    made = []
+
+    def compress(*args):
+        made.append(1)
+        return gzip.compress(*args)
+
+    c.gzip = types.SimpleNamespace(compress=compress)
+    try:
+        views = c.GeelyCardView(), c.GeelyCard3DView()
+        for view in views * 3:
+            got = asyncio.run(view.get(_Req(_Hass(), Accept_Encoding="gzip")))
+            with open(c._card_path(view.file), "rb") as fh:
+                assert gzip.decompress(got.body) == fh.read(), view.file
+    finally:
+        c.gzip = gzip
+    assert len(made) == 2, made
 
 
 def test_a_file_with_no_timestamp_still_produces_a_url():
@@ -679,6 +767,7 @@ class _FakeRequest:
 
     def __init__(self, hass, key=None):
         self.app = {"hass": hass} if key is None else {key: hass, "hass": hass}
+        self.headers = {}
 
 
 class _ExecutorHass:
@@ -701,8 +790,8 @@ def test_the_route_serves_the_card_file_itself():
     assert resp.status == 200
     assert resp.body == on_disk, "the route served something other than the file"
     assert "javascript" in resp.content_type
-    # The frontend's service worker keeps a 24-hour CacheFirst copy of every
-    # unmatched path, so the header is not decoration.
+    # A browser may keep the file, but has to ask at every load whether it is
+    # still the one here.
     assert resp.headers.get("Cache-Control") == "no-cache"
 
 
