@@ -325,6 +325,32 @@ def test_a_1_0_catalogue_gets_no_parking_comfort_switch():
     assert cap._speaks_1_0({"honk_flash": {}}) is False
 
 
+def test_an_e2_and_an_ex2_get_nothing_for_a_roof_a_shade_or_seat_vents():
+    """Their owners said they have none (#63, #72), and no catalogue of theirs
+    names one. The 1.0 scheme names no seat heating either; the new gateway
+    does, seat by seat."""
+    e2 = [_entry("remote_lock_unlock", True), _entry("booking_travel_1", True),
+          _entry("remote_air_condition_switch", True)]
+    ex2, plain = (load("zeekr_adapter").translate_capabilities([
+        {"functionCode": code, "paramValueUse": "Y"}
+        for code in ("C_PAA_1", "C_RWS_1_5", *heated)])
+        for heated in (("C_PAA_5_1", "C_PAA_5_2"), ()))
+    gone = ("sunroof.enabled", "sunshade.enabled", "seat.vent.enabled")
+    for rows, series, heat in ((e2, "E22H-G", False), (ex2, "E22H-GP", True),
+                               (ex2, "e22h", True), (plain, "E22H-GP", None)):
+        out = cap.parse(rows, series)
+        assert [out.get(f) for f in gone] == [False] * 3, (series, out)
+        assert out.get("seat.heat.enabled") is heat, (series, out)
+    # A row wins, a car of another series is not judged by what is missing,
+    # and neither is one whose catalogue did not come.
+    named = cap.parse(e2 + [_entry("remote_control_skylight_2", True),
+                            _entry("remote_control_curtain_2", True)], "E22H-G")
+    assert named["sunroof.enabled"] is named["sunshade.enabled"] is True, named
+    for rows, series in ((e2, "P145-J1"), (e2, "E245-J1"), (e2, ""), ([], "E22H-G")):
+        out = cap.parse(rows, series)
+        assert not {*gone, "seat.heat.enabled"} & set(out), (series, out)
+
+
 def test_the_scheduled_trip_is_the_ex5s_only_where_the_catalogue_says_2_0():
     """set_scheduled_trip sends the body an EX5 owner captured (#4), and an
     EX5 declares the feature as `booking_travel_2`. An E2 declares

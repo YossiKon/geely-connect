@@ -361,6 +361,26 @@ def test_a_1_0_car_loses_the_scheduled_trip_sensors_and_nothing_else():
         assert n == 0, (caps, reg.removed)
 
 
+def test_an_e2_loses_the_controls_of_what_it_does_not_have():
+    """Built on it by every version up to v1.69.0 (#63, #72)."""
+    m = _mod()
+    mk = lambda eid, uid: types.SimpleNamespace(entity_id=eid, unique_id=f"geely_{FAKE_VIN}_{uid}")
+    roof = [mk("cover.sunroof", "cover_sunroof"), mk("cover.sunshade", "cover_sunshade"),
+            mk("cover.all_windows", "cover_windows")]
+    seats = [mk(f"select.{kind}_{seat}", f"sel_seat_{kind}_{seat}")
+             for kind in ("heat", "vent") for seat in ("driver", "passenger", "rear_left", "rear_right")]
+    off = {"sunroof.enabled": False, "sunshade.enabled": False, "seat.vent.enabled": False}
+    vents = [e.entity_id for e in seats[4:]]
+    for caps, gone in ((off, ["cover.sunroof", "cover.sunshade", *vents]),
+                       ({**off, "seat.heat.enabled": False},
+                        ["cover.sunroof", "cover.sunshade", *(e.entity_id for e in seats)]),
+                       ({f: True for f in off}, []), ({}, []), (None, [])):
+        reg = _EntityRegistry([])
+        with _Patched(m, er=_er_module(reg, per_entry=[*roof, *seats])):
+            m._purge_unserved_entities(object(), types.SimpleNamespace(entry_id="e1"), object(), caps)
+        assert sorted(reg.removed) == sorted(gone), (caps, reg.removed)
+
+
 def test_an_api_that_serves_everything_loses_nothing():
     """These are live entities on every old-platform car - the reason they are
     cleared per entry and never through the global obsolete list. A new-
@@ -1230,6 +1250,12 @@ def test_a_start_without_the_catalogue_goes_by_the_one_before():
                     {"of": [of[0], m.PLATFORM_ZEEKR], "rows": rows}):
             _Store.files[key] = json.dumps(odd)
             assert start([]) == none, odd
+        # What the car's series does not have is read off either one.
+        gone = {**flags, "sunroof.enabled": False, "sunshade.enabled": False,
+                "seat.vent.enabled": False, "seat.heat.enabled": False}
+        assert start(rows, vehicle_model_code="E22H-G")[0] == gone
+        assert start([], vehicle_model_code="E22H-G")[:2] == (gone, True)
+        assert start(rows, vehicle_model_code="", vehicle_series="E22H")[0] == gone
         # It goes with the entry.
         start(rows)
         assert key in _Store.files

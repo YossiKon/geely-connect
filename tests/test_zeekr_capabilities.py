@@ -101,6 +101,23 @@ def test_an_empty_or_unknown_catalogue_stays_permissive():
     assert adapter.translate_capabilities([_row("some_code_we_have_never_seen")]) == []
 
 
+def test_a_roof_a_shade_and_seat_vents_go_by_the_vendors_words():
+    """No car read here has one, so their codes are not known (#63). A label that
+    names one keeps it, also on a series that is known not to have it; the label
+    of a notification or of a row that is off names nothing."""
+    flags = {"远程天窗控制": "sunroof.enabled", "远程遮阳控制": "sunshade.enabled",
+             "PAA座椅通风_1": "seat.vent.enabled"}
+    for label, flag in flags.items():
+        for kw, there in (({}, True), ({"use": "N"}, False),
+                          ({"category": "message_box"}, False)):
+            row = {**_row("C_NEW", **kw), "functionName": label}
+            out = capabilities.parse(adapter.translate_capabilities([*REAL, row]), "E22H-GP")
+            assert {f: out[f] for f in flags.values()} == {
+                f: there and f == flag for f in flags.values()}, (label, kw)
+            assert out.get("seat.vent.positions") == (
+                ["front-left", "front-right"] if out["seat.vent.enabled"] else None)
+
+
 def test_wheel_heat_needs_its_own_code():
     without = _view([_row("remote_climate_control"), _row("C_PAA_5_1")])
     assert "steering_wheel_heat.enabled" not in without

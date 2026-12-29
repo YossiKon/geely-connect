@@ -2436,9 +2436,9 @@
           const st = this._st(`binary_sensor.${suffix}`);
           return OK(st) ? st.state === "on" : st ? null : undefined;
         };
-        // The integration gives every car a sunroof, and one without it reads
-        // unknown for good: that is not known only once it has been, or when
-        // the reading is cut off.
+        // A car that is not known to have no sunroof is given one, and where
+        // there is none it reads unknown for good: that is not known only once
+        // it has been, or when the reading is cut off.
         const roof = this._st("cover.sunroof");
         if (OK(roof)) this._told3[roof.entity_id] = true;
         const lost = roof && (this._told3[roof.entity_id] || roof.state === "unavailable");

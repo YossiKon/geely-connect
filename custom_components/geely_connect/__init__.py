@@ -315,10 +315,12 @@ async def _car_catalogue(hass: HomeAssistant, entry: ConfigEntry,
     of = [entry.data[CONF_VIN][-4:].upper(),
           "x-vin" if getattr(api, "enc_vin", "")
           else entry.data.get(CONF_PLATFORM, DEFAULT_PLATFORM)]
+    series = str(entry.data.get(CONF_VEHICLE_MODEL_CODE)
+                 or entry.data.get(CONF_VEHICLE_SERIES) or "")
     rows, flags = [], {}
     try:
         rows = await hass.async_add_executor_job(api.fetch_capabilities) or []
-        flags = cap_parser.parse(rows)
+        flags = cap_parser.parse(rows, series)
     except Exception as e:  # noqa: BLE001
         _LOGGER.warning("Capability fetch failed (non-fatal): %s",
                         api.without_secrets(e))
@@ -326,7 +328,7 @@ async def _car_catalogue(hass: HomeAssistant, entry: ConfigEntry,
     try:
         kept = await _catalogue_store(hass, entry).async_load()
         if not came and kept and kept["of"] == of:
-            flags = cap_parser.parse(kept["rows"])
+            flags = cap_parser.parse(kept["rows"], series)
             rows, old = kept["rows"], True
     except Exception as e:  # noqa: BLE001 - nothing fails for this file
         _LOGGER.debug("the kept catalogue was not read: %s", type(e).__name__)
@@ -344,9 +346,21 @@ async def _car_catalogue(hass: HomeAssistant, entry: ConfigEntry,
     return rows, flags, old
 
 
+# What a flag that says a car does not have something leaves unbuilt, by the end
+# of the unique id.
+_SEATS = ("driver", "passenger", "rear_left", "rear_right")
+_NOT_FITTED: dict[str, tuple[str, ...]] = {
+    "sunroof.enabled": ("_cover_sunroof",),
+    "sunshade.enabled": ("_cover_sunshade",),
+    "seat.heat.enabled": tuple(f"_sel_seat_heat_{seat}" for seat in _SEATS),
+    "seat.vent.enabled": tuple(f"_sel_seat_vent_{seat}" for seat in _SEATS),
+}
+
+
 def _purge_unserved_entities(hass: HomeAssistant, entry: ConfigEntry, api: Any,
                              capabilities: dict | None = None) -> int:
-    """Remove this entry's entities that its api cannot feed or send for.
+    """Remove this entry's entities that its api cannot feed or send for, or
+    that control what the car does not have.
 
     The platforms no longer create them (see helpers.api_serves), but one
     created by an earlier version would otherwise stay on the device page as
@@ -359,7 +373,10 @@ def _purge_unserved_entities(hass: HomeAssistant, entry: ConfigEntry, api: Any,
     with the schedule where there is no charge-server - and on a car whose
     catalogue says its slot 4 is the 1.0 shape nobody has decoded (#72),
     where the sensors are not built and Battery Temperature Maintenance, built
-    there by earlier versions from a status flag, would otherwise linger."""
+    there by earlier versions from a status flag, would otherwise linger.
+
+    The sunroof, the shade and the seats go by the flags that keep the
+    platforms from building them (capabilities.parse, #63)."""
     gone: list[str] = []
     if not api_serves(api, "charge_server"):
         gone += ["_sw_scheduled_charging", "_time_scheduled_charging_start",
@@ -368,6 +385,9 @@ def _purge_unserved_entities(hass: HomeAssistant, entry: ConfigEntry, api: Any,
         gone += _TRIP_SENSORS
     if not api_can_send(api, SERVICE_PARKING_COMFORT):
         gone.append("_sw_parking_comfort")
+    for flag, ids in _NOT_FITTED.items():
+        if (capabilities or {}).get(flag) is False:
+            gone += ids
     if not gone:
         return 0
     registry = er.async_get(hass)
@@ -379,7 +399,7 @@ def _purge_unserved_entities(hass: HomeAssistant, entry: ConfigEntry, api: Any,
     for entity_id in stale:
         registry.async_remove(entity_id)
     if stale:
-        _LOGGER.info("Removed %d entities this platform cannot serve yet: %s",
+        _LOGGER.info("Removed %d entities this car, or this platform, does not have: %s",
                      len(stale), stale)
     return len(stale)
 

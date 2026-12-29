@@ -7,6 +7,7 @@ at its limit, a connection lost and back. The waits are cut short; nothing
 else of them is changed.
 """
 import asyncio
+import logging
 import pathlib
 import re
 import shutil
@@ -279,6 +280,25 @@ def test_a_car_whose_place_is_not_known_is_not_away_from_home():
             (got,), = _said(automation, {"lock.doors": "locked", "device_tracker.location": place},
                             [{"lock.doors": "unlocked"}])
             assert len(got) == calls and ("lock.lock" in got) is (calls == 2), (place, auto_lock, got)
+
+
+def test_a_car_without_a_sunroof_is_told_of_its_windows_and_logs_nothing():
+    """An E2 and an EX2 have no entity for one (#63), and a state condition on a
+    missing entity writes to the log each time it is asked."""
+    leaving = _automation("security.yaml", "geely_ex5_security_windows_open_leaving_home")
+    rain = _automation("security.yaml", "geely_ex5_security_windows_open_rain_forecast")
+    assert rain["conditions"][0] in leaving["actions"]
+    logged, handler = [], logging.Handler(logging.WARNING)
+    handler.emit = lambda record: logged.append(record.getMessage())
+    logging.getLogger().addHandler(handler)
+    try:
+        for windows, says in (("open", ["You left home with the windows open."]), ("closed", [])):
+            (got,), = _said(leaving, {"device_tracker.location": "home", "cover.all_windows": windows},
+                            [{"device_tracker.location": "not_home"}])
+            assert got == says, (windows, got)
+    finally:
+        logging.getLogger().removeHandler(handler)
+    assert not [line for line in logged if "sunroof" in line], logged
 
 
 def test_a_tires_limit_holds_in_every_unit():

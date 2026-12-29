@@ -72,12 +72,17 @@ def _speaks_1_0(by_id: dict[str, dict]) -> bool:
     return any(fid in by_id for fid in _SCHEME_1_0_ROWS)
 
 
-def parse(items: list[dict]) -> dict[str, Any]:
+# The E2, the EX2 and the EX2 Max, by the model code of the entry.
+_SERIES_E22H = "E22H"
+
+
+def parse(items: list[dict], series: str = "") -> dict[str, Any]:
     """Return a flat capability summary derived from the raw catalog list.
 
     Keys produced (all optional - missing means "not advertised"; an explicit
     False means the catalogue declared the 1.0 scheme of a feature whose
-    entity here speaks the 2.0 one, see charging below):
+    entity here speaks the 2.0 one, see charging below, or that a car of this
+    `series` does not have it, see the end):
       ac.enabled, ac.min, ac.max, ac.step
       ac.rce_1_0  (bool - the AC speaks the 1.0 request, RCE with `rce`)
       seat.heat.enabled, seat.heat.positions (list of seat names)
@@ -346,5 +351,16 @@ def parse(items: list[dict]) -> dict[str, Any]:
         out["scheduled_trip.enabled"] = True
     elif "booking_travel_1" in by_id:
         out["scheduled_trip.enabled"] = False
+    # What an E2 and an EX2 do not have: a sunroof, a shade and ventilated
+    # seats, nor heated ones where the catalogue speaks the 1.0 scheme. Owners
+    # say so (#63, #72), and no catalogue of theirs names one: 31 rows in the
+    # 1.0 scheme, 75 on the new gateway. Seat heating works on an E2 there
+    # whose catalogue nobody has posted (#139), so it is not judged there. By
+    # the series, because a row that is missing says nothing on any other car.
+    # A row that names one wins.
+    if by_id and series.upper().startswith(_SERIES_E22H):
+        for flag in ("sunroof.enabled", "sunshade.enabled", "seat.vent.enabled",
+                     *(("seat.heat.enabled",) if _speaks_1_0(by_id) else ())):
+            out.setdefault(flag, False)
 
     return out

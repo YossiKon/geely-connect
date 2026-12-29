@@ -136,6 +136,16 @@ _SEAT_HEAT_POSITIONS: dict[str, str] = {
 _WHEEL_HEAT_CODE = "C_PAA_6"      # …PAA是否支持方向盘加热
 
 
+# No car read on this route so far has a sunroof, a shade or ventilated seats,
+# so the codes for them are not known (#63). These are the vendor's words for
+# them, as its labels have them on the original platform.
+_FITTED_WORDS = {
+    "天窗": "remote_control_skylight_2",  # sunroof
+    "遮阳": "remote_control_curtain_2",   # shade
+}
+_SEAT_VENT_WORDS = "座椅通风"
+
+
 def _enabled_row(row: dict) -> bool:
     """`paramValueUse` is the enable flag; "N"/"0"/blank mean not available."""
     use = row.get("paramValueUse")
@@ -173,6 +183,11 @@ def translate_capabilities(rows: list[dict]) -> list[dict]:
         return []
 
     ids: set[str] = {_CAPABILITY_CODES[c] for c in live if c in _CAPABILITY_CODES}
+    # A label that names one of those is enough, whatever its code: it has to win
+    # over what is known of the car's series (capabilities.parse).
+    labels = " ".join(str(r.get("functionName")) for r in rows
+                      if _enabled_row(r) and r.get("functionCategory") == "remote_control")
+    ids |= {fid for words, fid in _FITTED_WORDS.items() if words in labels}
     entries: list[dict] = []
 
     seats = sorted({pos for code, pos in _SEAT_HEAT_POSITIONS.items() if code in live})
@@ -184,6 +199,8 @@ def translate_capabilities(rows: list[dict]) -> list[dict]:
         ]
         if seats:
             params.append({"nameKey": "dpt_heat_loc", "config": ",".join(seats)})
+        if _SEAT_VENT_WORDS in labels:
+            params.append({"nameKey": "dpt_vent_loc", "config": "front-left,front-right"})
         if _WHEEL_HEAT_CODE in live:
             params.append({"nameKey": "steel_wheel_heating", "config": "true"})
         if "remote_control_ventilate_2" in ids:

@@ -870,6 +870,12 @@ at startup from your account's `powerType` and the car's own telemetry.
   ([#72](https://github.com/YossiKon/geely-connect/issues/72)), and, through the
   vehicle token, an Australian EX2 on Geely EM
   ([#135](https://github.com/YossiKon/geely-connect/issues/135)).
+- An **E2**, an **EX2** and an **EX2 Max** get no sunroof, no sunshade and no
+  seat ventilation, and on the original platform no seat heating either. Owners
+  say there is none, and no catalogue of theirs names one
+  ([#63](https://github.com/YossiKon/geely-connect/issues/63),
+  [#72](https://github.com/YossiKon/geely-connect/issues/72)). On any other car
+  these stay when the catalogue does not name them.
 - **Plugged In (reported)** appears only on cars whose catalogue declares the
   E2's charging scheme ([#129](https://github.com/YossiKon/geely-connect/issues/129)).
 
@@ -1067,9 +1073,9 @@ car, because a reversed mapping there would open a car instead of securing it.
 Rapid heat / cool, seat heat, defrost, window vent and G-Clean are built from
 captures of the official app on one of these cars
 ([#60](https://github.com/YossiKon/geely-connect/pull/60)). That car has
-neither a sunshade nor a sunroof, so neither request was among the captures;
-the Sunshade and Sunroof covers still send them, as the windows request with
-the sunshade or the sunroof as its target
+neither a sunshade nor a sunroof, so neither request was among the captures, and
+it gets no cover for them. On another car the Sunshade and Sunroof covers send
+the windows request with the sunshade or the sunroof as its target
 ([#63](https://github.com/YossiKon/geely-connect/issues/63)). Another
 owner confirmed the frunk release at the car, and on the same car Trunk Lock
 read unlocked seconds after the tailgate request. There, after **Unlock Trunk**,

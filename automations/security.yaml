@@ -173,9 +173,10 @@
         - condition: state
           entity_id: cover.my_geely_ex5_all_windows
           state: "open"
-        - condition: state
-          entity_id: cover.my_geely_ex5_sunroof
-          state: "open"
+        # A template, because a car without a sunroof may have no entity for one,
+        # and a state condition then writes to the log at every check.
+        - condition: template
+          value_template: "{{ is_state('cover.my_geely_ex5_sunroof', 'open') }}"
     - action: notify.mobile_app_your_phone
       data:
         title: "Geely EX5 - open while away"
@@ -218,9 +219,10 @@
         - condition: state
           entity_id: cover.my_geely_ex5_all_windows
           state: "open"
-        - condition: state
-          entity_id: cover.my_geely_ex5_sunroof
-          state: "open"
+        # A template, because a car without a sunroof may have no entity for one,
+        # and a state condition then writes to the log at every check.
+        - condition: template
+          value_template: "{{ is_state('cover.my_geely_ex5_sunroof', 'open') }}"
     - condition: not
       conditions:
         - condition: state
@@ -390,7 +392,9 @@
                 'cover.my_geely_ex5_sunroof'
               ] -%}
           {%- for e in watched -%}
-          {%- if states(e) in ['unknown', 'unavailable'] -%}
+          {#- A car that has no sunroof may have no entity for one either. -#}
+          {%- if states(e) in ['unknown', 'unavailable']
+                 and (is_state(e, ['unknown', 'unavailable']) or not e.endswith('_sunroof')) -%}
           {%- set ns.items = ns.items + [state_attr(e, 'friendly_name') or e] -%}
           {%- endif -%}
           {%- endfor -%}

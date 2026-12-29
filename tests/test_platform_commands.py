@@ -677,6 +677,24 @@ def _make_cover(cls_name, api=None, data=None):
     return cover, getattr(cover, cls_name)(FakeHass(), _bundle(api=api, data=data))
 
 
+def test_a_car_without_a_roof_or_a_shade_gets_no_cover_for_one():
+    """An E2 and an EX2 had both, and each press went nowhere (#63). A roof
+    that a catalogue merely does not name keeps its cover."""
+    _need_ha()
+    cover = load("cover")
+    all_three = ["cover_sunshade", "cover_sunroof", "cover_windows"]
+    for caps, want in (({}, all_three), (None, all_three),
+                       ({"sunroof.enabled": True, "sunshade.enabled": True}, all_three),
+                       ({"sunroof.enabled": False}, ["cover_sunshade", "cover_windows"]),
+                       ({"sunroof.enabled": False, "sunshade.enabled": False}, ["cover_windows"])):
+        hass, got = FakeHass(), []
+        hass.data[DOMAIN] = {"e1": {**_bundle(), "capabilities": caps}}
+        asyncio.run(cover.async_setup_entry(
+            hass, FakeEntry(), lambda es, *a, **k: got.extend(list(es))))
+        assert [e._attr_unique_id for e in got] == [
+            f"geely_{FAKE_VIN}_{uid}" for uid in want], (caps, got)
+
+
 def test_cover_open_sends_rws2_start_for_its_target():
     _need_ha()
     for cls_name, target in _COVER_TARGETS:

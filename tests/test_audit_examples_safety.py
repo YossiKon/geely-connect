@@ -8,6 +8,7 @@ widget through its Template engine, with fake services and synthetic states.
 import asyncio
 import copy
 from datetime import timedelta
+import json
 from pathlib import Path
 import tempfile
 import time
@@ -405,6 +406,32 @@ def test_an_unreported_lock_is_silent_by_default_and_named_without_the_condition
         calls, _ = await _execute(hass, _bedtime(keep_lock_condition=False))
         assert len(_messages(calls)) == 1 and "No reading from the car for" in _messages(calls)[0]
         assert f"lock.{PREFIX}_doors" in _messages(calls)[0], calls
+    _hass_run(check)
+
+
+def test_a_sunroof_with_no_entity_is_not_named_and_anything_else_is():
+    """An E2 and an EX2 have none (#63). One that is there and does not report is
+    named, and so is another reading that has gone."""
+    async def check(hass):
+        for short, state, named in (("cover.sunroof", None, False), ("cover.sunroof", "unknown", True),
+                                    ("cover.all_windows", None, True)):
+            _normal_states(hass)
+            entity_id = short.replace(".", f".{PREFIX}_")
+            if state:
+                _set(hass, short, state)
+            else:
+                hass.states.async_remove(entity_id)
+            calls, _ = await _execute(hass, _bedtime())
+            assert _messages(calls) == (
+                [f"No reading from the car for: {entity_id}."] if named else []), (short, state, calls)
+        # An id typed with capitals is found, and must not end the check where
+        # there is nothing to find.
+        _normal_states(hass)
+        hass.states.async_remove(f"cover.{PREFIX}_sunroof")
+        _set(hass, "binary_sensor.hood", "on")
+        config = json.loads(json.dumps(_bedtime()).replace(PREFIX, "My_Geely_EX5"))
+        calls, _ = await _execute(hass, config)
+        assert [m.endswith("_hood is open.") for m in _messages(calls)] == [True], calls
     _hass_run(check)
 
 

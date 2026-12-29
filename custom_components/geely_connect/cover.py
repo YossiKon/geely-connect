@@ -66,10 +66,14 @@ _CLIMATE_PATH = ("vehicleStatus", "additionalVehicleStatus", "climateStatus")
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add_entities: AddEntitiesCallback) -> None:
     bundle = hass.data[DOMAIN][entry.entry_id]
+    caps = bundle.get("capabilities") or {}
+    # A roof or a shade the car is known not to have gets no cover; one that
+    # its catalogue merely does not name keeps it (capabilities.parse).
     add_entities([
-        GeelySunshade(hass, bundle),
-        GeelySunroof(hass, bundle),
-        GeelyWindows(hass, bundle),
+        cover(hass, bundle) for cover, flag in (
+            (GeelySunshade, "sunshade.enabled"), (GeelySunroof, "sunroof.enabled"),
+            (GeelyWindows, None))
+        if caps.get(flag) is not False
     ])
 
 
