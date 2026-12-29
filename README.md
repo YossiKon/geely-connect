@@ -689,7 +689,9 @@ Every other field the server returns can be exposed as an auto-generated
 diagnostic sensor. It is **off by default** - on an EX5 it is around 180
 entities, which buries the ones worth looking at. Turn it on under
 **Configure** if you are hunting for a field that isn't exposed yet; turning it
-off removes them again.
+off removes them again. They arrive **disabled**: enable the ones you are after
+under Settings → Devices & Services → **Entities**, filtered to Geely Connect
+and to disabled ones, and Home Assistant brings them up within a minute.
 
 ---
 

@@ -115,9 +115,8 @@ geely_rapid_warm:
     # own target and defeat the point of "rapid".
     #
     # "Rapid Warming" is the exact preset name, capitals and space
-    # included (see const.py). Home Assistant ignores a preset name it
-    # does not recognise WITHOUT complaining, so a lowercase
-    # rapid_warming here would look like it worked and do nothing.
+    # included. Home Assistant refuses one it does not know, such as
+    # rapid_warming.
     - action: climate.set_preset_mode
       target:
         entity_id: climate.my_geely_ex5_climate
