@@ -96,7 +96,7 @@
 {#- Covers: open or closed, not on or off. -#}
 {%- set windows = 'cover.my_geely_ex5_all_windows' -%}
 {%- set covers = {windows: 'windows', 'cover.my_geely_ex5_sunroof': 'sunroof'} -%}
-{%- set ns = namespace(open=[], quiet=0, warn=[]) -%}
+{%- set ns = namespace(open=[], quiet=0) -%}
 {%- for eid, label in openings.items() -%}
   {%- if is_state(eid, 'on') -%}{%- set ns.open = ns.open + [label] -%}
   {%- elif not has_value(eid) -%}{%- set ns.quiet = ns.quiet + 1 -%}{%- endif -%}
@@ -118,6 +118,7 @@
 {#- ================= SECTION 5 - anything else worth knowing ======= -#}
 {#- Tune these three. The tire figure is read from the psi ATTRIBUTE, so
     it holds whichever unit your sensors display. -#}
+{%- set more = namespace(warn=[]) -%}
 {%- set tire_min_psi = 28 -%}
 {%- set v12_min = 60 -%}
 {%- set svc_days = 30 -%}
@@ -136,14 +137,14 @@
   {%- endif -%}
 {%- endfor -%}
 {%- if soft.list -%}
-  {%- set ns.warn = ns.warn + ['🛞 ' ~ (soft.list | join(', ')) ~ ' psi'] -%}
+  {%- set more.warn = more.warn + ['🛞 ' ~ (soft.list | join(', ')) ~ ' psi'] -%}
 {%- endif -%}
 {#- Fallbacks are always the SAFE end, never 0, so a car that has not
     reported never reads as empty. -#}
 {%- if has_value('sensor.my_geely_ex5_12v_battery') -%}
   {%- set v = states('sensor.my_geely_ex5_12v_battery') | float(100) -%}
   {%- if v > 0 and v < v12_min -%}
-    {%- set ns.warn = ns.warn + ['🪫 12V ' ~ (v | round | int) ~ '%'] -%}
+    {%- set more.warn = more.warn + ['🪫 12V ' ~ (v | round | int) ~ '%'] -%}
   {%- endif -%}
 {%- endif -%}
 {#- daysToService goes negative once overdue, so no lower bound - only the
@@ -151,10 +152,10 @@
 {%- if has_value('sensor.my_geely_ex5_days_to_service') -%}
   {%- set d = states('sensor.my_geely_ex5_days_to_service') | float(9999) -%}
   {%- if d < svc_days -%}
-    {%- set ns.warn = ns.warn + ['🔧 service ' ~ (((d | abs | round | int) ~ 'd overdue') if d < 0 else ('in ' ~ (d | round | int) ~ 'd'))] -%}
+    {%- set more.warn = more.warn + ['🔧 service ' ~ (((d | abs | round | int) ~ 'd overdue') if d < 0 else ('in ' ~ (d | round | int) ~ 'd'))] -%}
   {%- endif -%}
 {%- endif -%}
-{%- if ns.warn %}<b>{{ ns.warn | join(' · ') }}</b><br>{% endif -%}
+{%- if more.warn %}<b>{{ more.warn | join(' · ') }}</b><br>{% endif -%}
 
 {#- ================= SECTION 6 - footer ============================ -#}
 {%- set seen = as_timestamp(states('sensor.my_geely_ex5_last_updated'), 0) -%}

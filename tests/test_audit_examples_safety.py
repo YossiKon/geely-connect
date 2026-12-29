@@ -172,6 +172,30 @@ def test_no_widget_calls_a_car_with_its_windows_or_sunroof_open_shut():
         assert f"\u26a0\ufe0f{count}" in shown[case, "one-line"], (case, shown[case, "one-line"])
 
 
+def test_any_section_of_the_all_in_one_widget_can_be_left_out():
+    """Its header says so, for a smaller widget. Without section 4 the whole
+    widget was a template error: section 5 kept its list there."""
+    import re
+    source = (ROOT / "android-widgets/all-in-one.jinja").read_text(encoding="utf-8")
+    starts = [m.start() for m in re.finditer(r"\{#- =+ SECTION \d", source)]
+    assert len(starts) == 6, len(starts)
+    parts = [source[a:b] for a, b in zip([0, *starts], [*starts, len(source)])]
+    shows = {1: "Locked", 2: "\u2588\u2591", 3: "Plugged in", 4: "All shut", 5: "service in 12d", 6: "ago"}
+
+    async def check(hass):
+        from homeassistant.helpers.template import Template
+        _normal_states(hass)
+        _set(hass, "sensor.days_to_service", "12")
+        _set(hass, "sensor.charger_connection", "Plugged in")
+        _set(hass, "sensor.last_updated", _ago(minutes=5))
+        return {gone: Template("".join(p for i, p in enumerate(parts) if i != gone),
+                               hass).async_render(parse_result=False) for gone in range(1, 7)}
+
+    for gone, text in _hass_run(check).items():
+        for section, words in shows.items():
+            assert (words in text) is (section != gone), (gone, section, text)
+
+
 def test_a_default_widget_shows_the_tick_wherever_it_did_before():
     """#118 review: locking/unlocking after a command from HA, a trim with no
     battery, lock or hood reading, a sleeping TPMS and an old report all left
