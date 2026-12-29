@@ -192,15 +192,10 @@
   mode: queued
   max: 4
   triggers:
-    # CHECK THE UNIT BEFORE YOU RELOAD. The tire sensors are displayed in the
-    # pressure unit picked when the integration was set up, and the numbers
-    # below are compared against that displayed value - so a threshold in the
-    # wrong unit either alerts constantly or never alerts at all.
-    # Open Developer Tools > States, look up one tire sensor and read its
-    # unit, then set all four "below:" values to match:
-    #   psi -> 28    (used below - psi is the setup default)
-    #   kPa -> 193
-    #   bar -> 1.93
+    # The limit is in psi, whichever unit you picked at setup: these four
+    # sensors carry their reading in psi as an attribute, and that is what is
+    # compared. Set against the sensor's own state, 28 never warned a car shown
+    # in kPa and always warned one shown in bar.
     # TUNE: 28 psi is a conservative low-pressure warning for a typical
     # passenger-car placard of 33-36 psi. Check the placard in your door jamb
     # and adjust - raise it for an earlier warning, lower it if cold mornings
@@ -209,21 +204,25 @@
     # is ignored; the trade-off is that a tire reading exactly 0 never alerts.
     - trigger: numeric_state
       entity_id: sensor.my_geely_ex5_tire_front_left
+      attribute: psi
       above: 0
       below: 28
       for: "00:02:00"
     - trigger: numeric_state
       entity_id: sensor.my_geely_ex5_tire_front_right
+      attribute: psi
       above: 0
       below: 28
       for: "00:02:00"
     - trigger: numeric_state
       entity_id: sensor.my_geely_ex5_tire_rear_left
+      attribute: psi
       above: 0
       below: 28
       for: "00:02:00"
     - trigger: numeric_state
       entity_id: sensor.my_geely_ex5_tire_rear_right
+      attribute: psi
       above: 0
       below: 28
       for: "00:02:00"
@@ -231,8 +230,6 @@
     - condition: template
       value_template: "{{ has_value(trigger.entity_id) }}"
   actions:
-    # The message prints the unit, so the first alert you get also tells you
-    # which unit the thresholds above need to be in.
     - action: notify.mobile_app_your_phone
       data:
         title: "Geely: low tire pressure"
@@ -258,9 +255,9 @@
       entity_id: sensor.my_geely_ex5_distance_to_service
       below: 1000
       id: distance
-    # A numeric_state trigger only fires on the crossing, so an already-overdue
-    # car would stay silent after a restart. This Monday morning re-check keeps
-    # nagging. Delete this trigger (and the "or" block below) if it is too much.
+    # The two above speak once, on the crossing, and an overdue car would then
+    # stay silent. This Monday morning re-check keeps nagging. Delete this
+    # trigger (and the "or" block below) if it is too much.
     - trigger: time
       at: "09:00:00"
       id: weekly_recheck
@@ -282,11 +279,17 @@
                     and states('sensor.my_geely_ex5_days_to_service') | float(9999) < 30)
                    or (has_value('sensor.my_geely_ex5_distance_to_service')
                     and states('sensor.my_geely_ex5_distance_to_service') | float(99999) < 1000) }}
-    # Guard: whichever sensor triggered must hold a real value. Note there is no
-    # "above:" limit on the triggers - both values go negative when overdue.
+    # Guard: whichever sensor triggered must have come down to here from a real
+    # value. One that is back after a lost connection counts as a crossing too,
+    # so in the last weeks before a service each time the car was heard again
+    # told of it anew, once for the days and once for the distance. Note there
+    # is no "above:" limit on the triggers - both values go negative when
+    # overdue.
     - condition: template
       value_template: >-
-        {{ trigger.id == 'weekly_recheck' or has_value(trigger.entity_id) }}
+        {{ trigger.id == 'weekly_recheck'
+           or (trigger.from_state is not none
+               and trigger.from_state.state not in ['unknown', 'unavailable']) }}
   actions:
     # Only mention the figure that actually reported - a car that returns just
     # one of the two would otherwise be announced as "unavailable days".

@@ -18,9 +18,18 @@ trigger:
   - platform: numeric_state
     entity_id: !input battery_sensor
     below: !input threshold
+condition:
+  # A battery that is back after a lost connection has not dropped just now, and
+  # was told of each time. It may have dropped meanwhile, though: it is told of
+  # if nothing has been said for half a day.
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state is not none
+         and (trigger.from_state.state not in ['unknown', 'unavailable']
+              or as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0) > 43200) }}
 action:
   - service: !input notify_target
     data:
       title: "🔋 Geely - low battery"
-      message: "Battery is at {{ states(trigger.entity_id) }}%. Time to charge."
+      message: "Battery is at {{ states(trigger.entity_id, rounded=True) }}%. Time to charge."
 mode: single

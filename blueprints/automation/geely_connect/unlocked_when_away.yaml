@@ -33,8 +33,9 @@ trigger:
     for:
       minutes: !input grace_minutes
 condition:
+  # A place that is not known is not away from home.
   - condition: template
-    value_template: "{{ not is_state(car_tracker, 'home') }}"
+    value_template: "{{ states(car_tracker) not in ['home', 'unknown', 'unavailable'] }}"
 action:
   - choose:
       - conditions: "{{ auto_lock }}"

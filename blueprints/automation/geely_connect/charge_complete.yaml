@@ -18,12 +18,22 @@ blueprint:
       selector:
         text:
 trigger:
+  # "above" leaves the number itself out, and a charge that stops at the target,
+  # as every charge to 100% does, was never above it. The 0.01 lets it in.
   - platform: numeric_state
     entity_id: !input battery_sensor
+    value_template: "{{ state.state | float(0) + 0.01 }}"
     above: !input target_level
+condition:
+  # A battery that is back after a lost connection was not charged to where it
+  # stands just now.
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state is not none
+         and trigger.from_state.state not in ['unknown', 'unavailable'] }}
 action:
   - service: !input notify_target
     data:
       title: "🔋 Geely - charging done"
-      message: "Battery reached {{ states(trigger.entity_id) }}%."
+      message: "Battery reached {{ states(trigger.entity_id, rounded=True) }}%."
 mode: single

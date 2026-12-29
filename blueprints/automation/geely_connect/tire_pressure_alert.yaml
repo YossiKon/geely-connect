@@ -2,14 +2,24 @@ blueprint:
   name: Geely Connect - Tire pressure out of range
   description: >-
     Alert when a tire's pressure goes below or above safe limits. The limits are
-    in psi, so pick a sensor that shows psi (the integration's pressure unit
-    option sets it). A reading of 0 is a tyre sensor that has gone to sleep on a
-    parked car, not a flat tyre, and is ignored.
+    in psi, whatever unit the sensor shows. A reading of 0 is a tyre sensor that
+    has gone to sleep on a parked car, not a flat tyre, and is ignored.
   domain: automation
   input:
     tire_sensor:
       name: Tire pressure sensor
-      selector: { entity: { domain: sensor, device_class: pressure } }
+      description: >-
+        One of the car's Tire Front-Left, Front-Right, Rear-Left or Rear-Right
+        sensors, or any other pressure sensor.
+      # The car's four have no device class, so that they keep the unit picked
+      # at setup, and a list of pressure sensors alone left them out.
+      selector:
+        entity:
+          filter:
+            - integration: geely_connect
+              domain: sensor
+            - domain: sensor
+              device_class: pressure
     low_limit:
       name: Low limit (psi)
       default: 32
@@ -23,18 +33,24 @@ blueprint:
       default: notify.notify
       selector: { text: {} }
 trigger:
+  # The reading in psi: 2.5 bar and 250 kPa were set against 32 and 42 as they
+  # stood, and a tire that was well raised the alarm.
   # above: 0 keeps the sleeping sensor's 0 out: without it every parked night
   # read as a tyre gone flat.
   - platform: numeric_state
     entity_id: !input tire_sensor
+    value_template: &psi >-
+      {{ state.state | float(0) * {'kPa': 0.1450377, 'bar': 14.50377, 'hPa': 0.01450377, 'mbar': 0.01450377}
+         .get(state.attributes.get('unit_of_measurement'), 1) }}
     above: 0
     below: !input low_limit
   - platform: numeric_state
     entity_id: !input tire_sensor
+    value_template: *psi
     above: !input high_limit
 action:
   - service: !input notify_target
     data:
       title: "⚠️ Geely - tire pressure"
-      message: "{{ state_attr(trigger.entity_id,'friendly_name') or trigger.entity_id }} is {{ states(trigger.entity_id) }}."
+      message: "{{ state_attr(trigger.entity_id,'friendly_name') or trigger.entity_id }} is {{ states(trigger.entity_id, rounded=True) }} {{ state_attr(trigger.entity_id,'unit_of_measurement') or 'psi' }}."
 mode: single

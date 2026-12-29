@@ -880,8 +880,8 @@ entry at a time through the automation editor's ⋮ → **Edit in YAML**. Replac
 - **`automations/comfort-and-maintenance.yaml`** - weekday pre-heat, hot-cabin
   pre-cool, low tire pressure, service due, and 12V battery health.
 
-> The tire-pressure thresholds are in **psi**, matching the setup default.
-> Change them if you picked bar or kPa - the file says where.
+> The tire-pressure limit is in **psi**, whichever unit you picked at setup: it
+> is compared with the `psi` attribute the tire sensors carry.
 
 ### 🧩 Blueprints - [`blueprints/`](blueprints/)
 
@@ -938,9 +938,10 @@ phone's notify service.
 automation:
   - alias: Geely - charging complete
     trigger:
-      - platform: numeric_state
-        entity_id: sensor.my_geely_ex5_battery
-        above: 80
+      - platform: state
+        entity_id: sensor.my_geely_ex5_charger_connection
+        from: "Charging"
+        to: "Plugged in"
     action:
       - service: notify.mobile_app_xxxx
         data:

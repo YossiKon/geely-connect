@@ -191,21 +191,6 @@ variables:
   range_entity: !input range_sensor
   full_v: !input full_level
   remind_below: !input plug_reminder_below
-  not_full: "{{ (states(battery_entity) | float(0)) < full_v }}"
-  batt_now: "{{ states(battery_entity) | float(0) | round | int }}"
-  # Plugged in, no session running, and not near full. float(101) so an unknown
-  # battery reads "not below the level" and never nags.
-  plugged_idle: >-
-    {{ states(connection_entity) == 'Plugged in'
-       and (states(battery_entity) | float(101)) < remind_below }}
-  finish: >-
-    {{ as_timestamp(states(complete_entity), 0) | timestamp_custom('%-I:%M %p', true) }}
-  power_txt: >-
-    {% if power_entity not in [none, ''] and has_value(power_entity) %} · {{ states(power_entity) }} {{ state_attr(power_entity, 'unit_of_measurement') or 'kW' }}{% endif %}
-  full_txt: >-
-    {% if range_entity not in [none, ''] and has_value(range_entity) %}{{ states(range_entity, rounded=True) }} {{ state_attr(range_entity, 'unit_of_measurement') or 'km' }} range{% else %}Fully charged.{% endif %}
-  stop_txt: >-
-    Stopped at {{ batt_now }}%{% if range_entity not in [none, ''] and has_value(range_entity) %} · {{ states(range_entity, rounded=True) }} {{ state_attr(range_entity, 'unit_of_measurement') or 'km' }}{% endif %}
 
 trigger:
   - platform: state
@@ -215,9 +200,12 @@ trigger:
   # Plugged in but still not charging after the grace period -> wall-switch
   # reminder. The `for` gives a real plug-in time to start (and the cloud time
   # to report it); the id lets the reminder branch fire only off this timer and
-  # never the instant the plug goes in.
+  # never the instant the plug goes in. Only from "Disconnected": a charge that
+  # ended at the car's own limit leaves the cable in as well, and so does a lost
+  # connection that is back.
   - platform: state
     entity_id: !input connection_sensor
+    from: "Disconnected"
     to: "Plugged in"
     for:
       minutes: !input plug_reminder_delay
@@ -231,13 +219,39 @@ trigger:
       seconds: 20
 
 action:
+  # A poll writes the car's sensors one after another, and the first of them to
+  # change starts this. A second later they all say the same moment: without it
+  # a charge began with "0 kW", the power of the poll before. So what is read
+  # from them is read here and not at the top.
+  - delay:
+      seconds: 1
+  - variables:
+      not_full: "{{ (states(battery_entity) | float(0)) < full_v }}"
+      batt_now: "{{ states(battery_entity) | float(0) | round | int }}"
+      # Plugged in, no session running, and not near full. float(101) so an unknown
+      # battery reads "not below the level" and never nags.
+      plugged_idle: >-
+        {{ states(connection_entity) == 'Plugged in'
+           and (states(battery_entity) | float(101)) < remind_below }}
+      finish: >-
+        {{ as_timestamp(states(complete_entity), 0) | timestamp_custom('%-I:%M %p', true) }}
+      power_txt: >-
+        {% if power_entity not in [none, ''] and has_value(power_entity) %} · {{ states(power_entity) }} {{ state_attr(power_entity, 'unit_of_measurement') or 'kW' }}{% endif %}
+      full_txt: >-
+        {% if range_entity not in [none, ''] and has_value(range_entity) %}{{ states(range_entity, rounded=True) }} {{ state_attr(range_entity, 'unit_of_measurement') or 'km' }} range{% else %}Fully charged.{% endif %}
+      stop_txt: >-
+        Stopped at {{ batt_now }}%{% if range_entity not in [none, ''] and has_value(range_entity) %} · {{ states(range_entity, rounded=True) }} {{ state_attr(range_entity, 'unit_of_measurement') or 'km' }}{% endif %}
   - choose:
       # ---- TRUE full: clear the countdown, then the "charged" alert ---------
       # Only the battery trigger has platform numeric_state, so this fires once
-      # at full and never on an early unplug.
+      # at full and never on an early unplug. A 100% that is back after a lost
+      # connection was not reached just now, and says nothing.
       - conditions:
           - condition: template
-            value_template: "{{ trigger.platform == 'numeric_state' }}"
+            value_template: >-
+              {{ trigger.platform == 'numeric_state'
+                 and trigger.from_state is not none
+                 and trigger.from_state.state not in ['unknown', 'unavailable'] }}
         sequence:
           - service: !input notify_target
             data:
@@ -273,7 +287,8 @@ action:
           - condition: template
             value_template: "{{ not_full }}"
         sequence:
-          # Charging is under way: retire any "check the wall switch" reminder.
+          # Charging is under way: retire any "check the wall switch" reminder,
+          # and the summary of the charge before.
           - service: !input notify_target
             data:
               message: clear_notification
@@ -281,8 +296,13 @@ action:
                 tag: geely_plug_reminder
           - service: !input notify_target
             data:
+              message: clear_notification
+              data:
+                tag: geely_charge_stopped
+          - service: !input notify_target
+            data:
               title: "🔌 Charging"
-              message: "Ready by {{ finish }}{{ power_txt }}"
+              message: "Ready by {{ finish }}{{ ' ' ~ power_txt if power_txt else '' }}"
               data:
                 tag: geely_charging
                 channel: !input channel_name
@@ -302,16 +322,19 @@ action:
       # notification (persistent + chronometer); re-posting the same tag over it
       # does not reliably drop the ongoing/ticking state, so without the clear
       # the countdown can run for hours after a stop. (The "charged" branch above
-      # already clears first for the same reason.) The summary reuses the tag and
-      # channel so it lands where the countdown was. After the clear it is a new
-      # notification, so alert_once no longer silences it: it sounds once if the
-      # countdown channel does.
+      # already clears first for the same reason.) The summary goes on the same
+      # channel, with a tag of its own, so that what takes a countdown away
+      # further down leaves it to be read; the next charge takes it away. The
+      # state it went to has to be a real one: a connection lost in the middle
+      # of a charge is not a charge that stopped, and the countdown runs on.
       - conditions:
           - condition: template
             value_template: >-
               {{ trigger.entity_id == connection_entity
                  and trigger.from_state is not none
-                 and trigger.from_state.state == 'Charging' }}
+                 and trigger.from_state.state == 'Charging'
+                 and trigger.to_state is not none
+                 and trigger.to_state.state in ['Plugged in', 'Disconnected'] }}
           - condition: template
             value_template: "{{ not_full }}"
         sequence:
@@ -325,7 +348,7 @@ action:
               title: "🔌 Charging stopped"
               message: "{{ stop_txt }}"
               data:
-                tag: geely_charging
+                tag: geely_charge_stopped
                 channel: !input channel_name
                 importance: !input importance
                 alert_once: true
@@ -333,6 +356,23 @@ action:
                 notification_icon: !input icon
                 color: "#43A047"
                 clickAction: !input dashboard_path
+      # ---- Back, and the charge ended meanwhile: the countdown goes ---------
+      # Or it was full by the time the connection was back, and is over now.
+      # With no word on what nobody saw.
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ trigger.entity_id == connection_entity
+                 and trigger.from_state is not none
+                 and trigger.from_state.state in ['Charging', 'unknown', 'unavailable']
+                 and trigger.to_state is not none
+                 and trigger.to_state.state in ['Plugged in', 'Disconnected'] }}
+        sequence:
+          - service: !input notify_target
+            data:
+              message: clear_notification
+              data:
+                tag: geely_charging
       # ---- Plugged in but not charging: wall-switch reminder ----------------
       # Fires only off the grace timer (never the instant the plug goes in), and
       # only while still idle and below the reminder level - so a plug-in that
