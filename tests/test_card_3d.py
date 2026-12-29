@@ -125,6 +125,9 @@ def _browse(run, *, missing=(), context=None, before=""):
         elif name in ("geely-card.js", "geely-card-3d.js") and name not in missing:
             route.fulfill(status=200, content_type="text/javascript; charset=utf-8",
                           body=_source(os.path.join(PKG, name)))
+        elif "/card_words/" in path and name in os.listdir(os.path.join(PKG, "card_words")):
+            route.fulfill(status=200, content_type="application/json; charset=utf-8",
+                          body=_source(os.path.join(PKG, "card_words", name)))
         else:
             route.fulfill(status=404, body="not here")
 
@@ -1238,7 +1241,7 @@ def test_a_language_change_rewrites_the_whole_card():
 
 def test_a_line_of_the_3d_card_reads_in_order_in_a_right_to_left_page():
     """As on the other cards (test_cards_in_a_browser): in the page of an
-    Arabic profile, which draws the English words, the tile of a cabin at 25
+    Urdu profile, which draws the English words, the tile of a cabin at 25
     degrees that is being cooled to 21.5 drew the two the other way round,
     21.5 then the arrow then 25, and the lines that start with a number came
     out in pieces. Every line of the card, of each part's panel and of its
@@ -1330,7 +1333,7 @@ def test_a_line_of_the_3d_card_reads_in_order_in_a_right_to_left_page():
         }""")
 
     for lang, turned, too_long, lines_of_it in (
-            ("ar", str, {"Unplugged", "Charging", "Sunroof", "Passenger door"},
+            ("ur", str, {"Unplugged", "Charging", "Sunroof", "Passenger door"},
              ("25%s%s21.5%s" % (DEGREE, ARROW, DEGREE), "7.4kW", "1low",
               "61%%%s62%%fuel" % MID, "256EV%s480fuel" % MID, "2openingsopen",
               "12Vbattery", "21d/820km", "-3.2kW", "22:00%s06:00(off)" % ARROW,

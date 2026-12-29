@@ -134,7 +134,7 @@ def test_the_cards_register_once_with_a_version_busted_url():
     assert len(urls) == 1, "a second entry must not re-register"
     assert urls[0].startswith(_expected_url(c)), \
         "without the version query the old card survives every upgrade"
-    assert [v.url for v in hass.http.views] == [c.CARD_URL, c.CARD_3D_URL]
+    assert [v.url for v in hass.http.views] == [c.CARD_URL, c.CARD_3D_URL, c.WORDS_URL]
     for view in hass.http.views:
         assert view.requires_auth is False,             "script tags carry no auth token - the view must be public"
         assert os.path.isfile(c._card_path(view.file)), "the served file must actually exist"

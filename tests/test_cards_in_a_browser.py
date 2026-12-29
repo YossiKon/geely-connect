@@ -2324,7 +2324,7 @@ def test_a_time_of_day_is_written_in_the_profiles_language():
     (format_time.ts formats with locale.language); the cards wrote it in
     the browser's. A Korean browser on an English profile wrote the day
     period in Korean, before the time, where Home Assistant writes 6:05 PM,
-    and a US-English browser on a Finnish profile 18:05 where it writes
+    and a US-English browser on a Danish-English profile 18:05 where it writes
     18.05. On a profile set to 12 or 24 hours or left on its language's
     format the words, the separator and the digits now follow the
     profile's whole tag (en-GB writes pm); a profile on the system's format
@@ -2364,20 +2364,20 @@ def test_a_time_of_day_is_written_in_the_profiles_language():
         "12 en-GB": {"at": late, "locale": {"language": "en-GB",
                                             "time_format": "12",
                                             "time_zone": "local"}},
-        "12 es": {"at": late, "locale": {"language": "es", "time_format": "12",
+        "12 ca": {"at": late, "locale": {"language": "ca", "time_format": "12",
                                          "time_zone": "local"},
-                  "ref": {"lang": "es", "opts": {"hourCycle": "h12"}}},
-        "24 fi": {"at": late, "locale": {"language": "fi", "time_format": "24",
+                  "ref": {"lang": "ca", "opts": {"hourCycle": "h12"}}},
+        "24 en-DK": {"at": late, "locale": {"language": "en-DK", "time_format": "24",
                                          "time_zone": "local"},
-                  "ref": {"lang": "fi", "opts": {"hourCycle": "h23"}}},
+                  "ref": {"lang": "en-DK", "opts": {"hourCycle": "h23"}}},
         "24 fa": {"at": late, "locale": {"language": "fa", "time_format": "24",
                                          "time_zone": "local"},
                   "ref": {"lang": "fa", "opts": {"hourCycle": "h23"}}},
-        "language fi unknown zone": {"at": late, "server": "Nowhere/Atlantis",
-                                     "locale": {"language": "fi",
+        "language en-DK unknown zone": {"at": late, "server": "Nowhere/Atlantis",
+                                     "locale": {"language": "en-DK",
                                                 "time_format": "language",
                                                 "time_zone": "server"},
-                                     "ref": {"lang": "fi",
+                                     "ref": {"lang": "en-DK",
                                              "opts": {"hourCycle": "h23"}}},
         "system ko": {"at": late, "locale": {"language": "ko",
                                              "time_format": "system",
@@ -2388,7 +2388,7 @@ def test_a_time_of_day_is_written_in_the_profiles_language():
     })
     # Each tag's own writing differs from the browser's language's with the
     # same options - what the cards wrote - or the case would prove nothing.
-    refs = ("12 es", "24 fi", "24 fa", "language fi unknown zone")
+    refs = ("12 ca", "24 en-DK", "24 fa", "language en-DK unknown zone")
     for name in refs:
         assert us[name]["ref"] != us[name]["old"], (name, us[name])
     faults += _clock_faults(us, {
@@ -2601,7 +2601,7 @@ def test_the_charging_schedule_is_written_with_the_profiles_clock():
     and top cards printed the schedule's own 22:00-06:00, so a profile on a
     12-hour clock read 06:05 PM in Complete at above it. The schedule is
     written as the other times are now - 10:00 PM-06:00 AM on 12 hours or
-    in English, 22:00-06:00 on 24 or in Italian, 22.00-06.00 in Finnish,
+    in English, 22:00-06:00 on 24 or in Italian, 22.00-06.00 in Danish English,
     the browser's own clock on the system's format or with no profile, and
     the browser's language with a tag it refuses. Its start and end are the
     car's own times: a profile on the server's zone does not move them, and
@@ -2629,13 +2629,13 @@ def test_the_charging_schedule_is_written_with_the_profiles_clock():
         "system": profile("it", "system"),
         "no locale": {},
         "24 bad tag": profile("x!y", "24"),
-        "24 fi": {"ref": {"lang": "fi", "cycle": "h23"}, **profile("fi", "24")},
+        "24 en-DK": {"ref": {"lang": "en-DK", "cycle": "h23"}, **profile("en-DK", "24")},
         "not a time": {"start": "24:00:00", "end": "07:60:00", **profile("en", "12")},
     })
     # The US-English browser's own clock is 12-hour, so the system's format
     # and no profile show it.
     assert us["system"]["browser"] == ["10:00 PM", "06:00 AM"], us["system"]
-    assert us["24 fi"]["ref"] == ["22.00", "06.00"], us["24 fi"]
+    assert us["24 en-DK"]["ref"] == ["22.00", "06.00"], us["24 en-DK"]
     faults = _schedule_faults(us, {
         "24": ("22:00", "06:00", False), "24 off": ("22:00", "06:00", True),
         "12": ("10:00 PM", "06:00 AM", False),
@@ -2649,7 +2649,7 @@ def test_the_charging_schedule_is_written_with_the_profiles_clock():
         "24 unknown zone": ("22:00", "06:00", False),
         "system": (None, None, False), "no locale": (None, None, False),
         "24 bad tag": ("22:00", "06:00", False),
-        "24 fi": ("22.00", "06.00", False),
+        "24 en-DK": ("22.00", "06.00", False),
         "not a time": ("24:00", "07:60", False)})
     gb = _evaluate(_SCHEDULE, context=_GB, arg={
         "12 en-GB": profile("en-GB", "12"),
@@ -2829,7 +2829,7 @@ def _lines_arg(lang, plain):
     with a profile in `lang`."""
     own = {"language": lang, "time_format": "24", "time_zone": "local"}
     en = {"language": "en", "time_format": "12", "time_zone": "local"}
-    es = {"language": "es", "time_format": "12", "time_zone": "local"}
+    es = {"language": "ca", "time_format": "12", "time_zone": "local"}
     charging = {"sensor.car_charger_connection": "Charging",
                 "sensor.car_charging_power": ["7.4", "kW"]}
     return {
@@ -2918,8 +2918,8 @@ _LINES_OF_ALL = "(arg) => {" + _DRAWN_LINES + r"""
 
 
 def test_a_line_reads_in_the_order_of_its_words_in_a_right_to_left_page():
-    """The page of an Arabic or a Persian profile reads right to left, and
-    the cards have neither language: their words are the English ones there,
+    """The page of an Urdu or a Persian profile reads right to left, and the
+    cards have neither language: their words are the English ones there,
     as they were in a Hebrew one. A line that starts with a number was drawn in
     pieces, the number past the words it belongs with: "256 EV, 480 fuel"
     as EV, 480 fuel 256, "21 d / 820 km" as d / 820 km 21, "12 V battery" as
@@ -2928,7 +2928,7 @@ def test_a_line_reads_in_the_order_of_its_words_in_a_right_to_left_page():
     in, whatever the car reports. `plain` shows that the page does this to a
     line nobody took care of: if it ever stops, the rest proves nothing."""
     got = _evaluate(_LINES_OF_ALL, context=_US,
-                    arg=_lines_arg("ar", "256 EV %s 480 fuel" % MID))
+                    arg=_lines_arg("ur", "256 EV %s 480 fuel" % MID))
     assert got.pop("plain") == [["256EV%s480fuel" % MID, "EV%s480fuel256" % MID]], got
     faults = [(where, text, drawn) for where, lines in got.items()
               for text, drawn in lines if drawn != text]
@@ -3006,8 +3006,8 @@ def test_the_words_on_the_car_from_above_are_not_spaced_in_hebrew():
     })()"""
     got = _mount_lang("geely-card-top", spacing, "he")
     assert set(got) <= {"normal", "0px"}, got
-    # Arabic has no words of its own here: the English ones keep theirs.
-    for lang in ("en", "ar"):
+    # Urdu has no words of its own here: the English ones keep theirs.
+    for lang in ("en", "ur"):
         assert _mount_lang("geely-card-top", spacing, lang) == ["1.25px", "2px"], lang
 
 
@@ -3053,7 +3053,7 @@ def test_a_line_too_long_for_its_place_is_cut_at_its_end_in_a_right_to_left_page
     one in a right-to-left page, which is where the cards' English words
     begin. The strip's "Driving, actions locked", all it says of the driving
     lock, read as "g, actions locked" on a phone, and Rapid heat as "pid
-    heat". Such a line is cut at the end of its own words, as in a
+    heat", before the two presets took a second line. Such a line is cut at the end of its own words, as in a
     left-to-right page. One that has room stands where the page's lines
     begin. The English words, in a page of either direction, and the Hebrew
     ones in the page a Hebrew profile gets."""
@@ -3088,7 +3088,7 @@ def test_a_line_too_long_for_its_place_is_cut_at_its_end_in_a_right_to_left_page
         return [out, short];
     }"""
     for lang, dirs, locked, driving, heat, cool in (
-            ("ar", ("ltr", "rtl"), "Locked", "Driving %s actions locked" % MID,
+            ("ur", ("ltr", "rtl"), "Locked", "Driving %s actions locked" % MID,
              "Rapid heat", "Rapid cool"),
             ("he", ("rtl",), "נעול", "בנסיעה %s הפעולות חסומות" % MID,
              "חימום מהיר", "קירור מהיר")):
@@ -3102,12 +3102,12 @@ def test_a_line_too_long_for_its_place_is_cut_at_its_end_in_a_right_to_left_page
             near, far = (1, 2) if dir == "ltr" else (2, 1)
             assert (short[dir][0] == locked and abs(short[dir][near]) < 1.5
                     and short[dir][far] > 50), (lang, short)
-        # The two lines this is about were cut, in every page.
+        # The strip's line was cut, in every page, and the presets' were not.
         for dir in dirs:
             cut = {(tag, text) for where, tag, _, lines in got if where == dir for text in lines}
             assert ("geely-card-strip", driving) in cut, (lang, dir, cut)
             for tag in ("geely-card", "geely-card-top"):
-                assert {(tag, heat), (tag, cool)} <= cut, (lang, dir, cut)
+                assert not {(tag, heat), (tag, cool)} & cut, (lang, dir, cut)
 
 
 def test_the_top_views_door_words_stand_beside_the_car_in_any_page():

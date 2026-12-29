@@ -54,8 +54,8 @@ a tank gets the fuel and engine ones on top.
 - 🚗 **Cards that know the car** - they stand down while you drive, space
   commands out because the car drops one that arrives while it is busy, and link
   to the car in Google Maps, Waze, Apple Maps or HERE WeGo.
-- 🗣️ **Translated** - setup in eight languages; the cards follow Home
-  Assistant's language.
+- 🗣️ **Translated** - setup in eight languages, the cards in thirty; they
+  follow Home Assistant's language.
 - 🩺 **A diagnostics report worth reading** - poll health, the last 25 commands
   with their outcomes, and the raw capability catalogue, all redacted.
 - 📈 **Long-term statistics** on every numeric entity, so history survives the
@@ -394,16 +394,22 @@ resources only when it loads
   something needs a look; the `--geely-accent` and `--geely-warn` theme
   variables override both. Words in either are drawn darker on a light theme,
   where the colours themselves are too pale to read.
-- **Your language.** Every label follows Home Assistant's UI language (English,
-  Thai, Italian, Bulgarian, Brazilian Portuguese and Hebrew today; Home Assistant's
-  Portuguese from Portugal gets the Brazilian wording too) and falls back to
-  English wherever a translation has a gap. A Lovelace card cannot read the
-  integration's `translations/` files, so the cards carry their own table:
-  adding a language is one `STR` block in `geely-card.js` and, for the 3D card's
-  own words, one `WORDS` block in `geely-card-3d.js`, and a PR for yours is
-  welcome. In a page that reads right to left, such as a Hebrew or an Arabic
-  one, the cards are laid out from the right, and each line of them keeps the
-  order of its own words.
+- **Your language.** Every label follows the language of your Home Assistant
+  profile, in thirty of them: English, Arabic, Bulgarian, Chinese (in simplified
+  characters, for a traditional profile too), Croatian, Czech, Danish, Dutch,
+  Finnish, French, German, Greek, Hebrew, Hungarian, Indonesian, Italian,
+  Norwegian (Bokmål), Polish, Portuguese (in its Brazilian wording), Romanian,
+  Russian, Serbian (in Latin letters), Slovak, Slovenian, Spanish, Swedish, Thai,
+  Turkish, Ukrainian and Vietnamese. In any other the cards are in English. Most
+  of these were not written by a native speaker: if a word reads wrong to you, an
+  issue or a PR is welcome. A Lovelace card cannot read the integration's
+  `translations/` files, so the cards bring their own: six languages inside
+  `geely-card.js` and `geely-card-3d.js`, and a file each for the others in
+  [`card_words/`](custom_components/geely_connect/card_words), of which a page
+  fetches the one it is read in and no other. A new language is one more file
+  there, and its code in `MORE_WORDS` in `geely-card.js`. In a page that reads
+  right to left, such as a Hebrew or an Arabic one, the cards are laid out from
+  the right, and each line of them keeps the order of its own words.
 - **Your clock.** The compact card's ready time and the Complete at,
   Synced and charging schedule times of the full and top cards follow the
   12- or 24-hour clock set in your Home Assistant profile, and its server
@@ -1412,6 +1418,7 @@ custom_components/geely_connect/   the integration itself (what gets installed)
 ├── translations/                  UI translations (en, he, ar, fr, ru, th, bg, pt-BR)
 ├── geely-card.js                  the built-in dashboard cards
 ├── geely-card-3d.js               the 3D card's model, drawing and words
+├── card_words/                    the cards' other languages, a file each
 ├── manifest.json                  integration metadata
 └── *.py                           platforms, API client, config flow, …
 automations/                       ready-to-paste automations

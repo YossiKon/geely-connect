@@ -2576,7 +2576,8 @@
         const jump = this._whose3 !== this._prefix;
         if (jump) { this._shut3(); this._lock3 = null; }
         this._whose3 = this._prefix;
-        const look = [lang, this._hidden("header"), this._hidden("details"), !!this._config.transparent].join();
+        const look = [lang, !!STR[lang], this._hidden("header"), this._hidden("details"),
+          !!this._config.transparent].join();
         if (!this._shell3 || this._shell3.parentNode !== this.shadowRoot || look !== this._look3) {
           this._look3 = look;
           this._frame3();

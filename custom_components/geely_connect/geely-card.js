@@ -192,7 +192,8 @@
    * silently return "" for every key here. Lovelace cards that ship their
    * own translations (mushroom, mini-graph-card, ...) all bundle strings
    * this way instead. `_t()` below picks the dictionary by the frontend's
-   * own language, falling back to English, then to the coded fallback. */
+   * own language, falling back to English, then to the coded fallback.
+   * More languages come in files of their own (MORE_WORDS). */
   const STR = {
     en: {
       "action.charging": "Charging",
@@ -920,6 +921,67 @@
       "toast.retry_driving": "{command}: הפקודה לא בוצעה ולא תישלח שוב מעצמה, כי הרכב בנסיעה",
       "topview.tire_flat": "תקר",
     },
+  };
+
+  /* The other languages: card_words/<code>.json beside this file, with the
+   * 3D card's words in it too. A page fetches the one it is read in and no
+   * other, so however many there are, they cost the rest nothing. */
+  const MORE_WORDS = ["ar", "cs", "da", "de", "el", "es", "fi", "fr", "hr", "hu",
+    "id", "nb", "nl", "pl", "ro", "ru", "sk", "sl", "sr", "sv", "tr", "uk", "vi", "zh"];
+  /* The longest a card's first drawing waits for its words: after it the card
+   * is there in English, and is drawn again when they come. */
+  const WORDS_WAIT_MS = 1000;
+  /* How long after a file could not be had it is asked for again; twice as
+   * long each time, up to an hour. */
+  const WORDS_AGAIN_MS = 60000;
+  const wordFiles = {};
+  /* Has `card` to wait for the words of `lang`? Only one with nothing on it
+   * does (_safeRender). It is drawn when they are here, and when it is clear
+   * that they are not coming for now. */
+  const wordsComing = (lang, card) => {
+    if (STR[lang] || !MORE_WORDS.includes(lang)) return false;
+    let file = wordFiles[lang];
+    if (!file) {
+      file = wordFiles[lang] = { hold: true, cards: new Set(), again: WORDS_AGAIN_MS };
+      askForWords(lang, file);
+    }
+    file.cards.add(card);
+    return file.hold;
+  };
+  const askForWords = (lang, file) => {
+    const draw = () => {
+      file.hold = false;
+      file.cards.forEach((c) => { c._sig = ""; c._update(); });
+    };
+    const late = file.hold && setTimeout(draw, WORDS_WAIT_MS);
+    Promise.resolve()
+      .then(() => {
+        const at = new URL(SRC || "/geely_connect/geely-card.js", location.href);
+        return fetch(new URL(`card_words/${lang}.json${at.search}`, at).href);
+      })
+      .then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.json();
+      })
+      .then((words) => {
+        if (!words || !words["action.lock"]) throw new Error("no words in it");
+        STR[lang] = words;
+      })
+      .catch((err) => {
+        console.warn(`geely-card: in English, as its ${lang} words could not be had: ${err.message}`);
+        setTimeout(() => {
+          // For the cards that are still there.
+          file.cards.forEach((c) => { if (!c.isConnected) file.cards.delete(c); });
+          if (file.cards.size) askForWords(lang, file);
+          else delete wordFiles[lang];
+        }, file.again);
+        file.again = Math.min(file.again * 2, 3600000);
+      })
+      .then(() => {
+        clearTimeout(late);
+        if (file.hold || STR[lang]) draw();
+        if (STR[lang]) file.cards.clear();         // and lets go of the cards
+      });
   };
 
   /* The languages Home Assistant lays a page out from the right for. The
@@ -1798,6 +1860,8 @@
      * width equally. Cut across only, so an accent above a capital is never
      * cut. */
     .actions.snug .act span, .actions.tight .act span { letter-spacing: 0; }
+    /* Arabic letters are joined, and spacing pulls them apart. */
+    :host([arabic]) * { letter-spacing: 0 !important; }
     .actions.tight .act { min-width: 0; }
     .actions.tight .act span { max-width: 100%; overflow-x: clip;
       text-overflow: ellipsis; }
@@ -1916,12 +1980,15 @@
      * Only this row. The seat and air rows carry three to five buttons and are
      * meant to wrap; forcing them onto one line would truncate every label.
      * If a card is narrow enough that these labels still do not fit, they
-     * ellipsise rather than wrap, which is the behaviour that was asked for. */
+     * take a second line inside their button, and end in an ellipsis after
+     * it; the row stays one, which is the behaviour that was asked for. */
     @container (max-width: 380px) {
       .crow.temprow { flex-wrap: nowrap; gap: 6px; }
       .crow.temprow .cbtn { padding: 10px 9px; min-width: 0; }
       .crow.temprow .cbtn span {
-        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2; line-height: 1.2; text-align: start;
+        hyphens: auto; overflow-wrap: anywhere;
       }
       .crow.temprow .temp .tval { min-width: 46px; }
     }
@@ -2626,10 +2693,12 @@
       this._timeTyped = null;
       clearTimeout(this._heldDraw);
       this._heldDraw = null;
+      if (this._hass && wordsComing(this._lang(this._hass), this) && !this._drawnHass) return;
       // What the drawing shows, for a press on it (_shownStale).
       this._drawnHass = this._hass;
       try {
         this._render();
+        this.toggleAttribute("arabic", !!STR.ar && this._lang(this._hass) === "ar");
         this._wirePhoto();
         this._wireExpand();
         this._readTone();
@@ -2845,7 +2914,7 @@
           return `${st.state}~${(st.attributes || {}).unit_of_measurement}`;
         })
         .join("|") + `|${this._armed || ""}|${this._pendingTemp}`
-        + `|${this._waiting() ? "wait" : ""}|${this._lang(hass)}`
+        + `|${this._waiting() ? "wait" : ""}|${this._lang(hass)}${STR[this._lang(hass)] ? "" : "?"}`
         + `|${JSON.stringify([this._clockLang(hass), this._clockOptions(hass)])}`;
     }
 
@@ -3158,6 +3227,13 @@
       if (out == null) out = fallback;
       if (subs) for (const k in subs) out = out.split(`{${k}}`).join(subs[k]);
       return out;
+    }
+
+    /* A word in capitals, as its language writes them: a Greek one loses its
+     * accent, and a Turkish i keeps its dot. */
+    _caps(word) {
+      const lang = this._lang(this._hass);
+      return STR[lang] ? word.toLocaleUpperCase(lang) : word.toUpperCase();
     }
 
     /* Whether the card's words are read from the right. An Arabic page is
@@ -3776,7 +3852,7 @@
         ? cfg
         : !!c && BOOT_COUNTRIES.has(String(c).toUpperCase());
       const word = boot ? this._t("boot.boot", "Boot") : this._t("boot.trunk", "Trunk");
-      return caps ? word.toUpperCase() : word;
+      return caps ? this._caps(word) : word;
     }
 
     /* Right-hand-drive? `rhd: true/false` in the card config overrides;
@@ -5646,8 +5722,8 @@
         sunroof: sunroofSt && OK(sunroofSt)
           ? sunroofSt.state === "open" || sunroofSt.state === "opening" : null,
         words: {
-          hood: this._t("label.hood", "Hood").toUpperCase(),
-          sunroof: this._t("label.sunroof", "Sunroof").toUpperCase(),
+          hood: this._caps(this._t("label.hood", "Hood")),
+          sunroof: this._caps(this._t("label.sunroof", "Sunroof")),
           open: this._t("topview.open", "Open"),
           closed: this._t("topview.closed", "Closed"),
           unknown: this._t("topview.unknown", "—"),

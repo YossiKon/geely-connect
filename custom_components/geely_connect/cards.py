@@ -5,7 +5,8 @@ picker as `custom:geely-card`, `custom:geely-card-compact` and the others the
 moment the integration is set up - no HACS frontend package, no manual resource
 entry. The 3D card is drawn by a file of its own, geely-card-3d.js, which
 geely-card.js asks for the first time that card is about to be seen; it is
-served the same way, and needs no resource.
+served the same way, and needs no resource. So are the files in card_words/,
+one a language, of which a page asks for the one it is read in.
 
 Delivery is a Lovelace *resource* wherever possible, and only falls back to
 `add_extra_js_url`. The distinction matters: Lovelace awaits its resources
@@ -23,6 +24,7 @@ import gzip
 import hashlib
 import logging
 import os
+import re
 
 from aiohttp import ClientTimeout, web
 
@@ -40,6 +42,8 @@ CARD_FILE = "geely-card.js"
 CARD_3D_FILE = "geely-card-3d.js"
 CARD_URL = f"/{DOMAIN}/{CARD_FILE}"
 CARD_3D_URL = f"/{DOMAIN}/{CARD_3D_FILE}"
+WORDS_DIR = "card_words"
+WORDS_URL = f"/{DOMAIN}/{WORDS_DIR}/{{lang}}.json"
 _REGISTERED = f"{DOMAIN}_cards_registered"
 
 
@@ -81,6 +85,7 @@ async def async_register_cards(hass: HomeAssistant) -> None:
         # means a browser asks at every load whether its copy is the one here.
         hass.http.register_view(GeelyCardView())
         hass.http.register_view(GeelyCard3DView())
+        hass.http.register_view(GeelyWordsView())
         path_3d = _card_path(CARD_3D_FILE)
         if not await hass.async_add_executor_job(os.path.isfile, path_3d):
             _LOGGER.warning(
@@ -260,11 +265,15 @@ class GeelyCardView(HomeAssistantView):
     name = f"{DOMAIN}:card"
     requires_auth = False
     file = CARD_FILE
+    content_type = "text/javascript"
     # The tag of a file and the file compressed. Anybody can ask for it, and
     # compressing is most of what an answer costs, so it is done once.
     _packed: tuple[str, bytes] = ("", b"")
 
     async def get(self, request: web.Request) -> web.Response:
+        return await self._serve(request, self.file)
+
+    async def _serve(self, request: web.Request, file: str) -> web.Response:
         held = request.headers.get("If-None-Match", "")
         squeeze = "gzip" in request.headers.get("Accept-Encoding", "").lower()
 
@@ -273,7 +282,7 @@ class GeelyCardView(HomeAssistantView):
             The tag is of what the file says, so a copy put back with an old
             date, or a new one of the same size, is never taken for it."""
             try:
-                with open(_card_path(self.file), "rb") as fh:
+                with open(_card_path(file), "rb") as fh:
                     body = fh.read()
             except OSError:
                 return None
@@ -289,7 +298,7 @@ class GeelyCardView(HomeAssistantView):
 
         found = await request.app["hass"].async_add_executor_job(_read)
         if found is None:
-            return web.Response(status=404, text=f"{self.file} is missing "
+            return web.Response(status=404, text=f"{file} is missing "
                                 "from the integration directory")
         tag, body = found
         # Weak (W/): one tag for the file, whether it goes compressed or not.
@@ -301,7 +310,7 @@ class GeelyCardView(HomeAssistantView):
             headers["Content-Encoding"] = "gzip"
         return web.Response(
             body=body,
-            content_type="text/javascript",
+            content_type=self.content_type,
             charset="utf-8",
             headers=headers,
         )
@@ -313,3 +322,17 @@ class GeelyCard3DView(GeelyCardView):
     url = CARD_3D_URL
     name = f"{DOMAIN}:card3d"
     file = CARD_3D_FILE
+
+
+class GeelyWordsView(GeelyCardView):
+    """Serve card_words/<lang>.json, a language's words for the cards."""
+
+    url = WORDS_URL
+    name = f"{DOMAIN}:words"
+    content_type = "application/json"
+
+    async def get(self, request: web.Request, lang: str) -> web.Response:
+        # Two letters, or it is no name of a file there.
+        if not re.fullmatch("[a-z]{2}", lang):
+            return web.Response(status=404, text="no such language")
+        return await self._serve(request, f"{WORDS_DIR}/{lang}.json")

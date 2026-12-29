@@ -45,7 +45,9 @@ code.
   strings. The eight files must have identical key sets, and a value of three
   words or more copied unchanged from en.json fails the tests until it is
   translated or its key is listed for that file in `SAME_AS_ENGLISH_OK` in
-  `tests/test_translations.py`.
+  `tests/test_translations.py`. What a card says goes into each language's
+  block in `geely-card.js` (`STR`) or `geely-card-3d.js` (`WORDS`) and into each
+  file of `card_words/`; `tests/test_card_words.py` finds a gap.
 - Every numeric sensor needs a `state_class`, or Home Assistant records no
   long-term statistics for it.
 - New entities ship **enabled**. If something is only worth having
