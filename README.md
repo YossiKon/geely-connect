@@ -520,8 +520,8 @@ All of these are created **enabled** - nothing to switch on by hand.
 | Charger Plug | Binary - cable connected |
 | Plugged In (reported) | Binary - the car's own word that the cable is in. Only on cars whose capability catalogue declares the E2's charging scheme (the South African E2, the Colombian EX2, the EX2 Max). On a South African E2 whose wallbox a relay switches off, Charger Plug read unplugged while this field said plugged in ([#129](https://github.com/YossiKon/geely-connect/issues/129)). So far it has been right on two South African E2s; the only EX2 Max file seen reads unplugged |
 | Time To Full Charge | Minutes remaining while charging (the car's own countdown, blank when it has no estimate) |
-| Average Consumption | Energy use (kWh/100 km), lifetime |
-| Trip Consumption | kWh/100 km for the current trip |
+| Average Consumption | Energy use (kWh/100 km), lifetime. Unknown where the car sends no measurement: 0, or the 199.9 one EX2 Max sends in place of an average |
+| Trip Consumption | kWh/100 km for the current trip. In mi/kWh or km/kWh a trip that has used nothing reads unknown |
 
 ### 🔋 Range at full charge - two honest answers
 

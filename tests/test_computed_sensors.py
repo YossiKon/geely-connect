@@ -112,6 +112,65 @@ def test_energy_per_distance_sensors_can_be_switched_to_miles():
         15.9, "kWh/100km", "mi/kWh"), 1) == 3.9
 
 
+def _spec_sensor(key, data):
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    sensor = load("sensor")
+    spec = next(x for x in sensor.SENSOR_SPECS if x[0] == key)
+    return sensor.GeelySensor(_Coord(data), FAKE_VIN, "Geely", *spec)
+
+
+def test_a_consumption_at_the_field_s_ceiling_is_no_measurement():
+    """199.9 came from an EX2 Max with 10,798 km on the clock, 310 km left at
+    86 % and its 39.4 kWh configured: the entities said 0.5 km/kWh, and 20 km
+    for a full battery."""
+    data = _status(ev={"averPowerConsumption": "199.9", "averTraPowerConsumption": "199.9",
+                       "chargeLevel": "86", "distanceToEmptyOnBatteryOnly": "310"})
+    assert _spec_sensor("avg_consumption", data).native_value is None
+    assert _spec_sensor("power_consumption_trip", data).native_value is None
+    assert _make("GeelyEfficiencySensor", data).native_value is None
+    full = _make("GeelyFullRangeSensor", data, 39.4)
+    assert full.native_value == 360
+    assert full.extra_state_attributes["at_measured_consumption_km"] is None
+    data = _status(ev={"averPowerConsumption": "250", "averTraPowerConsumption": "250"})
+    assert _spec_sensor("avg_consumption", data).native_value is None
+    assert _spec_sensor("power_consumption_trip", data).native_value is None
+    # Anything below it is the car's own business.
+    data = _status(ev={"averPowerConsumption": "199.8", "averTraPowerConsumption": "199.8"})
+    assert _spec_sensor("avg_consumption", data).native_value == 199.8
+    assert _spec_sensor("power_consumption_trip", data).native_value == 199.8
+    assert _make("GeelyEfficiencySensor", data).native_value == 0.5
+
+
+def test_a_lifetime_average_of_nothing_is_unknown():
+    for sent in ("0.0", "0", 0, "-1.5", "", None, "abc"):
+        s = _spec_sensor("avg_consumption", _status(ev={"averPowerConsumption": sent}))
+        assert s.native_value is None, sent
+    s = _spec_sensor("avg_consumption", _status(ev={"averPowerConsumption": "16.4"}))
+    assert s.native_value == 16.4
+
+
+def test_a_zero_consumption_can_be_shown_per_kilowatt_hour():
+    """Home Assistant offers mi/kWh and km/kWh for these sensors (#37), and
+    before 2026.11 it divides by the reading to show one: at 0 the entity's
+    update raised and it kept its last state. Before 2026.5 every entity after
+    it kept its own as well."""
+    for unit in ("mi/kWh", "km/kWh"):
+        for key, field in (("avg_consumption", "averPowerConsumption"),
+                           ("power_consumption_trip", "averTraPowerConsumption")):
+            s = _spec_sensor(key, _status(ev={field: "0.0"}))
+            s._sensor_option_unit_of_measurement = unit
+            assert s.native_value is None and s.state is None, (unit, key)
+            s = _spec_sensor(key, _status(ev={field: "15.9"}))
+            s._sensor_option_unit_of_measurement = unit
+            assert round(float(s.state), 1) == {"mi/kWh": 3.9, "km/kWh": 6.3}[unit], key
+    # In the car's own unit, and in Wh/km, a trip that used nothing says so.
+    s = _spec_sensor("power_consumption_trip", _status(ev={"averTraPowerConsumption": "0.0"}))
+    assert s.native_value == 0.0
+    s._sensor_option_unit_of_measurement = "Wh/km"
+    assert s.native_value == 0.0 and float(s.state) == 0.0
+
+
 # ---------------------------------------------------------- full range ---
 
 def test_full_range_extrapolates_to_a_hundred_percent():

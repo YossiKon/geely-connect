@@ -344,6 +344,25 @@ def _coerce(v: Any, kind: str, value_map: dict | None = None) -> Any:
     return v
 
 
+# What an EX2 Max with 10,798 km on the clock sends as its lifetime average,
+# beside a range that works out near 11 kWh/100 km: by the look of it the most
+# the field can say. As a measurement it made 20 km of a full battery.
+_CONSUMPTION_CEILING = 199.9
+
+# The units that turn a consumption over, as Home Assistant offers them for
+# these sensors (#37). Before 2026.11 it divides by the reading to show one, and
+# a 0 raises; from there on it shows such a 0 as unknown itself.
+_PER_KWH = frozenset({"km/kWh", "mi/kWh"})
+
+
+def _average_consumption(data: dict) -> float | None:
+    """The lifetime average in kWh/100 km, or None where the car sends no
+    measurement: nothing, the ceiling above, or a 0, which came from an EX5
+    with 11,773 km on it."""
+    kwh = _coerce(_walk(data, (*_EV, "averPowerConsumption")), "float")
+    return kwh if kwh is not None and 0 < kwh < _CONSUMPTION_CEILING else None
+
+
 # How many decimals a reading is worth showing, keyed by what it measures.
 #
 # Not cosmetic. Without it, a constant 15.38 km/kWh graphs as a spike between
@@ -712,6 +731,14 @@ class GeelySensor(CoordinatorEntity, _AutoPrecision):
         if (self._key == "cabin_humidity" and isinstance(val, float)
                 and not 0 <= val <= 100):
             return None
+        if self._key == "avg_consumption":
+            return _average_consumption(self.coordinator.data or {})
+        # A trip's 0 is real - a hybrid on fuel, a trip that has just begun -
+        # and shown as such, except in a unit it cannot be put in.
+        if self._key == "power_consumption_trip" and isinstance(val, float) and (
+                val >= _CONSUMPTION_CEILING
+                or (val == 0 and self.unit_of_measurement in _PER_KWH)):
+            return None
         # The car publishes exteriorTempValidity beside the reading, and a
         # false flag means the number is whatever was last in that slot - 130
         # on a car sitting in 25-28 °C air (#24). Gated before the offset
@@ -838,14 +865,8 @@ class GeelyEfficiencySensor(CoordinatorEntity, _AutoPrecision):
 
     @property
     def native_value(self):
-        v = _walk(self.coordinator.data or {}, (*_EV, "averPowerConsumption"))
-        try:
-            c = float(v)
-        except (TypeError, ValueError):
-            return None
-        if c <= 0:
-            return None
-        return round(100.0 / c, 2)
+        kwh = _average_consumption(self.coordinator.data or {})
+        return None if kwh is None else round(100.0 / kwh, 2)
 
 
 class GeelyLastUpdatedSensor(CoordinatorEntity, SensorEntity):
@@ -1060,14 +1081,8 @@ class GeelyFullRangeSensor(CoordinatorEntity, _AutoPrecision):
         """
         if not self._capacity_kwh or self._hybrid:
             return None
-        try:
-            consumption = float(_walk(self.coordinator.data or {},
-                                      (*_EV, "averPowerConsumption")))
-        except (TypeError, ValueError):
-            return None
-        if consumption <= 0:
-            return None
-        return self._capacity_kwh * 100.0 / consumption
+        kwh = _average_consumption(self.coordinator.data or {})
+        return None if kwh is None else self._capacity_kwh * 100.0 / kwh
 
     @property
     def native_value(self):
