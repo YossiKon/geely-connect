@@ -762,13 +762,15 @@ setup and can change it any time under [Configure](#%EF%B8%8F-changing-settings-
 | 🔋 **Eco** - fewest interruptions | every 90 s | 300 s → 30 min | every 6th cycle | when it moves |
 | ⚖️ **Normal** - balanced | every 30 s | 90 s → 15 min | every 4th cycle | when it moves |
 | ⚡ **Live** - freshest | every 15 s | 45 s → 5 min | every 3rd cycle | when it moves |
-| ✋ **Manual** - you sync | never | never | on every sync | on every sync |
+| ✋ **Manual** - you sync | never | never | on every sync | when it moves |
 
 **"When it moves"** means the GPS wake fires while the car is driving, once more
 on the poll after it parks - so the parked location is always the last thing
 recorded - and again if the odometer moves without the integration seeing the
 trip. A car that has not moved is never woken to be asked where it is (a car
-whose odometer cannot be read keeps the old per-cycle cadence).
+whose odometer cannot be read keeps the old per-cycle cadence). In Manual mode a
+sync is the poll, so after a trip it did not see, it is the second sync that
+asks.
 **Refresh Data** forces a fix in any mode, which is also the answer for a car
 that was towed rather than driven.
 
@@ -787,8 +789,10 @@ own schedule.
 Manual runs **no timer at all**: Home Assistant never contacts the car on its
 own, so the integration never signs the phone app out. A sync happens only when you press **Refresh Data**, when something
 calls `homeassistant.update_entity` on any of the car's entities, or after a
-command you send. Each sync fetches **everything**. Automations that read car
-state act on stale data unless they sync first. A failed sync turns
+command you send. Each sync fetches **everything** Geely's server holds on the
+car; when the car itself is asked for a new position is under *When it moves*,
+above. Automations that read car state act on stale data unless they sync first.
+A failed sync turns
 **Connected** off at once. The Refresh Data press can stay quiet for up to two
 failed syncs in a row (like every mode, Manual can ride those out on the last
 snapshot), so Connected, not the press, is the signal to watch. Sync on your

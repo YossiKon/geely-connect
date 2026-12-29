@@ -165,7 +165,9 @@ CONF_EXTERIOR_TEMP_OFFSET = "exterior_temp_offset"
 #   fast            = interval while charging or driving
 #   cap             = max interval when parked and nothing changes (idle back-off)
 #   secondary_every = fetch state + scheduled-charging every Nth cycle
-#   position_every  = wake the car for fresh GPS every Nth cycle when parked
+#   position_every  = wake the car for fresh GPS every Nth cycle when parked,
+#                     on a car whose odometer cannot be read; the others are
+#                     asked when it has moved
 #   manual          = no timer at all; data is fetched only when you ask
 POLL_PROFILES: dict[str, dict] = {
     # Super Eco: data still arrives on its own, but barely. Its BASE equals
@@ -187,7 +189,8 @@ POLL_PROFILES: dict[str, dict] = {
     # Manual sync: the coordinator gets no update_interval, so nothing is
     # fetched on a timer. Every refresh is one the user (or an automation)
     # asked for, and because those are rare there is no reason to ration the
-    # secondary endpoints - every sync fetches everything, position included.
+    # secondary endpoints - every sync fetches them all. The position is asked
+    # for as in every other mode: when the car has moved, or on Refresh Data.
     "manual": {"base": 0, "fast": 0, "cap": 0, "secondary_every": 1,
                "position_every": 1, "manual": True},
 }
