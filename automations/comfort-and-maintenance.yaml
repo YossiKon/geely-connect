@@ -335,7 +335,7 @@
       data:
         title: "Geely: 12V battery low"
         message: >-
-          12V battery is at {{ states('sensor.my_geely_ex5_12v_battery') }} %
+          12V battery is at {{ states('sensor.my_geely_ex5_12v_battery', rounded=True) }} %
           {%- if has_value('sensor.my_geely_ex5_12v_voltage') %}
           ({{ states('sensor.my_geely_ex5_12v_voltage') }} V)
           {%- endif %}.
