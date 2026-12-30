@@ -457,6 +457,11 @@ battery-only car and on a plug-in hybrid**:
 
 ### Card options
 
+To add a card, edit the dashboard and press its plus. From Home Assistant 2026.6
+on that dialog starts from an entity: pick one of the car's, such as Battery or
+Doors, and the cards are there under **Community**; in any version they are in the
+list of all cards, by the name Geely.
+
 Every card has a form for its options: edit the dashboard, then the card. It
 shows what holds now, and writes only what you change into the card's YAML. The
 form is a file of its own, asked for when a card is edited.

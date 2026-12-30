@@ -1706,7 +1706,18 @@
   const iconFilled = (name) =>
     `<svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">${ICONS[name]}</svg>`;
 
-  const BASE_CSS = `
+  /* Home Assistant's dialog for a new card stands them side by side, in rows as
+   * tall as the tallest: the full card's 1400 px pushed the small ones out of
+   * sight. There a card shows the top of itself. */
+  const GLANCE_CSS = `:host([glance]) { max-height: 400px; overflow: hidden;
+      -webkit-mask-image: linear-gradient(#000 376px, transparent 400px);
+      mask-image: linear-gradient(#000 376px, transparent 400px); }`;
+  const glance = (el) => {
+    const at = el.getRootNode().host;
+    if (at && ["hui-card-picker", "hui-suggestion-card"].includes(at.localName)) el.setAttribute("glance", "");
+  };
+
+  const BASE_CSS = `${GLANCE_CSS}
     :host { display: block; }
     /* Words in a colour (ON_TEXT and the two after it). \`dark\` is the
      * card's (_readTone); a <dialog> is the windows menu, outside it. The
@@ -2348,6 +2359,7 @@
      * Assistant's next update, and a countdown stood still until a watched
      * state changed (an update with nothing new draws nothing). */
     connectedCallback() {
+      glance(this);
       this._watchSize(true);
       // And a frame later: Home Assistant puts a view back first, and the
       // theme of its own on it after.
@@ -6053,6 +6065,7 @@
     }
 
     connectedCallback() {
+      glance(this);
       if (this._card && this._card.localName === "geely-car-3d") return;
       if (!canDraw()) {
         this._put("geely-card-top");
@@ -6101,7 +6114,7 @@
       });
       card.setConfig(this._config);
       if (this._hass) card.hass = this._hass;
-      this.shadowRoot.innerHTML = "<style>:host { display: block; }</style>";
+      this.shadowRoot.innerHTML = `<style>:host { display: block; } ${GLANCE_CSS}</style>`;
       this.shadowRoot.appendChild(card);
     }
   }
@@ -6296,6 +6309,28 @@
       },
     );
   }
+
+  /* Home Assistant's dialog for a new card starts from an entity (from 2026.6
+   * on) and asks each card whether it is one for it. These are for what they
+   * show of a car, and come set to the entity's car where there are two. */
+  const forEntity = (type) => (hass, id) => {
+    const ents = (hass && hass.entities) || {}, own = ents[id];
+    if (!own || own.platform !== "geely_connect") return null;
+    const what = SUFFIXES.find((s) => id.endsWith(`_${s}`));
+    if (!what || ["average_speed", "engine_speed", "engine_coolant_temperature"].includes(what)) return null;
+    const car = {};
+    let two = false;
+    for (const e in ents) {
+      if (ents[e].platform !== "geely_connect" || !ents[e].device_id) continue;
+      if (ents[e].device_id === own.device_id) car[e] = ents[e];
+      else two = true;
+    }
+    const prefix = two ? GeelyCardBase.prototype._detectPrefix({ entities: car }) : null;
+    return { config: { type: `custom:${type}`, ...(prefix ? { prefix } : {}) } };
+  };
+  window.customCards.forEach((c) => {
+    if (CARD_TAGS.includes(c.type)) c.getEntitySuggestion = forEntity(c.type);
+  });
 
   const statusEntry = window.customCards.find((c) => c.type === "geely-card-status");
 })();

@@ -276,6 +276,62 @@ def test_the_card_binds_to_the_pack_not_the_12v_battery():
     assert got["header"] == "61%", got
 
 
+def test_the_cards_offer_themselves_for_what_they_show_of_a_car():
+    """Home Assistant's dialog for a new card starts from an entity and asks each
+    card whether it is one for it. Not for another integration's, nor for a
+    reading of the car that no card shows; and with two cars the card comes
+    set to the one the entity belongs to."""
+    got = _evaluate("""() => {
+        const own = (device_id) => ({ platform: "geely_connect", device_id });
+        const one = { "sensor.car_battery": own("a"), "lock.car_doors": own("a"), "sensor.car_altitude": own("a"), "sensor.car_average_speed": own("a"),
+                      "sensor.phone_battery": { platform: "mobile_app", device_id: "p" } };
+        const two = { ...one, "sensor.red_battery": own("b"), "lock.red_doors": own("b") };
+        const ask = (entities, id) => Object.fromEntries(customCards.map((c) =>
+            [c.type, c.getEntitySuggestion ? c.getEntitySuggestion({ entities }, id) : "never asked"]));
+        return { one: ask(one, "lock.car_doors"), two: ask(two, "lock.red_doors"), first: ask(two, "sensor.car_battery"),
+                 nothing: ["sensor.car_altitude", "sensor.car_average_speed", "sensor.phone_battery", "sensor.lost_battery"].map((id) => ask(two, id)),
+                 bare: ask(undefined, "lock.car_doors") };
+    }""")
+    tags = ("geely-card", "geely-card-compact", "geely-card-top", "geely-card-3d", "geely-card-mini", "geely-card-strip")
+
+    def offers(**more):
+        return {"geely-card-status": "never asked",
+                **{tag: {"config": {"type": f"custom:{tag}", **more}} for tag in tags}}
+
+    assert got["one"] == offers(), got["one"]
+    assert got["two"] == offers(prefix="red"), got["two"]
+    assert got["first"] == offers(prefix="car"), got["first"]
+    for answers in (*got["nothing"], got["bare"]):
+        assert answers == {**dict.fromkeys(tags), "geely-card-status": "never asked"}, answers
+
+
+def test_a_tall_card_shows_its_top_in_the_dialog_for_a_new_card():
+    """The dialog stands the cards side by side in rows as tall as the tallest, and
+    the full card's 1400 px pushed the small ones out of sight. A small card is
+    whole there, and every card is whole on a dashboard and in the editor."""
+    got = _evaluate("""() => {
+        const out = {};
+        for (const place of ["hui-card-picker", "hui-suggestion-card", "hui-dialog-edit-card", ""]) {
+            for (const tag of ["geely-card", "geely-card-top", "geely-card-3d", "geely-card-compact"]) {
+                const host = document.createElement(place || "div"), el = document.createElement(tag);
+                host.style.cssText = "display:block;width:400px";
+                document.body.appendChild(host);
+                (place ? host.attachShadow({ mode: "open" }) : host).appendChild(el);
+                el.setConfig({}); el.hass = window.mkHass({});
+                out[`${tag} ${place}`] = [el.hasAttribute("glance"), el.offsetHeight];
+                host.remove();
+            }
+        }
+        return out;
+    }""")
+    for tag in ("geely-card", "geely-card-top", "geely-card-compact", "geely-card-3d"):
+        whole = got[f"{tag} "]
+        assert whole[0] is False and got[f"{tag} hui-dialog-edit-card"] == whole, (tag, got)
+        for place in ("hui-card-picker", "hui-suggestion-card"):
+            assert got[f"{tag} {place}"] == [True, min(whole[1], 400)], (tag, place, got)
+    assert got["geely-card "][1] > 600 and got["geely-card-compact "][1] < 330, got
+
+
 def test_each_card_says_where_its_options_are_written_down():
     """Home Assistant's card editor puts a question mark beside a card that
     names its documentation, which has every option by its name in the YAML. A

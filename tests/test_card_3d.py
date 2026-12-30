@@ -851,6 +851,22 @@ def test_a_grey_part_can_be_seen_to_be_one():
     assert min(changed.values()) > 20, changed
 
 
+def test_it_shows_its_top_in_the_dialog_for_a_new_card():
+    """Beside the small cards there (see the other cards' case of it), once its
+    own file has come and drawn it; and whole again on a dashboard."""
+    def run(page, asked):
+        page.evaluate("(extra) => { window.it = garage({}, { animations: false }, extra); }", _WHOLE_CAR)
+        page.wait_for_function(_READY, timeout=20000)
+        whole = page.evaluate("() => it.el.offsetHeight")
+        page.evaluate("""() => { const host = document.createElement("hui-suggestion-card");
+            host.attachShadow({ mode: "open" }).append(it.el); document.body.append(host); }""")
+        page.wait_for_function("() => it.el.isConnected && it.view && it.view.frames > 0", timeout=20000)
+        return whole, page.evaluate("() => [it.el.offsetHeight, it.root().querySelector('canvas').offsetHeight > 200]")
+
+    whole, there = _browse(run)
+    assert whole > 600 and there == [400, True], (whole, there)
+
+
 def test_the_tiles_hold_their_words_whole():
     """Four to a row, German's "Hupen & Blinken" ended in dots on every phone. The
     words take a second line, and with one word alone too long for a tile the
