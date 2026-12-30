@@ -99,7 +99,9 @@ def test_the_country_and_poll_dropdowns_are_closed_lists():
     cf, flow = _flow()
     const = load("const")
     res = asyncio.run(flow.async_step_user(None))
-    assert set(_field(res, "country_code").container) == set(const.SUPPORTED_COUNTRIES)
+    country = _field(res, "country_code")
+    assert all(_takes(country, code) for code in const.SUPPORTED_COUNTRIES)
+    assert not _takes(country, "UA") and not _takes(country, "Germany") and not _takes(country, "gb")
     for key, allowed in (("platform", ["legacy", "zeekr"]), ("poll_mode", list(const.POLL_PROFILES))):
         field = _field(res, key)
         # Worded by the browser, from selector.<key>.options of its language.
@@ -122,17 +124,16 @@ def test_every_form_that_asks_shows_the_same_closed_lists():
         assert _takes(_field(form, "country_code"), "AU") and not _takes(_field(form, "country_code"), "Australia")
 
 
-def test_the_country_dropdown_reads_alphabetically_by_name():
+def test_the_countries_are_named_and_sorted_by_home_assistant():
     """Grouped by backend, the list put Australia near the bottom, under the
     APAC group, and an Australian owner looking beside Austria didn't find it
-    (#94). The order shown is the dropdown's own."""
+    (#94): with no_sort it would be so again."""
     cf, flow = _flow()
+    const = load("const")
     res = asyncio.run(flow.async_step_user(None))
-    marker = next(k for k in res["data_schema"].schema if str(k) == "country_code")
-    shown = list(res["data_schema"].schema[marker].container.values())
-    names = [label.split(" ", 1)[1] for label in shown]
-    assert names == sorted(names), names
-    assert names.index("Australia (AU)") + 1 == names.index("Austria (AT)"), names
+    field = _field(res, "country_code")
+    assert field.selector_type == "country" and not field.config.get("no_sort"), field.config
+    assert field.config["countries"] == list(const.SUPPORTED_COUNTRIES), field.config
 
 
 def test_a_failed_otp_send_re_renders_the_form_with_an_error():

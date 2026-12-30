@@ -27,7 +27,12 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow, FlowResult
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
+from homeassistant.helpers.selector import (
+    CountrySelector,
+    CountrySelectorConfig,
+    SelectSelector,
+    SelectSelectorConfig,
+)
 
 from . import api as geely_api
 from .const import (
@@ -60,7 +65,7 @@ from .const import (
     DEFAULT_PRESSURE_UNIT,
     POLL_PROFILES,
     PRESSURE_UNITS,
-    COUNTRY_CHOICES,
+    SUPPORTED_COUNTRIES,
     CONF_CERT_PATH,
     CONF_CIDPSSO_TOKEN,
     CONF_COUNTRY_CODE,
@@ -138,6 +143,13 @@ def _choice(field: str, values: Iterable[str]) -> SelectSelector:
     Home Assistant takes in small letters only."""
     return SelectSelector(SelectSelectorConfig(
         options=[value.lower() for value in values], translation_key=field))
+
+
+def _country() -> CountrySelector:
+    """The countries, which Home Assistant names and sorts in its reader's
+    language (before 2026.2 in English, outside Chrome). A closed list as
+    well: a country typed in by hand is how somebody gets no code."""
+    return CountrySelector(CountrySelectorConfig(countries=list(SUPPORTED_COUNTRIES)))
 
 
 def _valid_vin(vin: Any) -> bool:
@@ -317,7 +329,7 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         Home Assistant is set to, where the list has it. An entry that holds
         none runs as the default, so its re-authentication begins there."""
         home = getattr(self.hass.config, "country", None)
-        if self._reauth_entry is None and home in COUNTRY_CHOICES:
+        if self._reauth_entry is None and home in SUPPORTED_COUNTRIES:
             return home
         return DEFAULT_COUNTRY_CODE
 
@@ -443,7 +455,7 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(
                     CONF_COUNTRY_CODE,
                     default=defaults.get(CONF_COUNTRY_CODE) or self._first_country(),
-                ): vol.In(COUNTRY_CHOICES),
+                ): _country(),
                 **self._at_setup(self._pressure_unit, self._poll_mode),
             }),
             errors=errors,
@@ -1008,7 +1020,7 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(
                     CONF_COUNTRY_CODE,
                     default=defaults.get(CONF_COUNTRY_CODE) or self._first_country(),
-                ): vol.In(COUNTRY_CHOICES),
+                ): _country(),
                 **self._at_setup(defaults.get(CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT),
                                  defaults.get(CONF_POLL_MODE, DEFAULT_POLL_MODE)),
             }),

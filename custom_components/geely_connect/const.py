@@ -203,69 +203,22 @@ PRESSURE_UNITS: dict[str, str] = {
 DEFAULT_PRESSURE_UNIT = "psi"
 
 # Countries whose accounts reach a backend this integration has credentials
-# for (EU or NA). Rendered as a dropdown in the config flow. code -> display
-# label. The vehicle's actual area still comes from the login response, so a
-# country here is a starting point, not a guarantee.
-SUPPORTED_COUNTRIES: dict[str, str] = {
-    # EU / International backend, alphabetical by country name.
-    "AT": "🇦🇹 Austria (AT)",
-    "BE": "🇧🇪 Belgium (BE)",
-    "BG": "🇧🇬 Bulgaria (BG)",
-    "HR": "🇭🇷 Croatia (HR)",
-    "CY": "🇨🇾 Cyprus (CY)",
-    "CZ": "🇨🇿 Czechia (CZ)",
-    "DK": "🇩🇰 Denmark (DK)",
-    "EE": "🇪🇪 Estonia (EE)",
-    "FI": "🇫🇮 Finland (FI)",
-    "FR": "🇫🇷 France (FR)",
-    "DE": "🇩🇪 Germany (DE)",
-    "GR": "🇬🇷 Greece (GR)",
-    "HU": "🇭🇺 Hungary (HU)",
-    "IS": "🇮🇸 Iceland (IS)",
-    "IE": "🇮🇪 Ireland (IE)",
-    "IL": "🇮🇱 Israel (IL)",
-    "IT": "🇮🇹 Italy (IT)",
-    "LV": "🇱🇻 Latvia (LV)",
-    "LT": "🇱🇹 Lithuania (LT)",
-    "LU": "🇱🇺 Luxembourg (LU)",
-    "MT": "🇲🇹 Malta (MT)",
-    "NL": "🇳🇱 Netherlands (NL)",
-    "NO": "🇳🇴 Norway (NO)",
-    "PL": "🇵🇱 Poland (PL)",
-    "PT": "🇵🇹 Portugal (PT)",
-    "RO": "🇷🇴 Romania (RO)",
-    "SK": "🇸🇰 Slovakia (SK)",
-    "SI": "🇸🇮 Slovenia (SI)",
-    "ES": "🇪🇸 Spain (ES)",
-    "SE": "🇸🇪 Sweden (SE)",
-    "CH": "🇨🇭 Switzerland (CH)",
-    "GB": "🇬🇧 United Kingdom (GB)",
+# for. The vehicle's actual area still comes from the login response, so a
+# country here is a starting point, not a guarantee. Home Assistant's own field
+# names and sorts them: grouped as they are here, the list put Australia near
+# the bottom instead of beside Austria, and an Australian owner didn't find it
+# (#94).
+SUPPORTED_COUNTRIES: tuple[str, ...] = (
+    # EU / International backend.
+    "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR",
+    "HU", "IS", "IE", "IL", "IT", "LV", "LT", "LU", "MT", "NL", "NO", "PL",
+    "PT", "RO", "SK", "SI", "ES", "SE", "CH", "GB",
     # North-American backend (api.ecloudus.com). Brazilian accounts have been
     # reported to resolve to this area too, despite the SA hosts existing.
-    "BR": "🇧🇷 Brazil (BR)",
-    "CA": "🇨🇦 Canada (CA)",
-    "MX": "🇲🇽 Mexico (MX)",
-    "US": "🇺🇸 United States (US)",
-    # APAC backend (api.ecloudkr.com). The vehicle's actual area still comes
-    # from the login response; these countries are the common APAC ones.
-    "AU": "🇦🇺 Australia (AU)",
-    "HK": "🇭🇰 Hong Kong (HK)",
-    "ID": "🇮🇩 Indonesia (ID)",
-    "JP": "🇯🇵 Japan (JP)",
-    "KR": "🇰🇷 South Korea (KR)",
-    "MY": "🇲🇾 Malaysia (MY)",
-    "NZ": "🇳🇿 New Zealand (NZ)",
-    "PH": "🇵🇭 Philippines (PH)",
-    "SG": "🇸🇬 Singapore (SG)",
-    "TH": "🇹🇭 Thailand (TH)",
-    "VN": "🇻🇳 Vietnam (VN)",
-}
-
-# The dropdown, as one alphabetical list by country name. Grouped by backend as
-# above, it put Australia near the bottom under the APAC group instead of
-# beside Austria, and an Australian owner didn't find it (#94).
-COUNTRY_CHOICES: dict[str, str] = dict(
-    sorted(SUPPORTED_COUNTRIES.items(), key=lambda kv: kv[1].split(" ", 1)[1]))
+    "BR", "CA", "MX", "US",
+    # APAC backend (api.ecloudkr.com), the common ones.
+    "AU", "HK", "ID", "JP", "KR", "MY", "NZ", "PH", "SG", "TH", "VN",
+)
 
 
 def region_config(region: str | None) -> dict[str, str]:
