@@ -135,11 +135,14 @@ def test_what_stands_in_english_on_the_screen_is_named_so():
     to look for what is not there."""
     english = _flat(_load(os.path.join(PKG, "translations", "en.json")))
     fixed = ("New Geely EM app platform", "secrets.yaml", "geely_password_key", "geely_eu_app_keys.json",
-             "docs/LOCAL-EU-KEYS.md", "homeassistant.update_entity", "captcha4.geely.com", "zeekrlife.com", "x-vin")
+             "docs/LOCAL-EU-KEYS.md", "homeassistant.update_entity", "captcha4.geely.com", "zeekrlife.com", "x-vin",
+             "Refresh Data", "Eco", "Normal", "Live", "Manual", "Europe")
     for name, table in _tables().items():
         for key, text in table.items():
             for word in fixed:
-                assert (word in text) == (word in english[key]), (name, key, word)
+                # Between letters it is another word: "European", "Normale".
+                there = [bool(re.search(rf"(?<![A-Za-z]){word}(?![A-Za-z])", t)) for t in (text, english[key])]
+                assert there[0] == there[1], (name, key, word)
             assert text.count("**") == english[key].count("**"), (name, key)
             assert text.count("\n\n") == english[key].count("\n\n"), (name, key)
 

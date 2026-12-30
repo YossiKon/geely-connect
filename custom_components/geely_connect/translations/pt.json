@@ -83,7 +83,7 @@
     "step": {
       "init": {
         "title": "Opções",
-        "description": "Altere a frequência com que o Home Assistant atualiza os dados do carro (polling), a unidade de pressão dos pneus e quais entidades são expostas.\n\nEco, Normal e Live são atualizados com base em um temporizador, da menor para a maior frequência. Manual nunca é atualizado automaticamente: os dados são renovados apenas quando você pressiona o botão de Atualizar Dados, chama homeassistant.update_entity ou envia um comando para o carro. Nada é contatado nesse meio-tempo, permitindo que o aplicativo do celular continue logado - porém, os valores ficarão tão antigos quanto a sua última sincronização.",
+        "description": "Altere a frequência com que o Home Assistant atualiza os dados do carro (polling), a unidade de pressão dos pneus e quais entidades são expostas.\n\nEco, Normal e Live são atualizados com base em um temporizador, da menor para a maior frequência. Manual nunca é atualizado automaticamente: os dados são renovados apenas quando você pressiona o botão Refresh Data, chama homeassistant.update_entity ou envia um comando para o carro. Nada é contatado nesse meio-tempo, permitindo que o aplicativo do celular continue logado - porém, os valores ficarão tão antigos quanto a sua última sincronização.",
         "data": {
           "poll_mode": "Modo de atualização (Polling)",
           "pressure_unit": "Unidade de pressão dos pneus",
