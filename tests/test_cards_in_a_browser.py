@@ -113,7 +113,7 @@ window.mkHass = (opts) => {
   if (opts.fuel) {
     const f = opts.fuel;
     if (f.litres !== null) put(`sensor.${P}_fuel_level`, f.litres === undefined ? "31" : f.litres, { unit_of_measurement: "L" });
-    if (f.pct !== null) put(`sensor.${P}_fuel_level_pct`, f.pct === undefined ? "62" : f.pct, { unit_of_measurement: "%" });
+    if (f.pct !== null) put(`sensor.${P}_fuel_level_percent`, f.pct === undefined ? "62" : f.pct, { unit_of_measurement: "%" });
     if (f.range !== null) put(`sensor.${P}_fuel_range`, f.range === undefined ? "480" : f.range, { unit_of_measurement: "km" });
     if (f.combined !== null) put(`sensor.${P}_combined_range`, f.combined === undefined ? "736" : f.combined, { unit_of_measurement: "km" });
   }
@@ -996,6 +996,25 @@ def test_a_battery_only_car_shows_one_bar_and_calls_it_range():
         assert not any("fuel" in l.lower() for l in got["labels"]), (tag, got["labels"])
 
 
+def test_an_electric_car_s_raw_fuel_field_makes_no_tank():
+    """With "expose all fields" on, an EX5's fuelLevel is a sensor too: a 0,
+    under the id a hybrid's litres have (#77). While there is no data Home
+    Assistant leaves out the attribute with the field it is of."""
+    field = {"field_path": "vehicleStatus.additionalVehicleStatus.runningStatus.fuelLevel"}
+    for tag, state, attributes in [(t, *s) for t in BAR_TAGS for s in (("0.0", field), ("unavailable", {}))]:
+        got = _evaluate(f"""() => {{
+            const el = document.createElement({json.dumps(tag)});
+            document.body.appendChild(el);
+            el.setConfig({{}});
+            const hass = window.mkHass({{}}), id = "sensor.car_fuel_level";
+            hass.states[id] = {{ entity_id: id, state: {json.dumps(state)}, attributes: {json.dumps(attributes)} }};
+            el.hass = hass;
+            return ({_energy_probe()});
+        }}""")
+        assert got["fuelBars"] == 0 and got["bars"] == 1, (tag, state, got)
+        assert not any("fuel" in l.lower() or "Electric range" in l for l in got["labels"]), (tag, state, got["labels"])
+
+
 def test_a_car_with_a_tank_leads_with_the_combined_range():
     """The electric range alone understates a hybrid's reach by hundreds of
     kilometres, so it cannot be the headline. 736 is the combined figure here;
@@ -1054,7 +1073,7 @@ def _second_car_with_a_tank():
     return """
         const other = {
           "sensor.other_battery": "58", "sensor.other_fuel_level": "40",
-          "sensor.other_fuel_level_pct": "80", "sensor.other_fuel_range": "610",
+          "sensor.other_fuel_level_percent": "80", "sensor.other_fuel_range": "610",
           "sensor.other_combined_range": "905", "sensor.other_electric_range": "295",
         };
         const states = {}, ents = {};

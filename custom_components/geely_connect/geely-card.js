@@ -56,7 +56,9 @@
     "unlock_frunk",
     "door_driver", "12v_battery", "trip_meter", "fuel_level", "fuel_range",
     "location",
-    "fuel_level_pct",
+    // "Fuel Level Percent" by its name; looked for by its key, fuel_level_pct,
+    // it was on no hybrid's card.
+    "fuel_level_percent",
     "pack_power", "efficiency", "find_car", "connected", "defrost", "sunroof",
     // Average Speed and Engine Speed both produce ids ending in "_speed", and
     // Engine State is read for the driving lock, so all three are listed: the
@@ -1131,7 +1133,7 @@
     // The propulsion split: _carState() reads these for every card, so a
     // card that did not watch them would freeze a hybrid's fuel bar and
     // headline exactly the way the door count froze once.
-    "sensor.fuel_level", "sensor.fuel_level_pct", "sensor.fuel_range",
+    "sensor.fuel_level", "sensor.fuel_level_percent", "sensor.fuel_range",
     "sensor.combined_range",
   ];
 
@@ -4880,14 +4882,16 @@
       const battery = NUM(this._st("sensor.battery"));
       const electric = this._st("sensor.electric_range");
       const fuelLevel = this._st("sensor.fuel_level");
-      const fuelPct = this._st("sensor.fuel_level_pct");
+      const fuelPct = this._st("sensor.fuel_level_percent");
       const fuelRange = this._st("sensor.fuel_range");
       const combined = this._st("sensor.combined_range");
       // A car with a tank is a different car to read, and the integration only
       // creates these entities when the propulsion verdict says the tank is
       // there - so their presence *is* the verdict, and the card needs no second
-      // guess at what it is looking at.
-      const hybrid = !!(fuelLevel || fuelPct || fuelRange);
+      // guess at what it is looking at. One id is shared: with every raw field
+      // made a sensor, the 0 an EX5 sends as its fuelLevel has the litres' id
+      // (#77). The litres have a unit, with no data as well; a raw field none.
+      const hybrid = !!(UNIT(fuelLevel) || fuelPct || fuelRange);
       // The headline has to be the number this driver plans a journey with. On a
       // car with a tank the electric range alone understates how far it can go
       // by hundreds of kilometres; on a battery-only car it is the whole story.

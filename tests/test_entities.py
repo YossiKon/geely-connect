@@ -143,6 +143,54 @@ def test_the_climate_object_id_stays_climate_despite_the_display_name():
     assert entity._attr_name == "Remote Pre-Conditioning"
 
 
+def _ids(**extra):
+    """The ids Home Assistant gives what is built, less the car: `sensor.battery`."""
+    from homeassistant.util import slugify
+    made = set()
+    for platform, entities in _build_all(**extra).items():
+        for e in entities:
+            own = getattr(e, "entity_id", None)      # the climate names its id itself
+            made.add(f"{platform}." + (own.split("_0000_", 1)[1] if own else slugify(e._attr_name)))
+    return made
+
+
+def _plug_in():
+    p = load("propulsion")
+    return p.Verdict(kind=p.Propulsion.HYBRID, has_tank=True, has_plug=True,
+                     source="declared", declared_raw="x")
+
+
+def test_every_entity_the_cards_look_for_is_one_that_is_made():
+    """The cards know an entity by the end of its id, and Home Assistant makes
+    the id of the entity's name. The tank's percentage, Fuel Level Percent, was
+    looked for by its key, fuel_level_pct: no hybrid's card had it, and the
+    cards' own tests, which make their states up, had that id as well."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    import os
+    import re
+    made = set()
+    for extra in ({}, {"entry": _new_platform_entry()}, {"capabilities": _E2_CATALOGUE}):
+        made |= _ids(**{"propulsion": _plug_in(), "capabilities": _FULL_CATALOGUE, **extra})
+    src = ""
+    for name in ("geely-card.js", "geely-card-3d.js"):
+        with open(os.path.join(PKG, name), encoding="utf-8") as f:
+            src += f.read()
+    listed = re.search(r"const SUFFIXES = \[(.*?)\]\.sort", src, re.S)[1]
+    suffixes = set(re.findall(r'"(\w+)"', re.sub(r"//.*", "", listed)))
+    src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+    kinds = "sensor|binary_sensor|switch|select|cover|button|lock|climate|device_tracker|time"
+    # Written whole (_st, the lists of what a card watches; a word's key looks
+    # the same, "time.minutes"), or in two halves, to _eid, _call and _open.
+    looked_up = set(re.findall(rf'(?<!_t\()["`]((?:{kinds})\.\w+)["`](?!\s*:)', src))
+    for halves in (rf'_eid\(\s*"({kinds})",\s*"(\w+)"',
+                   rf'_(?:call|open)\(\s*"({kinds})",[^,]*,\s*"(\w+)"'):
+        looked_up |= {f"{kind}.{end}" for kind, end in re.findall(halves, src)}
+    assert len(suffixes) > 60 and len(looked_up) > 60, (len(suffixes), len(looked_up))
+    assert not suffixes - {m.split(".")[1] for m in made}, sorted(suffixes - {m.split(".")[1] for m in made})
+    assert not looked_up - made, sorted(looked_up - made)
+
+
 # ------------------------------------------------- propulsion gating ---
 # STATUS above is a BEV payload: no fuelStatus, no engine fields. What a BEV
 # owner must never see is a row of fuel tiles that can only read `unavailable`.
