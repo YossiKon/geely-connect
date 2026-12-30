@@ -221,6 +221,19 @@ def test_geely_em_s_engine_states_are_shown_as_words():
             words.values()).lower(), (name, words)
 
 
+def test_an_error_reads_from_the_right_in_hebrew_and_arabic():
+    """From 2026.10 Home Assistant gives an alert the direction of its title,
+    and a form's error has none: laid out from the left, a sentence that ends
+    in docs/LOCAL-EU-KEYS.md came apart. Held between U+2067 and U+2069 it
+    reads right in either."""
+    for name, table in _tables().items():
+        ours = os.path.basename(name) in ("he.json", "ar.json")
+        for key, text in table.items():
+            held = text.startswith("\u2067") and text.endswith("\u2069")
+            assert held == (ours and key.startswith("config.error.")), (name, key)
+            assert text.count("\u2067") == text.count("\u2069") == held, (name, key)
+
+
 def test_strings_json_is_the_english_translation():
     """Home Assistant builds en.json from strings.json; a hand edit to one of
     them alone leaves the other stale."""
