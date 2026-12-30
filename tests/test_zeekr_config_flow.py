@@ -303,29 +303,26 @@ def test_zeekr_reconfigure_aborts_with_reconfigure_successful():
     assert res["type"] == "abort" and res["reason"] == "reconfigure_successful", res
 
 
-def test_zeekr_reauth_prefills_and_persists_the_form_defaults():
+def test_zeekr_reauth_leaves_the_unit_and_the_polling_to_configure():
+    """Its form had both, at what the setup had been told: an entry that runs
+    otherwise since Configure was shown the old ones, and what was chosen
+    there went into the entry's data, which the options stand before."""
     cf, flow = _flow()
     entry = _legacy_entry()
-    entry.data.update({"pressure_unit": "psi", "poll_mode": "manual",
+    entry.data.update({"pressure_unit": "bar", "poll_mode": "manual",
                        "platform": "zeekr", "zeekr_access_token": "old-at"})
     flow._reauth_entry = entry
     cf._zeekr_login_password = lambda e, p, c: _FakeClient()
     res = asyncio.run(flow.async_step_zeekr_login(None))
-    schema = res["data_schema"].schema
-    defaults = {}
-    for k, v in schema.items():
-        d = getattr(k, "default", None)
-        if d is not None and not isinstance(d, type(cf.vol.UNDEFINED)):
-            defaults[str(k)] = d() if callable(d) else d
-    assert defaults.get("pressure_unit") == "psi", defaults
-    assert defaults.get("poll_mode") == "manual", defaults
-    res = asyncio.run(flow.async_step_zeekr_login(
-        _zeekr_login_input({"pressure_unit": "bar", "poll_mode": "eco"})))
+    fields = {str(k) for k in res["data_schema"].schema}
+    assert not fields & {"pressure_unit", "poll_mode"}, fields
+    sent = {k: v for k, v in _zeekr_login_input({"country_code": "NZ"}).items() if k in fields}
+    res = asyncio.run(flow.async_step_zeekr_login(sent))
     assert res["step_id"] == "zeekr_pick", res
     res = asyncio.run(flow.async_step_zeekr_pick({"vin": picker_key(flow, FAKE_VIN)}))
     assert res["reason"] == "reauth_successful", res
-    assert entry.data["pressure_unit"] == "bar", "changed unit must persist"
-    assert entry.data["poll_mode"] == "eco", "changed mode must persist"
+    assert (entry.data["pressure_unit"], entry.data["poll_mode"]) == ("bar", "manual"), entry.data
+    assert entry.data["country_code"] == "NZ", "a changed country must persist"
 
 
 def test_an_entry_that_keeps_no_password_is_not_asked_to_each_time():
@@ -576,7 +573,7 @@ def test_zeekr_reauth_with_a_different_email_is_refused_on_the_form():
     # The rest is as it was submitted: the server picked, too.
     assert _given(res) == {
         "zeekr_region": cf.ZEEKR_REGION_EU, "email": "other@example.com", "country_code": "AU",
-        "pressure_unit": "kPa", "poll_mode": "manual", "store_password": False}, _given(res)
+        "store_password": False}, _given(res)
 
 
 def test_reconfigure_without_an_entry_falls_back_to_setup():

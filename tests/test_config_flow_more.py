@@ -221,19 +221,18 @@ def test_the_new_platform_s_form_begins_with_what_the_first_one_was_told():
     assert res["errors"] == {"base": "network_unreachable"} and {k: given(res)[k] for k in said} == again, res
 
     # In a re-authentication the entry's own address, the only one taken there,
-    # and its unit and mode; the country as the first form left it.
+    # and the country as the first form left it.
     cf, flow = _flow()
     flow._reauth_entry = _Entry()
-    held = {"country_code": "GB", "pressure_unit": "bar", "poll_mode": "live"}
-    flow._reauth_entry.data.update(held)
+    flow._reauth_entry.data["country_code"] = "GB"
     got = given(asyncio.run(flow.async_step_user({**said, "email": "new@example.com", "platform": "zeekr"})))
-    assert {k: got[k] for k in said} == {**held, "email": EMAIL, "country_code": "AU"}, got
-    # Reconfigure asks for the platform alone: everything there is the entry's.
+    assert (got["email"], got["country_code"]) == (EMAIL, "AU"), got
+    # Reconfigure asks for the platform alone: both are the entry's there.
     cf, flow = _flow()
     flow._reauth_entry = _Entry()
-    flow._reauth_entry.data.update(held)
+    flow._reauth_entry.data["country_code"] = "GB"
     got = given(asyncio.run(flow.async_step_platform({"platform": "zeekr"})))
-    assert {k: got[k] for k in said} == {**held, "email": EMAIL}, got
+    assert (got["email"], got["country_code"]) == (EMAIL, "GB"), got
 
 
 def test_both_forms_begin_with_home_assistant_s_own_country():
@@ -254,6 +253,32 @@ def test_both_forms_begin_with_home_assistant_s_own_country():
         assert begins("AU", step) == "AU", step
         assert begins(None, step) == begins("ZZ", step) == "GB", step
         assert begins("AU", step, held) == "DE" and begins("AU", step, none_held) == "GB", step
+
+
+def test_a_re_authentication_asks_only_for_what_it_uses():
+    """The unit and the polling mode stood in both platforms' forms too, at PSI
+    and Normal or at what the setup had been told, whatever Configure had made
+    of them since. What was chosen there mostly went nowhere."""
+    asked = {}
+    for step in ("async_step_user", "async_step_zeekr_login"):
+        for entry in (None, _Entry()):
+            cf, flow = _flow()
+            flow._reauth_entry = entry
+            res = asyncio.run(getattr(flow, step)())
+            asked[step, entry is None] = [str(k) for k in res["data_schema"].schema]
+        both = asked[step, True]
+        assert both[-2:] == ["pressure_unit", "poll_mode"] and asked[step, False] == both[:-2], asked
+    # It signs in without the two and leaves them as they are.
+    cf, flow = _flow()
+    flow._reauth_entry = entry = _Entry()
+    entry.data.update(country_code="GB", pressure_unit="bar", poll_mode="live")
+    cf.geely_api.cidpsso_send_otp = lambda *a, **k: {"code": 10000000}
+    _one_sign_in(cf, [[_vehicle()]])
+    res = asyncio.run(flow.async_step_user({"platform": "legacy", "email": EMAIL, "country_code": "GB"}))
+    assert res["step_id"] == "code", res
+    res = asyncio.run(flow.async_step_code({"code": "123456"}))
+    assert res["reason"] == "reauth_successful" and entry.data["cidpsso_token"] == "tok-1", res
+    assert [entry.data[k] for k in ("pressure_unit", "poll_mode")] == ["bar", "live"], entry.data
 
 
 # ------------------------------------------------------------- code step ---

@@ -311,6 +311,18 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return home
         return DEFAULT_COUNTRY_CODE
 
+    def _at_setup(self, unit: str, mode: str) -> dict[Any, Any]:
+        """The fields a form asks only while an entry is being made. One that
+        is there keeps its own unit and polling, and Configure is where they
+        change: asked in a re-authentication, they stood at the defaults or at
+        what the setup had been told, and what was chosen mostly went nowhere."""
+        if self._reauth_entry is not None:
+            return {}
+        return {
+            vol.Required(CONF_PRESSURE_UNIT, default=unit): vol.In(PRESSURE_UNITS),
+            vol.Required(CONF_POLL_MODE, default=mode): vol.In(POLL_MODES),
+        }
+
     # ---- Step 0: which backend? ----
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
@@ -421,8 +433,7 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_COUNTRY_CODE,
                     default=defaults.get(CONF_COUNTRY_CODE) or self._first_country(),
                 ): vol.In(COUNTRY_CHOICES),
-                vol.Required(CONF_PRESSURE_UNIT, default=self._pressure_unit): vol.In(PRESSURE_UNITS),
-                vol.Required(CONF_POLL_MODE, default=self._poll_mode): vol.In(POLL_MODES),
+                **self._at_setup(self._pressure_unit, self._poll_mode),
             }),
             errors=errors,
         )
@@ -959,10 +970,6 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             # owner made of it.
             defaults[CONF_COUNTRY_CODE] = (defaults.get(CONF_COUNTRY_CODE)
                                            or self._reauth_entry.data.get(CONF_COUNTRY_CODE, ""))
-            defaults[CONF_PRESSURE_UNIT] = self._reauth_entry.data.get(
-                CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT)
-            defaults[CONF_POLL_MODE] = self._reauth_entry.data.get(
-                CONF_POLL_MODE, DEFAULT_POLL_MODE)
             # An entry made without keeping the password signs in again every
             # two days: its owner said no once, and is not to clear the box
             # each time.
@@ -990,8 +997,8 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_COUNTRY_CODE,
                     default=defaults.get(CONF_COUNTRY_CODE) or self._first_country(),
                 ): vol.In(COUNTRY_CHOICES),
-                vol.Required(CONF_PRESSURE_UNIT, default=defaults.get(CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT)): vol.In(PRESSURE_UNITS),
-                vol.Required(CONF_POLL_MODE, default=defaults.get(CONF_POLL_MODE, DEFAULT_POLL_MODE)): vol.In(POLL_MODES),
+                **self._at_setup(defaults.get(CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT),
+                                 defaults.get(CONF_POLL_MODE, DEFAULT_POLL_MODE)),
             }),
             errors=errors,
             description_placeholders={"email": self._email or ""},
@@ -1160,10 +1167,8 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 CONF_DEVICE_ID, CONF_DEVICE_IDFA, CONF_DEVICE_IDFV, CONF_REGION,
             ):
                 new_data.pop(legacy_key, None)
-            # Persist what the form offered (the user may have changed them).
+            # Persist what the form offered (the user may have changed it).
             new_data[CONF_COUNTRY_CODE] = self._country_code
-            new_data[CONF_PRESSURE_UNIT] = self._pressure_unit
-            new_data[CONF_POLL_MODE] = self._poll_mode
             update: dict[str, Any] = {"data": new_data}
             if vin_changed:
                 # Re-pointed at a renumbered car: the unique id follows, or
