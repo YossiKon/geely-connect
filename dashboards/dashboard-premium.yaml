@@ -257,6 +257,7 @@ views:
           - type: map
             entities:
               - entity: device_tracker.my_geely_ex5_location
+                label_mode: icon
             theme_mode: auto
             auto_fit: true
             grid_options: {columns: 12, rows: 6}

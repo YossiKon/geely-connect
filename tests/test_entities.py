@@ -143,6 +143,14 @@ def test_the_climate_object_id_stays_climate_despite_the_display_name():
     assert entity._attr_name == "Remote Pre-Conditioning"
 
 
+def test_the_cars_place_is_drawn_as_a_car():
+    """Home Assistant's own icon of a tracker is a person."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    (entity,) = _build_all()["device_tracker"]
+    assert entity.icon == "mdi:car", entity.icon
+
+
 def _ids(**extra):
     """The ids Home Assistant gives what is built, less the car: `sensor.battery`."""
     from homeassistant.util import slugify

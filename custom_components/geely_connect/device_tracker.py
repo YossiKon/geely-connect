@@ -76,6 +76,8 @@ class GeelyTracker(CoordinatorEntity, TrackerEntity):
     _attr_has_entity_name = True
     # Don't put the tracker in the device's "Diagnostic" group.
     _attr_entity_category = None
+    # Home Assistant draws a tracker as a person: most are somebody's phone.
+    _attr_icon = "mdi:car"
 
     def __init__(self, coordinator, vin: str, device_name: str | None) -> None:
         super().__init__(coordinator)
