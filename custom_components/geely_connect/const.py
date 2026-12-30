@@ -94,6 +94,9 @@ CONF_USER_ID            = "user_id"
 CONF_ACCESS_TOKEN       = "access_token"
 CONF_REFRESH_TOKEN      = "refresh_token"
 CONF_SESSION_USER_ID    = "session_user_id"
+# What became of that session, by entry id (GeelyApi.session_trail). In
+# hass.data: every try at a setup that fails builds a new client.
+SESSION_TRAILS          = "geely_connect_session_trails"
 CONF_VIN                = "vin"
 CONF_DEVICE_ID          = "device_id"
 CONF_CERT_PATH          = "cert_path"

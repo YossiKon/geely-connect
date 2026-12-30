@@ -419,6 +419,8 @@ def test_a_broken_clock_cannot_take_the_interval_down():
 # ------------------------------------------------------------ setup harness ---
 
 class _FakeApi:
+    on_renewed = None
+
     def __init__(self, **kw):
         self.kw = kw
         self.calls = []
@@ -545,6 +547,7 @@ class _Hass:
         self.config_entries = _ConfigEntries()
         self.services = _Services()
         self.config = types.SimpleNamespace(path=lambda *p: os.path.join("/cfg", *p))
+        self.loop = types.SimpleNamespace(call_soon_threadsafe=lambda fn, *a: fn(*a))
 
     async def async_add_executor_job(self, fn, *a):
         return fn(*a)
@@ -634,8 +637,22 @@ def test_a_restart_hands_the_kept_session_pair_to_the_client():
     assert api.kw["session_user_id"] == "uid-kept"
 
 
+def _renews(api, queue):
+    """Have a client renew its session on each status read, with the next of
+    `queue`; None renews nothing."""
+    read = api.vehicle_status
+
+    def status():
+        session = queue.pop(0) if queue else None
+        if session is not None:
+            api.on_renewed(session)
+        return read()
+
+    api.vehicle_status = status
+
+
 def _session_writes(entry_extra, takes):
-    """Set up with a client that hands out `takes` one poll at a time, and
+    """Set up with a client that renews to `takes` one poll at a time, and
     collect the entry writes that follow."""
     m = _mod()
     queue = list(takes)
@@ -647,12 +664,11 @@ def _session_writes(entry_extra, takes):
         entry.data = data
 
     hass.config_entries.async_update_entry = _update
-
-    def _tweak(api):
-        api.take_renewed_jwt = lambda: queue.pop(0) if queue else None
+    entry = _entry(**entry_extra)
+    hass.config_entries.async_get_entry = lambda entry_id: entry
 
     ok, hass, entry, api, coord, _ = _setup(
-        m, hass=hass, entry=_entry(**entry_extra), api_tweak=_tweak)
+        m, hass=hass, entry=entry, api_tweak=lambda api: _renews(api, queue))
     assert ok is True
     return m, hass, entry, coord, writes
 
@@ -686,7 +702,154 @@ def test_a_session_renewed_by_a_poll_that_then_failed_is_still_kept():
     assert len(writes) == 1 and entry.data["access_token"] == "jwt-2"
 
 
-def _keepalive_setup(applies=True, keep=None, takes=()):
+def test_a_session_renewed_outside_a_poll_is_kept_too():
+    """A diagnostics report renews it, or a press the car refuses, and in
+    Manual no poll may follow for days: a restart then began with the old one,
+    which the server refuses. The word comes from the thread that renewed, and
+    the entry is Home Assistant's loop's to write."""
+    m, hass, entry, coord, writes = _session_writes(dict(_KEPT), [])
+    api, due = hass.data["geely_connect"]["e1"]["api"], []
+    hass.loop.call_soon_threadsafe = lambda fn, *a: due.append((fn, a))
+    api.on_renewed(("jwt-2", "rt-1", "uid-1"))
+    assert writes == [] and len(due) == 1, "written on the wrong thread"
+    # asyncio logs what it was given to call, arguments and all, if that fails.
+    assert "jwt-2" not in repr(due), due
+    for fn, a in due:
+        fn(*a)
+    assert len(writes) == 1 and entry.data["access_token"] == "jwt-2"
+
+    def closed(fn, *a):
+        raise RuntimeError("Event loop is closed")
+
+    hass.loop.call_soon_threadsafe = closed      # Home Assistant is stopping
+    api.on_renewed(("jwt-3", "rt-1", "uid-1"))
+    assert len(writes) == 1
+
+
+_KEPT = {"access_token": "jwt-1", "refresh_token": "rt-1", "session_user_id": "uid-1"}
+
+
+def test_whose_entry_a_renewed_session_goes_into():
+    """While a poll is out its entry can be removed, signed in again, reloaded
+    onto another client or just unloaded. The last keeps the session, as long
+    as no newer one is in it: the server takes the refresh token with the
+    newest JWT alone, and the next start would be refused with the old."""
+    def removed(hass, entry):
+        hass.config_entries.async_get_entry = lambda entry_id: None
+
+    def signed_in_again(hass, entry):
+        entry.data = {k: v for k, v in entry.data.items() if k not in _KEPT} | {"cidpsso_token": "tok-new"}
+
+    def on_another_client(hass, entry):
+        hass.data["geely_connect"]["e1"] = {"api": object()}
+
+    def unloaded(hass, entry):
+        hass.data["geely_connect"].pop("e1")
+
+    def unloaded_and_renewed_by_the_next(hass, entry):
+        unloaded(hass, entry)
+        entry.data = {**entry.data, "access_token": "jwt-9"}
+
+    for change, written in ((removed, False), (signed_in_again, False), (on_another_client, False),
+                            (unloaded, True), (unloaded_and_renewed_by_the_next, False)):
+        # Once with the session the setup began with, once with one it wrote.
+        for before in (0, 1):
+            m, hass, entry, coord, writes = _session_writes(dict(_KEPT), [None])
+            api = hass.data["geely_connect"]["e1"]["api"]
+            if before:
+                api.on_renewed(("jwt-1b", "rt-1", "uid-1"))
+            assert len(writes) == before
+            change(hass, entry)
+            api.on_renewed(("jwt-2", "rt-1", "uid-1"))
+            assert (entry.data.get("access_token") == "jwt-2") is written, (change.__name__, before)
+            assert len(writes) == before + int(written), (change.__name__, before)
+
+
+def test_the_client_of_a_setup_under_way_is_the_newest():
+    """On a reload the client before it can put a renewal of its own into the
+    entry after this setup has begun. This one's session came later all the
+    same, and the server takes no other."""
+    m, hass, entry = _mod(), _Hass(), _entry(**_KEPT)
+    hass.config_entries.async_update_entry = lambda entry, data=None, **kw: setattr(entry, "data", data)
+    hass.config_entries.async_get_entry = lambda entry_id: entry
+
+    def tweak(api):
+        def status():
+            entry.data = {**entry.data, "access_token": "jwt-of-the-last"}
+            api.on_renewed(("jwt-2", "rt-1", "uid-1"))
+            api.vehicle_status = read
+            return read()
+        read, api.vehicle_status = api.vehicle_status, status
+
+    ok, *_ = _setup(m, hass=hass, entry=entry, api_tweak=tweak)
+    assert ok is True and entry.data["access_token"] == "jwt-2"
+
+
+def test_a_session_kept_during_the_setup_does_not_swallow_the_next_change():
+    """The write marks itself for the update listener, which is registered
+    after the platforms: the owner's next option was not applied."""
+    m, hass, entry = _mod(), _Hass(), _entry(**_KEPT)
+    hass.config_entries.async_update_entry = lambda entry, data=None, **kw: setattr(entry, "data", data)
+    hass.config_entries.async_get_entry = lambda entry_id: entry
+    seen = []
+
+    async def forward(entry_, platforms):
+        bundle = hass.data["geely_connect"]["e1"]
+        bundle["api"].on_renewed(("jwt-2", "rt-1", "uid-1"))
+        seen.append(bundle.get("_skip_reload_once"))
+    hass.config_entries.async_forward_entry_setups = forward
+    ok, *_ = _setup(m, hass=hass, entry=entry)
+    assert ok is True and entry.data["access_token"] == "jwt-2" and seen == [True]
+    assert "_skip_reload_once" not in hass.data["geely_connect"]["e1"]
+
+
+def test_a_sign_in_during_a_setups_try_is_not_written_over():
+    """Nothing is stored yet while a setup is under way, and its owner can
+    sign in again meanwhile: the login token says whose session it is."""
+    m, hass, entry = _mod(), _Hass(), _entry(**_KEPT)
+    writes = []
+    hass.config_entries.async_update_entry = lambda entry, data=None, **kw: writes.append(data)
+    hass.config_entries.async_get_entry = lambda entry_id: entry
+
+    def tweak(api):
+        def status():
+            entry.data = {**entry.data, "cidpsso_token": "tok-new"}
+            api.on_renewed(("jwt-2", "rt-1", "uid-1"))
+            raise OSError("down")
+        api.vehicle_status = status
+
+    try:
+        _setup(m, hass=hass, entry=entry, api_tweak=tweak)
+    except Exception:  # noqa: BLE001 - Home Assistant's to retry
+        pass
+    assert writes == []
+
+
+def test_every_try_at_a_setup_hears_of_the_same_odd_answers():
+    """Home Assistant builds a new client for each try at a setup that fails.
+    What the last one saw of the server is handed on, or the while in which an
+    odd answer is no refusal never ended (#101); and it goes with the entry."""
+    m, hass = _mod(), _Hass()
+    seen = []
+
+    def down(api):
+        seen.append(api.kw["session_trail"])
+        api.kw["session_trail"].setdefault("odd_answers_since", 7)
+        api.status_results = [OSError("down")] * 9
+
+    for _ in range(2):
+        try:
+            _setup(m, hass=hass, entry=_entry(**_KEPT), api_tweak=down)
+        except Exception:  # noqa: BLE001
+            pass
+    assert len(seen) == 2 and seen[0] is seen[1] and seen[1] == {"odd_answers_since": 7}
+    other = _entry(**_KEPT)
+    other.entry_id = "e2"
+    _setup(m, hass=hass, entry=other, api_tweak=lambda api: seen.append(api.kw["session_trail"]))
+    assert seen[2] == {}, "another car's server is another matter"
+
+
+def _keepalive_setup(applies=True, keep=None, takes=(), poll_mode="normal", **entry_kw):
     """Set up with the timer helper recorded, not run. Returns the setup and
     what was scheduled: (hass, action, interval, name) per call."""
     m = _mod()
@@ -698,7 +861,8 @@ def _keepalive_setup(applies=True, keep=None, takes=()):
         entry.data = data
 
     hass.config_entries.async_update_entry = _update
-    entry = _entry()
+    entry = _entry(poll_mode=poll_mode)
+    vars(entry).update(entry_kw)
     entry.async_on_unload = unloads.append
     hass.config_entries.async_get_entry = (
         lambda entry_id: entry if entry_id == entry.entry_id else None)
@@ -711,11 +875,13 @@ def _keepalive_setup(applies=True, keep=None, takes=()):
             api.kept += 1
             if keep is not None:
                 keep(hass, api)
+            session = queue.pop(0) if queue else None
+            if session is not None:
+                api.on_renewed(session)
 
         if applies is not None:
             api.session_keepalive_applies = lambda: applies
         api.keep_session_alive = _keep
-        api.take_renewed_jwt = lambda: queue.pop(0) if queue else None
 
     def _track(hass_, action, interval, *, name=None):
         timers.append((hass_, action, interval, name))
@@ -731,9 +897,9 @@ def _keepalive_setup(applies=True, keep=None, takes=()):
 
 
 def test_the_session_keepalive_runs_while_a_refresh_token_is_held():
-    """Super Eco's 2 h cap and Manual mode would renew only after the session
+    """At Super Eco's 2 h cap the session would be renewed only once it had
     expired (#101): a gateway-only timer keeps it alive."""
-    s = _keepalive_setup(takes=[None, ("jwt-k", "rt-k", "uid-k")])
+    s = _keepalive_setup(takes=[("jwt-k", "rt-k", "uid-k")])
     assert len(s.timers) == 1
     hass_, action, interval, name = s.timers[0]
     assert hass_ is s.hass and interval.total_seconds() == 10 * 60
@@ -775,9 +941,20 @@ def test_no_keepalive_on_apac_or_the_geely_em_platform():
         assert s.timers == [], applies
 
 
+def test_who_asked_for_no_polling_gets_no_renewals_between_either():
+    """Manual asks nothing of the car or of Geely's server between two presses,
+    and Home Assistant has a switch of its own for it. What a renewal does to
+    the phone app's session has not been seen."""
+    assert _keepalive_setup(poll_mode="manual").timers == []
+    assert _keepalive_setup(pref_disable_polling=True).timers == []
+    for mode in ("super_eco", "eco", "normal", "live"):
+        assert len(_keepalive_setup(poll_mode=mode, pref_disable_polling=False).timers) == 1, mode
+
+
 def test_a_tick_for_an_entry_that_is_gone_writes_nothing():
-    """A tick waiting on its executor job while the entry is unloaded or
-    removed must not write into it; one that starts after does nothing."""
+    """A tick whose call is out while the entry is removed or set up again on
+    another client must not write into it. None starts later: the timer goes
+    with the entry's unload."""
     def removed(hass, api):
         hass.config_entries.async_get_entry = lambda entry_id: None
 
@@ -785,12 +962,9 @@ def test_a_tick_for_an_entry_that_is_gone_writes_nothing():
         hass.data["geely_connect"]["e1"]["api"] = object()
 
     for gone in (removed, replaced):
-        s = _keepalive_setup(keep=gone,
-                             takes=[None, ("jwt-k", "rt-k", "uid-k")])
+        s = _keepalive_setup(keep=gone, takes=[("jwt-k", "rt-k", "uid-k")])
         asyncio.run(s.timers[0][1](None))
         assert s.api.kept == 1 and s.writes == [], gone.__name__
-        asyncio.run(s.timers[0][1](None))
-        assert s.api.kept == 1, "no renewal for an entry that is gone"
 
 
 def test_a_failing_keepalive_never_escalates():
@@ -2444,6 +2618,19 @@ def test_silent_partial_deletion_and_missing_child_never_claim_success():
             rendered = warning.call_args[0][0] % warning.call_args[0][1:]
             assert "legacy material remains on disk" in rendered, rendered
             assert FAKE_VIN not in rendered, rendered
+
+
+def test_removal_forgets_what_the_cars_server_answered():
+    m, hass = _mod(), _Hass()
+    hass.data[m.SESSION_TRAILS] = {"e1": {"odd_answers_since": 7}, "e2": {}}
+    with _Patched(m, ir=_ir_module(), _keep_catalogue=_nothing, legacy_material_dirs=lambda *a, **k: []):
+        asyncio.run(m.async_remove_entry(hass, _entry()))
+        asyncio.run(m.async_remove_entry(_Hass(), _entry()))      # never read one
+    assert hass.data[m.SESSION_TRAILS] == {"e2": {}}
+
+
+async def _nothing(*args, **kwargs):
+    return None
 
 
 def test_removal_of_absent_key_directory_stays_quiet():
