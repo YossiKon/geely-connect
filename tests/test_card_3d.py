@@ -1766,6 +1766,34 @@ def test_a_double_tap_on_whole_car_presses_nothing():
     assert calls == [["switch", "toggle", "defrost"]], calls
 
 
+def test_a_late_frame_of_an_earlier_tap_opens_no_way():
+    """On a page slow enough, the frame the first of two changes had waited for
+    came after the second, which then counted as seen: a tap on the button that
+    had arrived under the finger went out. (A runner that slow showed it.)"""
+    def run(page, asked):
+        _open(page, cfg={"cooldown": 0})
+        return page.evaluate("""async () => {
+            const frames = [], real = window.requestAnimationFrame, rest = () => new Promise((ok) => setTimeout(ok, 600));
+            window.requestAnimationFrame = (fn) => frames.push(fn);
+            const draw = (list) => list.forEach((fn) => fn(performance.now()));
+            const swap = () => { it.card._select3("hood"); it.root().querySelector("[data-whole]").click(); };
+            const press = () => { it.root().querySelector('[data-act="defrost"]').click(); return it.calls.length; };
+            swap();
+            draw(frames.splice(0));
+            const late = frames.splice(0);
+            swap();
+            draw(late);
+            await rest();
+            const unseen = press();
+            for (let i = 0; i < 2; i++) draw(frames.splice(0));
+            await rest();
+            window.requestAnimationFrame = real;
+            return [unseen, press()];
+        }""")
+
+    assert _browse(run) == [0, 1]
+
+
 def test_a_question_cannot_be_answered_before_it_is_seen():
     """The half second counts from the frame that shows the question, not
     from the press that asked it - a page busy with something else draws it

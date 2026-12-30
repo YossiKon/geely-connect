@@ -2338,6 +2338,7 @@
         this._look3 = "";       // ...and the options the frame was written for
         this._moved3 = false;   // a pointer that turned the car is not a tap
         this._swapped3 = -1e9;  // when what a tap in the panel put there was seen
+        this._tap3 = null;      // ...and which tap that was
         this._more3 = false;    // the readings of no part, open or not
         this._sheet = null;     // the part whose actions are open, and what is being asked
         this._under = null;     // where the camera was before they opened
@@ -2657,8 +2658,11 @@
           const hit = ev.target.closest("[data-part],[data-zoom],[data-whole],[data-more]");
           if (!hit) return;
           if (hit.closest(".panel")) {
+            // By this tap's own frame: one that an earlier tap had waited for
+            // may come late, on a page this slow, and shows nothing of this.
+            const tap = this._tap3 = {};
             this._swapped3 = Infinity;
-            onceSeen(() => { this._swapped3 = performance.now(); });
+            onceSeen(() => { if (this._tap3 === tap) this._swapped3 = performance.now(); });
           }
           if (hit.dataset.part) this._select3(hit.dataset.part);
           else if (hit.dataset.more) { this._more3 = !this._more3; this._sig = ""; this._safeRender(); }
