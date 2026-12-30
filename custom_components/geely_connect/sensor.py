@@ -226,11 +226,10 @@ SENSOR_SPECS: tuple[tuple, ...] = (
     ("range",               "Electric Range",       (*_EV,    "distanceToEmptyOnBatteryOnly"),         UnitOfLength.KILOMETERS,          SensorDeviceClass.DISTANCE,    "int",   None),
     ("total_mileage",       "Total Mileage",        (*_MAINT, "odometer"),                             UnitOfLength.KILOMETERS,          SensorDeviceClass.DISTANCE,    "float", None),
     ("interior_temp",       "Interior Temperature", (*_CLIM,  "interiorTemp"),                         UnitOfTemperature.CELSIUS,        SensorDeviceClass.TEMPERATURE, "float", None),
-    # Promoted from full exposure (#43). The only candidate on that list
-    # needing no decode: a plain percentage, read 52 on one real EX5 and 27
-    # on another, both plausible cabin values. Its neighbour
-    # `interiorPM25Level` reads 0 on both, which cannot be told apart from
-    # "not fitted", so it stays a raw diagnostic until a car shows it moving.
+    # Promoted from full exposure (#43), as a plain percentage. It is one on
+    # some backends only: see _humidity. Its neighbour `interiorPM25Level`
+    # reads 0 on every car seen, which cannot be told apart from "not fitted",
+    # so it stays a raw diagnostic until a car shows it moving.
     ("cabin_humidity",      "Cabin Humidity",       (*_POLL,  "relHumSts"),                            PERCENTAGE,                       SensorDeviceClass.HUMIDITY,    "float", None),
     ("exterior_temp",       "Exterior Temperature", (*_CLIM,  "exteriorTemp"),                         UnitOfTemperature.CELSIUS,        SensorDeviceClass.TEMPERATURE, "float", None),
     ("speed",               "Speed",                (*_BASIC, "speed"),                                UnitOfSpeed.KILOMETERS_PER_HOUR,  SensorDeviceClass.SPEED,       "float", None),
@@ -343,6 +342,20 @@ def _coerce(v: Any, kind: str, value_map: dict | None = None) -> Any:
     except (TypeError, ValueError):
         return None
     return v
+
+
+def _humidity(raw: Any, value: float) -> float | None:
+    """The cabin's relative humidity in percent, or None for no such reading.
+
+    By all that has been posted the car measures it in half percents. The APAC
+    and North American backends send percent with a decimal, and in the twelve
+    readings from seven cars it is .0 or .5: "44.0", "71.5". The European one
+    sends the count itself, a whole number: "108" and "130" from a Starray,
+    whose model reads "58.5" in Australia, and up to "160" from an EX5 (#136).
+    Read as percent, that was twice the air's, and unknown above 100.
+    """
+    percent = value if "." in str(raw) else value / 2
+    return percent if 0 <= percent <= 100 else None
 
 
 # What an EX2 Max with 10,798 km on the clock sends as its lifetime average,
@@ -732,14 +745,8 @@ class GeelySensor(CoordinatorEntity, _AutoPrecision):
         if (self._placeholder is not None and type(val) is type(self._placeholder)
                 and val == self._placeholder):
             return None
-        # Relative humidity cannot pass 100 %. Over ten days one EX5 sent
-        # `relHumSts` mostly between 142 and 160, and 112, beside plausible
-        # readings of 58 and 68 (#136). What that car's number means is not
-        # known yet, so a reading outside 0-100 is unknown rather than a graph
-        # of impossible air.
-        if (self._key == "cabin_humidity" and isinstance(val, float)
-                and not 0 <= val <= 100):
-            return None
+        if self._key == "cabin_humidity" and isinstance(val, float):
+            return _humidity(v, val)
         if self._key == "avg_consumption":
             return _average_consumption(self.coordinator.data or {})
         # A trip's 0 is real - a hybrid on fuel, a trip that has just begun -

@@ -903,22 +903,25 @@ def _humidity(value):
                               pressure_unit="psi")
 
 
-def test_cabin_humidity_past_100_percent_is_unknown():
-    """Over ten days one EX5 sent `relHumSts` mostly between 142 and 160, and
-    112, beside plausible 58 and 68 (#136). Relative humidity cannot pass
-    100 %, and what that car's number means is not known yet, so such a
-    reading is unknown rather than a graph of impossible air - and so is one
-    below zero, or one that is not a number at all. The two readings the
-    sensor was promoted on (#43), 52 and 27, still pass, and so do both ends
-    of the scale, which this change leaves as they were."""
+def test_cabin_humidity_is_percent_on_every_backend():
+    """The European backend sends the car's own count of half percents, a whole
+    number, and the others percent with a decimal. Over ten days an Israeli
+    EX5 sent mostly 142 to 160, and 112, 58 and 68 (#136); a Romanian Starray
+    108 and 130 around one warming (#140), where an Australian one sends
+    58.5."""
     if not have_homeassistant():
         skip("homeassistant not installed")
-    for raw in ("112", "142", "160", 100.5, "-1", "nan", "inf", "-inf"):
-        assert _humidity(raw).native_value is None, raw
-    for raw, want in (("52", 52.0), ("27", 27.0), (58, 58.0), ("68", 68.0),
-                      ("0", 0.0), ("100", 100.0)):
+    for raw, want in (("112", 56.0), ("142", 71.0), ("160", 80.0), ("58", 29.0), ("108", 54.0), ("25", 12.5),
+                      (130, 65.0), ("0", 0.0), ("200", 100.0),
+                      ("58.5", 58.5), ("44.0", 44.0), ("12.5", 12.5), (62.5, 62.5), ("0.0", 0.0), ("100.0", 100.0)):
         assert _humidity(raw).native_value == want, raw
-    assert _humidity(None).native_value is None
+
+
+def test_a_humidity_no_air_can_have_is_unknown():
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    for raw in ("201", "255", "100.5", 100.5, "-1", "-0.5", "nan", "inf", "-inf", "", None):
+        assert _humidity(raw).native_value is None, raw
 
 
 # --------------------------- #24: exteriorTempValidity ----------------------
