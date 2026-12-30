@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Integração não oficial da comunidade - não afiliada à Geely. Escolha a plataforma que sua conta utiliza (padrão: a plataforma existente da Geely, e-mail + código). Contas na nova plataforma do aplicativo Geely EM (e-mail + senha, experimental) devem escolher essa opção - conclua primeiro a configuração do aplicativo no seu celular.\n\nO modo de atualização (polling) define a frequência com que o carro é contatado. A Geely permite apenas uma sessão por conta, portanto, cada atualização desconecta brevemente o aplicativo do celular - escolha Manual se isso for um incômodo.",
+        "description": "Integração não oficial da comunidade - não afiliada à Geely. Escolha a plataforma que sua conta utiliza (padrão: a plataforma existente da Geely, e-mail + código). Contas na nova plataforma do aplicativo Geely EM (e-mail + senha, experimental) devem escolher essa opção - conclua primeiro a configuração do aplicativo no seu celular.",
         "data": {
           "platform": "Plataforma",
           "email": "E-mail",
           "country_code": "País",
           "pressure_unit": "Unidade de pressão dos pneus",
           "poll_mode": "Modo de atualização (Polling)"
+        },
+        "data_description": {
+          "poll_mode": "O modo de atualização (polling) define a frequência com que o carro é contatado. A Geely permite apenas uma sessão por conta, portanto, cada atualização desconecta brevemente o aplicativo do celular - escolha Manual se isso for um incômodo."
         }
       },
       "code": {

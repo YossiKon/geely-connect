@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Nezvanična integracija zajednice - nije povezana sa kompanijom Geely. Izaberite platformu koju koristi vaš nalog (podrazumevano: postojeća Geely platforma, e-pošta + kôd). Ako je vaš nalog na novoj platformi Geely EM aplikacije (e-pošta + lozinka, eksperimentalna), izaberite tu opciju umesto podrazumevane - prvo dovršite podešavanje aplikacije na telefonu.\n\nRežim osvežavanja podataka određuje koliko često integracija kontaktira vozilo. Geely dozvoljava samo jednu sesiju po nalogu, pa svako osvežavanje podataka nakratko odjavljuje aplikaciju na telefonu - ako vam to smeta, izaberite režim Manual.",
+        "description": "Nezvanična integracija zajednice - nije povezana sa kompanijom Geely. Izaberite platformu koju koristi vaš nalog (podrazumevano: postojeća Geely platforma, e-pošta + kôd). Ako je vaš nalog na novoj platformi Geely EM aplikacije (e-pošta + lozinka, eksperimentalna), izaberite tu opciju umesto podrazumevane - prvo dovršite podešavanje aplikacije na telefonu.",
         "data": {
           "platform": "Platforma",
           "email": "E-pošta",
           "country_code": "Država",
           "pressure_unit": "Jedinica pritiska u gumama",
           "poll_mode": "Režim osvežavanja podataka"
+        },
+        "data_description": {
+          "poll_mode": "Režim osvežavanja podataka određuje koliko često integracija kontaktira vozilo. Geely dozvoljava samo jednu sesiju po nalogu, pa svako osvežavanje podataka nakratko odjavljuje aplikaciju na telefonu - ako vam to smeta, izaberite režim Manual."
         }
       },
       "code": {

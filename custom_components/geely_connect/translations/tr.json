@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Resmi olmayan topluluk entegrasyonu - Geely şirketiyle bağlantılı değildir. Hesabınızın kullandığı sunucuyu seçin (varsayılan: mevcut Geely sunucusu, e-posta + kod). Hesabınız yeni Geely EM uygulamasının platformundaysa (e-posta + şifre, deneysel) bunun yerine ilgili seçeneği seçin - önce telefonunuzda bu uygulamadaki kurulumu tamamlayın.\n\nSorgulama modu, araçla ne sıklıkta iletişim kurulacağını belirler. Geely, hesap başına tek bir oturuma izin verir; bu nedenle her sorgulama, telefondaki Geely uygulamasının oturumunu kısa süreliğine kapatır - bu sizi rahatsız ediyorsa Manual seçeneğini seçin.",
+        "description": "Resmi olmayan topluluk entegrasyonu - Geely şirketiyle bağlantılı değildir. Hesabınızın kullandığı sunucuyu seçin (varsayılan: mevcut Geely sunucusu, e-posta + kod). Hesabınız yeni Geely EM uygulamasının platformundaysa (e-posta + şifre, deneysel) bunun yerine ilgili seçeneği seçin - önce telefonunuzda bu uygulamadaki kurulumu tamamlayın.",
         "data": {
           "platform": "Platform",
           "email": "E-posta",
           "country_code": "Ülke",
           "pressure_unit": "Lastik basıncı birimi",
           "poll_mode": "Sorgulama modu"
+        },
+        "data_description": {
+          "poll_mode": "Sorgulama modu, araçla ne sıklıkta iletişim kurulacağını belirler. Geely, hesap başına tek bir oturuma izin verir; bu nedenle her sorgulama, telefondaki Geely uygulamasının oturumunu kısa süreliğine kapatır - bu sizi rahatsız ediyorsa Manual seçeneğini seçin."
         }
       },
       "code": {

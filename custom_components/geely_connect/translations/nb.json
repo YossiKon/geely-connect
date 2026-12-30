@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Uoffisiell integrasjon laget av fellesskapet - ikke tilknyttet Geely. Velg serveren som kontoen din bruker (standard: den eksisterende Geely-serveren, e-post + kode). Hvis kontoen din ligger på plattformen til den nye Geely EM-appen (e-post + passord, eksperimentell), velger du det alternativet i stedet - fullfør først oppsettet av appen på telefonen din.\n\nOppdateringsmodusen bestemmer hvor ofte bilen kontaktes. Geely tillater bare én økt per konto, så hver gang dataene oppdateres, logges du ut av Geely-appen på telefonen et kort øyeblikk - velg Manual hvis det plager deg.",
+        "description": "Uoffisiell integrasjon laget av fellesskapet - ikke tilknyttet Geely. Velg serveren som kontoen din bruker (standard: den eksisterende Geely-serveren, e-post + kode). Hvis kontoen din ligger på plattformen til den nye Geely EM-appen (e-post + passord, eksperimentell), velger du det alternativet i stedet - fullfør først oppsettet av appen på telefonen din.",
         "data": {
           "platform": "Plattform",
           "email": "E-post",
           "country_code": "Land",
           "pressure_unit": "Måleenhet for dekktrykk",
           "poll_mode": "Oppdateringsmodus"
+        },
+        "data_description": {
+          "poll_mode": "Oppdateringsmodusen bestemmer hvor ofte bilen kontaktes. Geely tillater bare én økt per konto, så hver gang dataene oppdateres, logges du ut av Geely-appen på telefonen et kort øyeblikk - velg Manual hvis det plager deg."
         }
       },
       "code": {

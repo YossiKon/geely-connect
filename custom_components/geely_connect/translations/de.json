@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Inoffizielle Community-Integration - steht in keiner Verbindung zu Geely. Wähle das Backend, das dein Konto verwendet (Standard: das bestehende Geely-Backend, E-Mail + Code). Wenn dein Konto auf der Plattform der neuen Geely EM-App liegt (E-Mail + Passwort, experimentell), wähle stattdessen diese Option - schließe zuerst die Einrichtung der App auf deinem Smartphone ab.\n\nDer Abfragemodus bestimmt, wie oft das Auto kontaktiert wird. Geely erlaubt nur eine Sitzung pro Konto, daher wird die Geely-App auf deinem Smartphone bei jeder Abfrage kurz abgemeldet - wähle Manual, wenn dich das stört.",
+        "description": "Inoffizielle Community-Integration - steht in keiner Verbindung zu Geely. Wähle das Backend, das dein Konto verwendet (Standard: das bestehende Geely-Backend, E-Mail + Code). Wenn dein Konto auf der Plattform der neuen Geely EM-App liegt (E-Mail + Passwort, experimentell), wähle stattdessen diese Option - schließe zuerst die Einrichtung der App auf deinem Smartphone ab.",
         "data": {
           "platform": "Plattform",
           "email": "E-Mail",
           "country_code": "Land",
           "pressure_unit": "Maßeinheit für den Reifendruck",
           "poll_mode": "Abfragemodus"
+        },
+        "data_description": {
+          "poll_mode": "Der Abfragemodus bestimmt, wie oft das Auto kontaktiert wird. Geely erlaubt nur eine Sitzung pro Konto, daher wird die Geely-App auf deinem Smartphone bei jeder Abfrage kurz abgemeldet - wähle Manual, wenn dich das stört."
         }
       },
       "code": {

@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Neuradna integracija skupnosti - ni povezana s podjetjem Geely. Izberite platformo, ki jo uporablja vaš račun (privzeto: obstoječa platforma Geely, e-pošta + koda). Če je vaš račun na novi platformi aplikacije Geely EM (e-pošta + geslo, eksperimentalna), izberite to možnost namesto privzete - najprej dokončajte nastavitev aplikacije v telefonu.\n\nNačin osveževanja podatkov določa, kako pogosto se integracija povezuje z vozilom. Geely dovoljuje samo eno sejo na račun, zato vsaka osvežitev podatkov za kratek čas odjavi aplikacijo v telefonu - če vas to moti, izberite način Manual.",
+        "description": "Neuradna integracija skupnosti - ni povezana s podjetjem Geely. Izberite platformo, ki jo uporablja vaš račun (privzeto: obstoječa platforma Geely, e-pošta + koda). Če je vaš račun na novi platformi aplikacije Geely EM (e-pošta + geslo, eksperimentalna), izberite to možnost namesto privzete - najprej dokončajte nastavitev aplikacije v telefonu.",
         "data": {
           "platform": "Platforma",
           "email": "E-poštni naslov",
           "country_code": "Država",
           "pressure_unit": "Enota tlaka v pnevmatikah",
           "poll_mode": "Način osveževanja podatkov"
+        },
+        "data_description": {
+          "poll_mode": "Način osveževanja podatkov določa, kako pogosto se integracija povezuje z vozilom. Geely dovoljuje samo eno sejo na račun, zato vsaka osvežitev podatkov za kratek čas odjavi aplikacijo v telefonu - če vas to moti, izberite način Manual."
         }
       },
       "code": {

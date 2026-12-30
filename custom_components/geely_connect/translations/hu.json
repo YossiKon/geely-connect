@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Nem hivatalos, közösségi integráció - a Geelytől független. Válassza ki azt a szervert, amelyet a fiókja használ (alapértelmezés: a Geely meglévő szervere, e-mail + kód). Ha a fiókja az új Geely EM alkalmazás platformján található (e-mail + jelszó, kísérleti), akkor azt a lehetőséget válassza helyette - előbb fejezze be az alkalmazás beállítását a telefonján.\n\nA lekérdezési mód határozza meg, milyen gyakran történik kapcsolatfelvétel az autóval. A Geely fiókonként csak egy munkamenetet engedélyez, ezért minden lekérdezés rövid időre kijelentkezteti önt a telefonján lévő Geely alkalmazásból - ha ez zavarja, válassza a Manual módot.",
+        "description": "Nem hivatalos, közösségi integráció - a Geelytől független. Válassza ki azt a szervert, amelyet a fiókja használ (alapértelmezés: a Geely meglévő szervere, e-mail + kód). Ha a fiókja az új Geely EM alkalmazás platformján található (e-mail + jelszó, kísérleti), akkor azt a lehetőséget válassza helyette - előbb fejezze be az alkalmazás beállítását a telefonján.",
         "data": {
           "platform": "Platform",
           "email": "E-mail",
           "country_code": "Ország",
           "pressure_unit": "Abroncsnyomás mértékegysége",
           "poll_mode": "Lekérdezési mód"
+        },
+        "data_description": {
+          "poll_mode": "A lekérdezési mód határozza meg, milyen gyakran történik kapcsolatfelvétel az autóval. A Geely fiókonként csak egy munkamenetet engedélyez, ezért minden lekérdezés rövid időre kijelentkezteti önt a telefonján lévő Geely alkalmazásból - ha ez zavarja, válassza a Manual módot."
         }
       },
       "code": {

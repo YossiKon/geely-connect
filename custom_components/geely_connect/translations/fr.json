@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Intégration communautaire non officielle - sans lien avec Geely. Choisissez le backend utilisé par votre compte (par défaut : le backend Geely existant, e-mail + code). Pour un compte sur la plateforme Geely EM de la nouvelle application (e-mail + mot de passe, expérimental), choisissez l'autre option - terminez d'abord la configuration de l'application sur votre téléphone.\n\nLe mode d'interrogation détermine la fréquence de contact avec le véhicule. Geely n'autorise qu'une session par compte, donc chaque interrogation déconnecte brièvement l'application mobile - choisissez Manual si cela vous gêne.",
+        "description": "Intégration communautaire non officielle - sans lien avec Geely. Choisissez le backend utilisé par votre compte (par défaut : le backend Geely existant, e-mail + code). Pour un compte sur la plateforme Geely EM de la nouvelle application (e-mail + mot de passe, expérimental), choisissez l'autre option - terminez d'abord la configuration de l'application sur votre téléphone.",
         "data": {
           "platform": "Plateforme",
           "email": "Email",
           "country_code": "Pays",
           "pressure_unit": "Unité de pression des pneus",
           "poll_mode": "Mode d'interrogation"
+        },
+        "data_description": {
+          "poll_mode": "Le mode d'interrogation détermine la fréquence de contact avec le véhicule. Geely n'autorise qu'une session par compte, donc chaque interrogation déconnecte brièvement l'application mobile - choisissez Manual si cela vous gêne."
         }
       },
       "code": {

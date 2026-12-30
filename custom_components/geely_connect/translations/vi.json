@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Bộ tích hợp không chính thức của cộng đồng - không có liên kết với hãng Geely. Chọn máy chủ mà tài khoản của bạn sử dụng (mặc định: máy chủ Geely hiện có, email + mã). Nếu tài khoản của bạn ở trên nền tảng của ứng dụng Geely EM mới (email + mật khẩu, thử nghiệm), hãy chọn tùy chọn đó thay cho mặc định - trước tiên, hãy hoàn tất thiết lập trong ứng dụng đó trên điện thoại của bạn.\n\nChế độ lấy dữ liệu quyết định tần suất kết nối với xe. Geely chỉ cho phép một phiên đăng nhập cho mỗi tài khoản, nên mỗi lần lấy dữ liệu sẽ khiến ứng dụng Geely trên điện thoại bị đăng xuất trong chốc lát - hãy chọn Manual nếu điều đó làm phiền bạn.",
+        "description": "Bộ tích hợp không chính thức của cộng đồng - không có liên kết với hãng Geely. Chọn máy chủ mà tài khoản của bạn sử dụng (mặc định: máy chủ Geely hiện có, email + mã). Nếu tài khoản của bạn ở trên nền tảng của ứng dụng Geely EM mới (email + mật khẩu, thử nghiệm), hãy chọn tùy chọn đó thay cho mặc định - trước tiên, hãy hoàn tất thiết lập trong ứng dụng đó trên điện thoại của bạn.",
         "data": {
           "platform": "Nền tảng",
           "email": "Email",
           "country_code": "Quốc gia",
           "pressure_unit": "Đơn vị áp suất lốp",
           "poll_mode": "Chế độ lấy dữ liệu"
+        },
+        "data_description": {
+          "poll_mode": "Chế độ lấy dữ liệu quyết định tần suất kết nối với xe. Geely chỉ cho phép một phiên đăng nhập cho mỗi tài khoản, nên mỗi lần lấy dữ liệu sẽ khiến ứng dụng Geely trên điện thoại bị đăng xuất trong chốc lát - hãy chọn Manual nếu điều đó làm phiền bạn."
         }
       },
       "code": {

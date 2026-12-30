@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Epävirallinen yhteisön tekemä integraatio - ei sidoksissa Geelyyn. Valitse palvelin, jota tilisi käyttää (oletus: Geelyn nykyinen palvelin, sähköposti + koodi). Jos tilisi on uuden Geely EM -sovelluksen alustalla (sähköposti + salasana, kokeellinen), valitse sen sijaan kyseinen vaihtoehto - suorita ensin sovelluksen käyttöönotto loppuun puhelimessasi.\n\nTietojen päivitystapa määrää, kuinka usein autoon otetaan yhteyttä. Geely sallii vain yhden istunnon tiliä kohden, joten jokainen tietojen päivitys kirjaa sinut hetkeksi ulos puhelimesi Geely-sovelluksesta - valitse Manual, jos se häiritsee sinua.",
+        "description": "Epävirallinen yhteisön tekemä integraatio - ei sidoksissa Geelyyn. Valitse palvelin, jota tilisi käyttää (oletus: Geelyn nykyinen palvelin, sähköposti + koodi). Jos tilisi on uuden Geely EM -sovelluksen alustalla (sähköposti + salasana, kokeellinen), valitse sen sijaan kyseinen vaihtoehto - suorita ensin sovelluksen käyttöönotto loppuun puhelimessasi.",
         "data": {
           "platform": "Alusta",
           "email": "Sähköposti",
           "country_code": "Maa",
           "pressure_unit": "Rengaspaineen yksikkö",
           "poll_mode": "Tietojen päivitystapa"
+        },
+        "data_description": {
+          "poll_mode": "Tietojen päivitystapa määrää, kuinka usein autoon otetaan yhteyttä. Geely sallii vain yhden istunnon tiliä kohden, joten jokainen tietojen päivitys kirjaa sinut hetkeksi ulos puhelimesi Geely-sovelluksesta - valitse Manual, jos se häiritsee sinua."
         }
       },
       "code": {

@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Nieoficjalna integracja społecznościowa - niepowiązana z firmą Geely. Wybierz platformę, z której korzysta Twoje konto (domyślnie: dotychczasowa platforma Geely, e-mail + kod). Jeśli Twoje konto jest na nowej platformie aplikacji Geely EM (e-mail + hasło, eksperymentalna), wybierz tę opcję zamiast domyślnej - najpierw dokończ konfigurację aplikacji na telefonie.\n\nTryb odświeżania danych decyduje o tym, jak często integracja łączy się z autem. Geely dopuszcza tylko jedną sesję na konto, więc każde odświeżenie danych na chwilę wylogowuje aplikację na telefonie - jeśli Ci to przeszkadza, wybierz tryb Manual.",
+        "description": "Nieoficjalna integracja społecznościowa - niepowiązana z firmą Geely. Wybierz platformę, z której korzysta Twoje konto (domyślnie: dotychczasowa platforma Geely, e-mail + kod). Jeśli Twoje konto jest na nowej platformie aplikacji Geely EM (e-mail + hasło, eksperymentalna), wybierz tę opcję zamiast domyślnej - najpierw dokończ konfigurację aplikacji na telefonie.",
         "data": {
           "platform": "Platforma",
           "email": "Adres e-mail",
           "country_code": "Kraj",
           "pressure_unit": "Jednostka ciśnienia w oponach",
           "poll_mode": "Tryb odświeżania danych"
+        },
+        "data_description": {
+          "poll_mode": "Tryb odświeżania danych decyduje o tym, jak często integracja łączy się z autem. Geely dopuszcza tylko jedną sesję na konto, więc każde odświeżenie danych na chwilę wylogowuje aplikację na telefonie - jeśli Ci to przeszkadza, wybierz tryb Manual."
         }
       },
       "code": {

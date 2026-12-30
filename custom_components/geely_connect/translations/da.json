@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Uofficiel community-integration - uden tilknytning til Geely. Vælg den backend, din konto bruger (standard: den eksisterende Geely-backend, e-mail + engangskode). Hvis din konto ligger på den nye Geely EM-apps platform (e-mail + adgangskode, eksperimentel), skal du vælge den mulighed i stedet - gør først opsætningen af appen færdig på din telefon.\n\nTilstanden for datahentning bestemmer, hvor ofte bilen kontaktes. Geely tillader kun én session pr. konto, så Geely-appen på telefonen bliver kortvarigt logget ud, hver gang der hentes data - vælg Manual, hvis det generer dig.",
+        "description": "Uofficiel community-integration - uden tilknytning til Geely. Vælg den backend, din konto bruger (standard: den eksisterende Geely-backend, e-mail + engangskode). Hvis din konto ligger på den nye Geely EM-apps platform (e-mail + adgangskode, eksperimentel), skal du vælge den mulighed i stedet - gør først opsætningen af appen færdig på din telefon.",
         "data": {
           "platform": "Platform",
           "email": "E-mail",
           "country_code": "Land",
           "pressure_unit": "Måleenhed for dæktryk",
           "poll_mode": "Tilstand for datahentning"
+        },
+        "data_description": {
+          "poll_mode": "Tilstanden for datahentning bestemmer, hvor ofte bilen kontaktes. Geely tillader kun én session pr. konto, så Geely-appen på telefonen bliver kortvarigt logget ud, hver gang der hentes data - vælg Manual, hvis det generer dig."
         }
       },
       "code": {

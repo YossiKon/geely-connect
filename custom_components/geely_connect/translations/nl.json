@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Onofficiële community-integratie - niet verbonden aan Geely. Kies de backend die je account gebruikt (standaard: de bestaande Geely-backend, e-mail + code). Staat je account op het platform van de nieuwe Geely EM-app (e-mail + wachtwoord, experimenteel), kies dan in plaats daarvan die optie - rond eerst de configuratie van de app op je telefoon af.\n\nDe modus voor het ophalen van gegevens bepaalt hoe vaak de auto wordt benaderd. Geely staat maar één sessie per account toe, dus telkens als er gegevens worden opgehaald, wordt de Geely-app op je telefoon even uitgelogd - kies Manual als dat je stoort.",
+        "description": "Onofficiële community-integratie - niet verbonden aan Geely. Kies de backend die je account gebruikt (standaard: de bestaande Geely-backend, e-mail + code). Staat je account op het platform van de nieuwe Geely EM-app (e-mail + wachtwoord, experimenteel), kies dan in plaats daarvan die optie - rond eerst de configuratie van de app op je telefoon af.",
         "data": {
           "platform": "Platform",
           "email": "E-mail",
           "country_code": "Land",
           "pressure_unit": "Eenheid voor bandenspanning",
           "poll_mode": "Modus voor het ophalen van gegevens"
+        },
+        "data_description": {
+          "poll_mode": "De modus voor het ophalen van gegevens bepaalt hoe vaak de auto wordt benaderd. Geely staat maar één sessie per account toe, dus telkens als er gegevens worden opgehaald, wordt de Geely-app op je telefoon even uitgelogd - kies Manual als dat je stoort."
         }
       },
       "code": {

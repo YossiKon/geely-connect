@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Integrare neoficială, realizată de comunitate - fără legătură cu Geely. Alegeți serverul pe care îl folosește contul dumneavoastră (implicit: serverul Geely existent, e-mail + cod). Dacă aveți contul pe platforma noii aplicații Geely EM (e-mail + parolă, experimental), alegeți în schimb acea opțiune - finalizați mai întâi configurarea aplicației pe telefon.\n\nModul de actualizare a datelor stabilește cât de des este contactată mașina. Geely permite o singură sesiune pentru fiecare cont, așa că fiecare actualizare vă deconectează pentru scurt timp din aplicația Geely de pe telefon - alegeți Manual dacă acest lucru vă deranjează.",
+        "description": "Integrare neoficială, realizată de comunitate - fără legătură cu Geely. Alegeți serverul pe care îl folosește contul dumneavoastră (implicit: serverul Geely existent, e-mail + cod). Dacă aveți contul pe platforma noii aplicații Geely EM (e-mail + parolă, experimental), alegeți în schimb acea opțiune - finalizați mai întâi configurarea aplicației pe telefon.",
         "data": {
           "platform": "Platformă",
           "email": "E-mail",
           "country_code": "Țară",
           "pressure_unit": "Unitate de măsură a presiunii în anvelope",
           "poll_mode": "Mod de actualizare a datelor"
+        },
+        "data_description": {
+          "poll_mode": "Modul de actualizare a datelor stabilește cât de des este contactată mașina. Geely permite o singură sesiune pentru fiecare cont, așa că fiecare actualizare vă deconectează pentru scurt timp din aplicația Geely de pe telefon - alegeți Manual dacă acest lucru vă deranjează."
         }
       },
       "code": {

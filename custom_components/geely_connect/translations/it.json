@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Integrazione non ufficiale della comunità - non affiliata a Geely. Scegli il backend usato dal tuo account (predefinito: il backend Geely esistente, email + codice). Se il tuo account si trova sulla piattaforma della nuova app Geely EM (email + password, sperimentale), scegli invece quell'opzione - completa prima la configurazione dell'app sul tuo telefono.\n\nLa modalità di aggiornamento dei dati stabilisce ogni quanto viene contattata l'auto. Geely consente una sola sessione per account, quindi ogni aggiornamento disconnette per un momento l'app Geely sul telefono - scegli Manual se questo ti dà fastidio.",
+        "description": "Integrazione non ufficiale della comunità - non affiliata a Geely. Scegli il backend usato dal tuo account (predefinito: il backend Geely esistente, email + codice). Se il tuo account si trova sulla piattaforma della nuova app Geely EM (email + password, sperimentale), scegli invece quell'opzione - completa prima la configurazione dell'app sul tuo telefono.",
         "data": {
           "platform": "Piattaforma",
           "email": "Email",
           "country_code": "Nazione",
           "pressure_unit": "Unità di pressione degli pneumatici",
           "poll_mode": "Modalità di aggiornamento dei dati"
+        },
+        "data_description": {
+          "poll_mode": "La modalità di aggiornamento dei dati stabilisce ogni quanto viene contattata l'auto. Geely consente una sola sessione per account, quindi ogni aggiornamento disconnette per un momento l'app Geely sul telefono - scegli Manual se questo ti dà fastidio."
         }
       },
       "code": {

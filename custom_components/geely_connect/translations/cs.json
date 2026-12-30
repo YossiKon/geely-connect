@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Neoficiální komunitní integrace - není spojena se společností Geely. Vyberte platformu, kterou používá váš účet (výchozí: stávající platforma Geely, e-mail + kód). Pokud je váš účet na nové platformě aplikace Geely EM (e-mail + heslo, experimentální), vyberte tuto možnost místo výchozí - nejprve dokončete nastavení aplikace v telefonu.\n\nRežim načítání dat určuje, jak často se integrace spojuje s autem. Geely povoluje jen jednu relaci na účet, takže každé načtení dat na chvíli odhlásí aplikaci v telefonu - pokud vám to vadí, vyberte režim Manual.",
+        "description": "Neoficiální komunitní integrace - není spojena se společností Geely. Vyberte platformu, kterou používá váš účet (výchozí: stávající platforma Geely, e-mail + kód). Pokud je váš účet na nové platformě aplikace Geely EM (e-mail + heslo, experimentální), vyberte tuto možnost místo výchozí - nejprve dokončete nastavení aplikace v telefonu.",
         "data": {
           "platform": "Platforma",
           "email": "E-mail",
           "country_code": "Země",
           "pressure_unit": "Jednotka tlaku v pneumatikách",
           "poll_mode": "Režim načítání dat"
+        },
+        "data_description": {
+          "poll_mode": "Režim načítání dat určuje, jak často se integrace spojuje s autem. Geely povoluje jen jednu relaci na účet, takže každé načtení dat na chvíli odhlásí aplikaci v telefonu - pokud vám to vadí, vyberte režim Manual."
         }
       },
       "code": {

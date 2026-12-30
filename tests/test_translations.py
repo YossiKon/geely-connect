@@ -147,6 +147,14 @@ def test_what_stands_in_english_on_the_screen_is_named_so():
             assert text.count("\n\n") == english[key].count("\n\n"), (name, key)
 
 
+def test_the_polling_mode_is_explained_under_its_field():
+    """Above the form it was read in a re-authentication as well, whose form has
+    no such field: "pick Manual if that bothers you"."""
+    for name, table in _tables().items():
+        assert "Manual" not in table["config.step.user.description"], name
+        assert "Manual" in table["config.step.user.data_description.poll_mode"], name
+
+
 def test_geely_em_s_engine_states_are_shown_as_words():
     """Geely EM says engine-off and engine-running. The sensor leaves them as
     its state; these are what Home Assistant shows for them."""

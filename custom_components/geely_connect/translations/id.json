@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "Integrasi komunitas tidak resmi - tidak berafiliasi dengan Geely. Pilih server yang digunakan akun Anda (default: server Geely yang sudah ada, email + kode). Jika akun Anda berada di platform aplikasi Geely EM yang baru (email + kata sandi, eksperimental), pilih opsi itu sebagai gantinya - selesaikan terlebih dahulu penyiapan di aplikasi itu pada ponsel Anda.\n\nMode pengambilan data menentukan seberapa sering mobil dihubungi. Geely hanya mengizinkan satu sesi per akun, sehingga setiap pengambilan data membuat aplikasi Geely di ponsel keluar dari akun untuk sesaat - pilih Manual jika hal itu mengganggu Anda.",
+        "description": "Integrasi komunitas tidak resmi - tidak berafiliasi dengan Geely. Pilih server yang digunakan akun Anda (default: server Geely yang sudah ada, email + kode). Jika akun Anda berada di platform aplikasi Geely EM yang baru (email + kata sandi, eksperimental), pilih opsi itu sebagai gantinya - selesaikan terlebih dahulu penyiapan di aplikasi itu pada ponsel Anda.",
         "data": {
           "platform": "Platform",
           "email": "Email",
           "country_code": "Negara",
           "pressure_unit": "Satuan tekanan ban",
           "poll_mode": "Mode pengambilan data"
+        },
+        "data_description": {
+          "poll_mode": "Mode pengambilan data menentukan seberapa sering mobil dihubungi. Geely hanya mengizinkan satu sesi per akun, sehingga setiap pengambilan data membuat aplikasi Geely di ponsel keluar dari akun untuk sesaat - pilih Manual jika hal itu mengganggu Anda."
         }
       },
       "code": {

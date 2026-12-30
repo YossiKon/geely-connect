@@ -10,13 +10,16 @@
       },
       "user": {
         "title": "Geely Connect",
-        "description": "非官方社群整合 - 與 Geely 公司沒有關聯。請選擇您的帳號使用的伺服器（預設：現有的 Geely 伺服器，電子郵件 + 驗證碼）。如果您的帳號位於新 Geely EM App 的平台（電子郵件 + 密碼，實驗性），請改選對應的選項 - 請先在手機上完成該 App 的設定。\n\n輪詢模式決定與車輛連線的頻率。Geely 每個帳號只允許一個登入工作階段，因此每次輪詢都會讓手機上的 Geely App 短暫登出 - 如果這造成您的困擾，請選擇 Manual。",
+        "description": "非官方社群整合 - 與 Geely 公司沒有關聯。請選擇您的帳號使用的伺服器（預設：現有的 Geely 伺服器，電子郵件 + 驗證碼）。如果您的帳號位於新 Geely EM App 的平台（電子郵件 + 密碼，實驗性），請改選對應的選項 - 請先在手機上完成該 App 的設定。",
         "data": {
           "platform": "平台",
           "email": "電子郵件",
           "country_code": "國家",
           "pressure_unit": "胎壓單位",
           "poll_mode": "輪詢模式"
+        },
+        "data_description": {
+          "poll_mode": "輪詢模式決定與車輛連線的頻率。Geely 每個帳號只允許一個登入工作階段，因此每次輪詢都會讓手機上的 Geely App 短暫登出 - 如果這造成您的困擾，請選擇 Manual。"
         }
       },
       "code": {
