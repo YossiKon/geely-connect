@@ -8,13 +8,15 @@ each poll via `api.charge_server_get("6")`):
   rbcTarget:    "2"
   rbcModel:     ""
 
-Writes via `api.scheduled_charging_set()` - sends the full body, keeping
-the current `command` (start if scheduled charging is on, stop if off)
-so editing the time alone doesn't accidentally toggle the schedule.
+Writes via `api.scheduled_charging_set()` while scheduled charging is on:
+the full body with `start`, which re-asserts it with the new window. While it
+is off nothing goes out. The car drops a window that comes with `stop`, so the
+time waits here and goes with the next start (helpers.keep_window_end, #123).
 
 On a car whose catalogue puts the schedule in slot 2 (an E2, #72) both read
 the slot's own window, `startTime` and `endtime`, and a change goes out in
-the E2 app's body with the same start/stop rule. The E2's app sends its
+the E2 app's body at once, with `start` while the schedule is on and `stop`
+while it is off. The E2's app sends its
 window only with the toggle; that a stop stores it is shown by the car's
 read-back after one, while resending start while on, or stop while off, is
 untried there.
@@ -29,7 +31,9 @@ from __future__ import annotations
 
 import logging
 import time as time_mod
+from dataclasses import dataclass
 from datetime import time as dtime
+from typing import Any
 
 from homeassistant.components.time import TimeEntity
 from homeassistant.config_entries import ConfigEntry
@@ -37,13 +41,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import GeelyControlError, redact, window_length
 from .const import DOMAIN
-from .helpers import (api_serves, car_refused, note_schedule_write, quote_failure,
-                      schedule_intent, schedule_lock, slot_2_is_on,
-                      slot_2_window, truthy as _truthy, schedule_refresh)
+from .helpers import (api_serves, car_refused, charging_window, keep_window_end,
+                      kept_window_end, note_schedule_write, note_window_sent,
+                      note_slot_2_window_sent, quote_failure, read_slot_6,
+                      redraw_schedule, restore_window_end, schedule_6_is_on,
+                      schedule_intent, schedule_lock, schedule_refresh, slot_2_is_on,
+                      slot_2_window, slot_2_window_now, waiting_window, watch_schedule)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,9 +95,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add_entitie
     ])
 
 
-class GeelyScheduledChargingTime(CoordinatorEntity, TimeEntity):
+@dataclass
+class _WaitingEnd(ExtraStoredData):
+    """An end of the window that waits for a start, over a restart, and the
+    window the car held when it was set."""
+
+    end: str
+    car: list
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"end": self.end, "car": self.car}
+
+
+class GeelyScheduledChargingTime(CoordinatorEntity, RestoreEntity, TimeEntity):
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.CONFIG
+    _unrecorded_attributes = frozenset({"not_sent_yet"})
 
     def __init__(self, hass: HomeAssistant, bundle: dict, kind: str) -> None:
         super().__init__(bundle["coordinator"])
@@ -118,17 +139,29 @@ class GeelyScheduledChargingTime(CoordinatorEntity, TimeEntity):
     def _sched(self) -> dict:
         return (self.coordinator.data or {}).get("_scheduled_charging") or {}
 
-    def _is_on(self, reported: bool) -> bool:
-        """The on/off a time change is sent with: what the owner just asked
-        the switch for while its 60 s hold stands, else what the slot reads.
+    def _waiting(self) -> str | None:
+        """This end of the window, while it waits for the switch. None ever
+        does on an E2, which keeps a window that comes with `stop`."""
+        return waiting_window(self.coordinator, time_mod.time()).get(self._field)
 
-        The slot is not enough on its own. A poll between the switch press
-        and the time change can put the server's stale answer back, and on
-        an E2 that read happens on every poll while the plug is in - so a
-        time change a minute after switching on went out as `stop` (#72).
-        """
-        intent = schedule_intent(self.coordinator, time_mod.time())
-        return reported if intent is None else intent
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        return {"not_sent_yet": True} if self._waiting() else None
+
+    @property
+    def extra_restore_state_data(self) -> _WaitingEnd | None:
+        kept = kept_window_end(self.coordinator, self._field, time_mod.time())
+        return kept and _WaitingEnd(*kept)
+
+    async def async_added_to_hass(self) -> None:
+        """Take a time that waited through a restart up again."""
+        await super().async_added_to_hass()
+        self.async_on_remove(watch_schedule(self.coordinator, self.async_write_ha_state))
+        last = await self.async_get_last_extra_data()
+        kept = last.as_dict() if last is not None and not self._slot_2 else {}
+        car = kept.get("car")
+        if _parse_hhmm(kept.get("end")) is not None and isinstance(car, list) and len(car) == 2:
+            restore_window_end(self.coordinator, self._field, kept["end"], car, time_mod.time())
 
     @property
     def native_value(self) -> dtime | None:
@@ -142,7 +175,7 @@ class GeelyScheduledChargingTime(CoordinatorEntity, TimeEntity):
         if self._slot_2:
             window = slot_2_window(self._sched()) or {}
             return _parse_hhmm(window.get("startTime" if self._kind == "start" else "endtime"))
-        return _parse_hhmm(self._sched().get(self._field))
+        return _parse_hhmm(charging_window(self.coordinator, time_mod.time()).get(self._field))
 
     async def async_set_value(self, value: dtime) -> None:
         # One write to the schedule at a time (helpers.schedule_lock): the
@@ -154,31 +187,34 @@ class GeelyScheduledChargingTime(CoordinatorEntity, TimeEntity):
                 await self._set_slot_6(value)
 
     async def _set_slot_6(self, value: dtime) -> None:
+        now = time_mod.time()
+        if schedule_intent(self.coordinator, now) is None:
+            # On or off as the car has it, unless the switch was just pressed
+            # here: for a while the server can still answer from before that.
+            await read_slot_6(self._hass, self._api, self.coordinator)
+            redraw_schedule(self.coordinator)
+            now = time_mod.time()
         sched = self._sched()
-        new_start = _fmt_hhmm(value) if self._kind == "start" else (sched.get("rbcStartTime") or "23:00")
-        new_end   = _fmt_hhmm(value) if self._kind == "end"   else (sched.get("rbcEndTime")   or "07:00")
-        # Preserve the current on/off: while the schedule is on, command=start
-        # re-asserts it with the new window. While it is off, command=stop
-        # goes with the window, which the car may not keep: `stop` forwards
-        # only the off (scheduled_charging_set, checked live in May), and one
-        # car on the original route answered such an edit with 1000 and read
-        # its old window a minute later (#123). It goes out as before until a
-        # second car on that route shows the same.
-        command = "start" if self._is_on(_truthy(sched.get("bcCycleActive"))) else "stop"
-        # A new platform car keeps a window only when it comes with `start`
-        # (zeekr_adapter.stores_window_only_with_start): refused here, where a
-        # change can be told from the switch re-sending what it read.
-        if command == "stop" and getattr(self._api, "stores_window_only_with_start", False):
+        if not sched:
+            # Neither on nor off, so neither to be sent nor to wait.
             raise HomeAssistantError(
-                "Geely Scheduled Charging time: the car only takes a new charging "
-                "window while Scheduled Charging is on - switch it on first")
+                "Geely Scheduled Charging time: the car's charging schedule has "
+                "not been read yet - try again in a minute")
+        if not schedule_6_is_on(self.coordinator, now):
+            keep_window_end(self.coordinator, self._field, _fmt_hhmm(value), now)
+            self._optimistic_value = None
+            self.async_write_ha_state()
+            return
+        window = {**charging_window(self.coordinator, now), self._field: _fmt_hhmm(value)}
+        new_start = window["rbcStartTime"] or "23:00"
+        new_end = window["rbcEndTime"] or "07:00"
         rbc_target = sched.get("rbcTarget") or "2"
         # GET echoes `rbcModel`; SET writes it as `chargeModel`.
         charge_model = sched.get("rbcModel") or "0"
         try:
             resp = await self._hass.async_add_executor_job(
                 lambda: self._api.scheduled_charging_set(
-                    command=command,
+                    command="start",
                     start_time=new_start,
                     end_time=new_end,
                     rbc_target=rbc_target,
@@ -195,17 +231,11 @@ class GeelyScheduledChargingTime(CoordinatorEntity, TimeEntity):
                       self._kind, _fmt_hhmm(value),
                       self._api.without_secrets(redact(resp)))
 
-        # Optimistic local value: holds for 60s, until the slow server
-        # propagation (about 30s) catches up.
+        # Held for 60 s, until the slow server propagation (about 30 s)
+        # catches up: the other end and the switch build their bodies from it.
         self._optimistic_value = value
         self._optimistic_until = time_mod.time() + 60
-        # Also patch the coordinator's in-memory schedule so the switch
-        # entity reads the new value when it builds its body. Without
-        # this, a quick "set time, then flip switch on" has the switch
-        # read a stale time and overwrite the server update.
-        data = self.coordinator.data
-        if isinstance(data, dict):
-            data.setdefault("_scheduled_charging", {})[self._field] = _fmt_hhmm(value)
+        note_window_sent(self.coordinator, new_start, new_end, time_mod.time())
         note_schedule_write(self.coordinator)
         self.async_write_ha_state()
 
@@ -214,8 +244,7 @@ class GeelyScheduledChargingTime(CoordinatorEntity, TimeEntity):
         schedule_refresh(self._hass, self.coordinator, 15, 20, 20)
 
     async def _set_slot_2(self, value: dtime) -> None:
-        sched = self._sched()
-        window = slot_2_window(sched)
+        window = slot_2_window_now(self.coordinator, time_mod.time())
         if window is None:
             raise HomeAssistantError(
                 "Geely Scheduled Charging time: the car holds no charging window "
@@ -228,7 +257,12 @@ class GeelyScheduledChargingTime(CoordinatorEntity, TimeEntity):
         # `chargeSts` first, `timerId` as the fallback (helpers.slot_2_is_on):
         # a start from here moves the first and not the second, and reading
         # the second sent every later time change out as `stop` (#72).
-        command = "start" if self._is_on(slot_2_is_on(self.coordinator.data) is True) else "stop"
+        # What the owner just asked the switch for comes first: a poll in
+        # between puts the server's stale answer back, on an E2 with every
+        # poll while the plug is in (#72).
+        intent = schedule_intent(self.coordinator, time_mod.time())
+        on = slot_2_is_on(self.coordinator.data) is True if intent is None else intent
+        command = "start" if on else "stop"
         try:
             resp = await self._hass.async_add_executor_job(
                 lambda: self._api.scheduled_charging_set_slot_2(
@@ -250,6 +284,7 @@ class GeelyScheduledChargingTime(CoordinatorEntity, TimeEntity):
         current = slot_2_window(self._sched())
         if current is not None:
             current.update(startTime=start, endtime=end, duration=window_length(start, end))
+        note_slot_2_window_sent(self.coordinator, start, end, time_mod.time())
         note_schedule_write(self.coordinator)
         self.async_write_ha_state()
         schedule_refresh(self._hass, self.coordinator, 15, 20, 20)

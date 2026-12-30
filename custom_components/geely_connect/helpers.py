@@ -407,6 +407,10 @@ def api_serves(api: Any, endpoint: str) -> bool:
     return bool(getattr(api, f"serves_{endpoint}", True))
 
 
+# The gateways' codes for a read that worked; an answer can also carry none.
+SUCCESS_CODES = frozenset({1000, "1000", 10000000, "10000000", None})
+
+
 def api_reads_charge_server(api: Any) -> bool:
     """Whether the poll should read the schedules now: the api serves them,
     and has not stopped reading them for this session (the new platform does
@@ -584,11 +588,12 @@ def note_schedule_write(coordinator) -> None:
 
 
 def schedule_read_due(coordinator, now: float) -> bool:
-    """Whether a discarded schedule read owes a catch-up read on this poll.
+    """Whether a schedule read within a minute of a write owes this poll
+    another one.
 
-    Owed from the guard's end until a read past it brings the schedule
-    (schedule_read_result) or a read the poll makes anyway, started past
-    it, fails (schedule_read_missed).
+    Owed from the guard's end until a read that started a minute past the
+    write brings the schedule (schedule_read_result) or a read the poll makes
+    anyway, started past the guard, fails (schedule_read_missed).
     """
     if not getattr(coordinator, "geely_schedule_refetch", False):
         return False
@@ -632,7 +637,17 @@ def schedule_read_result(coordinator, result: dict, read_started: float) -> dict
         # poll makes anyway (schedule_read_missed).
         coordinator.geely_schedule_refetch = True
         return current
-    coordinator.geely_schedule_refetch = False
+    # The read before a change can run beside a poll's: the later one stands.
+    if (isinstance(current, dict)
+            and read_started < getattr(coordinator, "geely_schedule_read_at", read_started)):
+        return current
+    coordinator.geely_schedule_read_at = read_started
+    # The server can take half a minute to answer with what was written, so an
+    # answer within a minute may still be the one from before it. Taken for
+    # final, it stood until the slot's next turn: the old window, or a schedule
+    # just switched off read as on.
+    coordinator.geely_schedule_refetch = (
+        written_at is not None and read_started < written_at + _WINDOW_HOLD_S)
     return result
 
 
@@ -671,6 +686,187 @@ def schedule_intent(coordinator, now: float) -> bool | None:
     if intent is None or now >= intent[1]:
         return None
     return intent[0]
+
+
+# The two ends of slot 6's charging window, as the slot names them.
+WINDOW_ENDS = ("rbcStartTime", "rbcEndTime")
+
+# How long, in seconds, a window just sent is believed over the slot: the
+# server can answer with the one before for about half a minute.
+_WINDOW_HOLD_S = 60
+
+
+def _slot_6(coordinator) -> dict:
+    sched = (coordinator.data or {}).get("_scheduled_charging")
+    return sched if isinstance(sched, dict) else {}
+
+
+def _hour_minute(at: Any) -> tuple[int, int] | None:
+    """An end of the window as a time: the slot can name 07:00 as "7:0"."""
+    hour, _, minute = str(at or "").partition(":")
+    return (int(hour), int(minute)) if hour.isdecimal() and minute.isdecimal() else None
+
+
+async def read_slot_6(hass: HomeAssistant, api: Any, coordinator) -> None:
+    """Read slot 6 now, for a change that goes by what it says.
+
+    The copy from the last poll can be an hour old, and three on Eco. With
+    the schedule switched on in the app since, a time set here would wait for
+    a start that was given long ago; with it switched off there, the time
+    would go out as a start. Where no answer comes the copy stands, and right
+    after a write it is newer than any answer.
+    """
+    data = coordinator.data
+    if not api_reads_charge_server(api) or not isinstance(data, dict):
+        return
+    started = time.monotonic()
+    written_at = getattr(coordinator, "geely_schedule_written_at", None)
+    if written_at is not None and started < written_at + _SCHEDULE_READ_GUARD_S:
+        return
+    try:
+        answer = await hass.async_add_executor_job(api.charge_server_get, "6", False)
+        read = answer["data"] if answer.get("code") in SUCCESS_CODES else None
+    except Exception as e:  # noqa: BLE001 - the change goes by the copy then
+        _LOGGER.warning("charging schedule not read before a change of it: %s",
+                        api.without_secrets(e))
+        return
+    if not isinstance(read, dict) or not read:
+        return
+    data = coordinator.data                     # a poll may have ended meanwhile
+    read = schedule_read_result(coordinator, read, started)
+    held = data.get("_scheduled_charging")
+    if not isinstance(held, dict):
+        data["_scheduled_charging"] = read
+    elif held is not read:
+        # In place: a poll under way hands the same dict on to its own data.
+        held.clear()
+        held.update(read)
+
+
+def schedule_6_is_on(coordinator, now: float) -> bool:
+    """Whether slot 6's schedule is on: what the owner just asked the switch
+    for while its hold stands, else what the slot reads. A poll between the
+    press and a change of the window can put the server's stale answer back.
+    """
+    intent = schedule_intent(coordinator, now)
+    return truthy(_slot_6(coordinator).get("bcCycleActive")) if intent is None else intent
+
+
+def keep_window_end(coordinator, end: str, value: str, now: float) -> None:
+    """Keep an end of the charging window set while Scheduled Charging is off.
+
+    A car stores a window only when it comes with `start`. Sent with `stop`
+    it is acknowledged and dropped: seen on the original route (#123) and on
+    the new platform's (2026-11-13). So it waits here and goes out with the
+    next start. An end set back to what the car holds, or was just sent, waits
+    for nothing.
+    """
+    ends = {**waiting_window(coordinator, now), end: value}
+    held = {**{name: _slot_6(coordinator).get(name) for name in WINDOW_ENDS},
+            **_sent_window(coordinator, now)}
+    ends = {name: at for name, at in ends.items()
+            if _hour_minute(at) != _hour_minute(held[name])}
+    coordinator.geely_window_waiting = (held, ends) if ends else None
+
+
+def waiting_window(coordinator, now: float) -> dict[str, str]:
+    """The ends that wait for a start, by the slot's names.
+
+    None any more once the schedule is on, or the car's own window is another
+    than it was: somebody set it in the app since, and that is the later word.
+    A slot that names no window says neither, and a read within the hold of a
+    window just sent can be from before it.
+    """
+    held, ends = getattr(coordinator, "geely_window_waiting", None) or ({}, {})
+    if not ends:
+        return {}
+    slot = _slot_6(coordinator)
+    moved = any(held.values()) and any(
+        _hour_minute(slot.get(name)) not in (None, _hour_minute(held[name]))
+        for name in WINDOW_ENDS)
+    if not schedule_6_is_on(coordinator, now) and (
+            not moved or _sent_window(coordinator, now)):
+        return dict(ends)
+    coordinator.geely_window_waiting = None
+    lost = [at for name, at in ends.items()
+            if _hour_minute(slot.get(name)) != _hour_minute(at)]
+    if lost:
+        _LOGGER.warning(
+            "Scheduled Charging: the time set here while it was off (%s) is dropped: "
+            "the schedule was switched on, or its window changed, outside Home "
+            "Assistant since", " and ".join(lost))
+    return {}
+
+
+def kept_window_end(coordinator, end: str, now: float) -> tuple[str, list] | None:
+    """An end that waits, and beside it the window the car held when it was
+    set: what a restart needs of it (restore_window_end)."""
+    at = waiting_window(coordinator, now).get(end)
+    if at is None:
+        return None
+    held, _ = coordinator.geely_window_waiting
+    return at, [held.get(name) for name in WINDOW_ENDS]
+
+
+def restore_window_end(coordinator, end: str, value: str, car: list, now: float) -> None:
+    """Take an end that waited through a restart up again, beside the window
+    the car held when it was set: waiting_window drops it if that has moved,
+    or the schedule was switched on, meanwhile."""
+    coordinator.geely_window_waiting = (
+        dict(zip(WINDOW_ENDS, car)), {**waiting_window(coordinator, now), end: value})
+
+
+def slot_2_window_now(coordinator, now: float) -> dict | None:
+    """Slot 2's window as its owner left it: the slot's own, over it what was
+    just sent."""
+    window = slot_2_window((coordinator.data or {}).get("_scheduled_charging"))
+    return window and {**window, **_sent_window(coordinator, now)}
+
+
+def note_slot_2_window_sent(coordinator, start: str, end: str, now: float) -> None:
+    """An E2 accepted this window: its hold carries it into the next change."""
+    coordinator.geely_window_sent = (
+        {"startTime": start, "endtime": end}, now + _WINDOW_HOLD_S)
+
+
+def _sent_window(coordinator, now: float) -> dict[str, str]:
+    """The window that was just sent, while its hold stands."""
+    window, until = getattr(coordinator, "geely_window_sent", None) or ({}, 0.0)
+    return window if now < until else {}
+
+
+def note_window_sent(coordinator, start: str, end: str, now: float) -> None:
+    """A start was accepted with this window: nothing waits any more, and the
+    coordinator's copy of the slot and the hold carry it."""
+    window = dict(zip(WINDOW_ENDS, (start, end)))
+    coordinator.geely_window_waiting = None
+    coordinator.geely_window_sent = (window, now + _WINDOW_HOLD_S)
+    if isinstance(coordinator.data, dict):
+        slot = coordinator.data.setdefault("_scheduled_charging", {})
+        if isinstance(slot, dict):
+            slot.update(window)
+
+
+def watch_schedule(coordinator, redraw: Callable[[], None]) -> Callable[[], None]:
+    """Have an entity of the schedule redrawn when another of them changes what
+    it shows. The coordinator's own listeners are every entity of the car: one
+    counted from now, as Charge Complete is, would move on an old reading."""
+    watchers = vars(coordinator).setdefault("geely_schedule_watchers", [])
+    watchers.append(redraw)
+    return lambda: watchers.remove(redraw)
+
+
+def redraw_schedule(coordinator) -> None:
+    """Redraw the switch and the two times of the charging schedule."""
+    for redraw in list(getattr(coordinator, "geely_schedule_watchers", ())):
+        redraw()
+
+
+def charging_window(coordinator, now: float) -> dict[str, Any]:
+    """Slot 6's window as its owner left it: the slot's own, over it what was
+    just sent, and over both the ends that wait for a start."""
+    return {**{name: _slot_6(coordinator).get(name) for name in WINDOW_ENDS},
+            **_sent_window(coordinator, now), **waiting_window(coordinator, now)}
 
 
 def schedule_refresh(hass: HomeAssistant, coordinator, *delays: float,

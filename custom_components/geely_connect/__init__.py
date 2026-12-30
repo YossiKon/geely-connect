@@ -88,7 +88,7 @@ from .helpers import (api_can_send, api_reads_charge_server, api_serves, car_ref
                       legacy_material_dirs, password_decrypt, password_seal,
                       vehicle_metadata, schedule_refresh, speed_is_stale,
                       schedule_read_due, schedule_read_missed,
-                      schedule_read_result)
+                      schedule_read_result, SUCCESS_CODES)
 # Under another name: a platform module becomes an attribute of this package
 # when Home Assistant loads it, and `number` is a platform's name (#72).
 from .helpers import number as finite_number
@@ -856,7 +856,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             mint_host=backend.get("mint_host"),
         )
 
-    _SUCCESS_CODES = {1000, "1000", 10000000, "10000000", None}
+    _SUCCESS_CODES = SUCCESS_CODES
 
     # Transient network errors that warrant retry rather than failing the poll.
     # gaierror = DNS lookup failure (Errno -3 EAI_AGAIN); the rest are typical

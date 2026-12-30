@@ -1101,7 +1101,7 @@ def test_off_always_goes_out_bare_and_reads_nothing_first():
     """The service drops a window sent with `stop` (verified live), and the
     switch's `stop` carries only what HA last read - so it goes out as the app
     sends it, whatever window it was handed, with no read beforehand (#114
-    review, 2 and 6: the refusal belongs to the caller)."""
+    review, 2 and 6). A window changed while off waits at the caller."""
     a, c, sent = _xvin_adapter()
     c.charging_plan_new = lambda: (_ for _ in ()).throw(
         AssertionError("stop must not read the plan first"))
@@ -1110,9 +1110,6 @@ def test_off_always_goes_out_bare_and_reads_nothing_first():
                                  end_time=window[1])
         assert sent[-1] == ("plan", {"command": "stop", "start_time": "",
                                      "end_time": "", "target": "2"}), sent
-    assert a.stores_window_only_with_start is True
-    b, _ = _make_adapter()
-    assert b.stores_window_only_with_start is False
 
 
 def _refusing(c, attr, text):
@@ -1308,6 +1305,17 @@ def test_a_failed_sign_in_during_a_press_keeps_the_reads_and_a_renewal_that_cure
         except ad.GeelyAuthError:
             pass
         assert b.reads_charge_server is True
+        # The look before a change of the charging window is a press too, and
+        # the poll's own read is not.
+        _refusing(cb, "charging_plan_new", "token expired")
+        for polled in (False, True):
+            try:
+                b.charge_server_get("6", polled)
+                assert False
+            except ad.GeelyAuthError:
+                pass
+            assert b.reads_charge_server is not polled
+        b._charge_refused = False
         # A read that meets a gateway error with no renewal spent on it.
         _refusing(cb, "charging_plan_new", "HTTP 502: bad gateway")
         try:

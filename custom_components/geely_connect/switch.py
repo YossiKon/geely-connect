@@ -67,13 +67,17 @@ from .helpers import (
     api_can_send,
     api_serves,
     car_refused,
+    charging_window,
     note_schedule_intent,
     note_schedule_write,
+    note_window_sent,
     note_slot_2_state,
     quote_failure,
+    redraw_schedule,
     schedule_lock,
     slot_2_is_on,
-    slot_2_window,
+    slot_2_window_now,
+    watch_schedule,
     walk as _walk,
     steering_wheel_fitted,
     windows_open,
@@ -539,9 +543,10 @@ class GeelyScheduledChargingSwitch(CoordinatorEntity, SwitchEntity):
     """Scheduled Charging on/off (charge-server bizType=6, or 2 on an E2).
 
     Reads `bcCycleActive` from data["_scheduled_charging"]. Writes a full
-    body POST that preserves the current rbcStartTime / rbcEndTime /
-    rbcTarget / rbcModel - only `command` flips. Use the time entities
-    to change the schedule window.
+    body POST with the rbcTarget and rbcModel the slot holds: a stop with
+    the slot's own window as well, a start with the window as its owner left
+    it, the ends set while the schedule was off included
+    (helpers.charging_window). Use the time entities to change the window.
 
     On a car whose catalogue puts the schedule in slot 2 (an E2, #72) the
     state is `chargeSts` in the car's status, "1" on and "0" off, which
@@ -574,6 +579,10 @@ class GeelyScheduledChargingSwitch(CoordinatorEntity, SwitchEntity):
         self._optimistic_until: float = 0.0
         self._slot_2 = bool((bundle.get("capabilities") or {})
                             .get("scheduled_charging.slot_2"))
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(watch_schedule(self.coordinator, self.async_write_ha_state))
 
     def _sched(self) -> dict:
         return (self.coordinator.data or {}).get("_scheduled_charging") or {}
@@ -620,8 +629,12 @@ class GeelyScheduledChargingSwitch(CoordinatorEntity, SwitchEntity):
 
     async def _fire_slot_6(self, command: str) -> None:
         sched = self._sched()
-        start = sched.get("rbcStartTime") or "23:00"
-        end = sched.get("rbcEndTime") or "07:00"
+        # A start takes along the ends set while the schedule was off, which
+        # the car keeps only from it (helpers.keep_window_end).
+        window = (charging_window(self.coordinator, time.time())
+                  if command == "start" else sched)
+        start = window.get("rbcStartTime") or "23:00"
+        end = window.get("rbcEndTime") or "07:00"
         rbc_target = sched.get("rbcTarget") or "2"
         # The GET echoes the model as `rbcModel`; the SET writes it back as
         # `chargeModel` (see api.scheduled_charging_set). "0" is the value
@@ -661,6 +674,10 @@ class GeelyScheduledChargingSwitch(CoordinatorEntity, SwitchEntity):
         note_schedule_intent(self.coordinator, command == "start", self._optimistic_until)
         note_schedule_write(self.coordinator)
         self.async_write_ha_state()
+        if command == "start":
+            note_window_sent(self.coordinator, start, end, time.time())
+            # The times that waited say so at once, not with the poll below.
+            redraw_schedule(self.coordinator)
 
         # First peek at 15s. Real confirmation usually lands at 30-35s, so
         # three tries catch it as soon as it appears without waiting out the
@@ -668,7 +685,7 @@ class GeelyScheduledChargingSwitch(CoordinatorEntity, SwitchEntity):
         schedule_refresh(self._hass, self.coordinator, 15, 20, 20)
 
     async def _fire_slot_2(self, command: str) -> None:
-        window = slot_2_window(self._sched())
+        window = slot_2_window_now(self.coordinator, time.time())
         if window is None:
             raise HomeAssistantError(
                 "Geely Scheduled Charging: the car holds no charging window yet - "

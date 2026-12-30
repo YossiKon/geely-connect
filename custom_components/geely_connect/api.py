@@ -1687,8 +1687,9 @@ class GeelyApi(CommandTrail):
         path = f"/remote-control/vehicle/status/state/{self.vin}"
         return self._authed_apis_call("GET", path, b"")
 
-    def charge_server_get(self, biz_type: str) -> dict:
-        """GET /charge-server/ecarx_charge_set/{VIN}?bizType=N.
+    def charge_server_get(self, biz_type: str, polled: bool = True) -> dict:
+        """GET /charge-server/ecarx_charge_set/{VIN}?bizType=N. (`polled` is
+        for the Geely EM adapter's.)
 
         Reads schedules for charge-server features:
           - bizType=4 → the app's Scheduled trip (departure, Cabin Comfort, `bw`, #4)

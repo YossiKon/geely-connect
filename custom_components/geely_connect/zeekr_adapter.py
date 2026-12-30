@@ -672,15 +672,6 @@ class ZeekrAdapter(CommandTrail):
     # service stops before it reads (helpers.api_serves).
     serves_trip_write = False
 
-    @property
-    def stores_window_only_with_start(self) -> bool:
-        """The charge-manage service keeps a charging window only when it
-        arrives with `start`: sent with `stop` it is acknowledged and dropped
-        (verified 2026-11-13). A window change has to be refused at the time
-        entity while the schedule is off - only the caller can tell a change
-        from the switch re-sending what it last read."""
-        return bool(self._client.enc_vin)
-
     def can_send(self, service_id: str) -> bool:
         """Whether control() would send this serviceId rather than refuse it.
 
@@ -767,7 +758,7 @@ class ZeekrAdapter(CommandTrail):
                 what, self._client.without_secrets(exc))
         self._charge_refused = True
 
-    def charge_server_get(self, biz_type: str) -> dict:
+    def charge_server_get(self, biz_type: str, polled: bool = True) -> dict:
         """The legacy charge-server slot read, answered from charge-manage.
 
         Slots 2 / 6 (the charging schedule) come from getChargingPlan and are
@@ -779,6 +770,9 @@ class ZeekrAdapter(CommandTrail):
         it came, as vehicle_status does: the callers check the code, and a
         refusal translated into an empty schedule would replace the good copy
         and have the next On write the switch's default window over the car's.
+
+        Not `polled`, it is the look before a change of the window: a press, so
+        a sign-in that fails under it does not end the polls' reads.
         """
         if not self._client.enc_vin:
             raise NotImplementedError(
@@ -790,7 +784,7 @@ class ZeekrAdapter(CommandTrail):
         else:
             raise NotImplementedError(
                 f"new-platform charge-server bizType {biz_type} not mapped yet")
-        resp = self._authed_charge(fetch, read=True)
+        resp = self._authed_charge(fetch, read=polled)
         if not isinstance(resp, dict) or str(resp.get("code")) not in ("000000", "0"):
             return resp
         raw = resp.get("data")
@@ -812,10 +806,10 @@ class ZeekrAdapter(CommandTrail):
         """Scheduled charging on/off and window, via setChargingPlan.
 
         `stop` goes out as the app sends it, without a window: the service
-        drops one sent with `stop` anyway, and the switch's `stop` carries
-        only what it last read. A window change while off is refused before
-        it gets here (stores_window_only_with_start). A refusal comes back
-        as GeelyControlError with its code, as control() does."""
+        acknowledges one sent with `stop` and drops it (verified 2026-11-13).
+        A window changed while off waits for the next start before it gets
+        here (helpers.keep_window_end). A refusal comes back as
+        GeelyControlError with its code, as control() does."""
         if not self._client.enc_vin:
             raise NotImplementedError(
                 "new-platform charge-server write not mapped yet")
