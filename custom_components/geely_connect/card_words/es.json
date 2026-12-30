@@ -124,6 +124,7 @@
   "toast.command": "Comando",
   "toast.retry_dropped": "{command}: no se ejecutó ni se volverá a enviar, porque se envió otro comando",
   "toast.retry_driving": "{command}: no se ejecutó ni se volverá a enviar, porque el vehículo está en marcha",
+  "toast.busy": "{command}: no se ejecutó, porque el vehículo sigue ocupado con el comando anterior. Se puede volver a intentar dentro de un minuto aproximadamente",
   "topview.tire_flat": "PINCHADO",
   "card3d.door_driver": "Puerta del conductor",
   "card3d.door_passenger": "Puerta del pasajero",

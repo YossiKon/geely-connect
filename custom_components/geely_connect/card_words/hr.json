@@ -124,6 +124,7 @@
   "toast.command": "Naredba",
   "toast.retry_dropped": "{command}: nije izvršeno i neće se ponoviti jer je poslana druga naredba",
   "toast.retry_driving": "{command}: nije izvršeno i neće se ponoviti jer je vozilo u vožnji",
+  "toast.busy": "{command}: nije izvršeno jer vozilo još izvršava prethodnu naredbu. Pokušajte ponovno za otprilike jednu minutu",
   "topview.tire_flat": "PROBUŠENA",
   "card3d.door_driver": "Vrata vozača",
   "card3d.door_passenger": "Vrata suvozača",

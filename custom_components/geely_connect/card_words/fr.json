@@ -124,6 +124,7 @@
   "toast.command": "Commande",
   "toast.retry_dropped": "{command} : non exécuté et non renvoyé, car une autre commande a été envoyée",
   "toast.retry_driving": "{command} : non exécuté et non renvoyé, car le véhicule est en route",
+  "toast.busy": "{command} : non exécuté, car le véhicule est encore occupé par la commande précédente. Réessayez dans une minute environ",
   "topview.tire_flat": "CREVÉ",
   "card3d.door_driver": "Porte conducteur",
   "card3d.door_passenger": "Porte passager",

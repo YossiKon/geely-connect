@@ -3648,6 +3648,12 @@ def test_a_real_refusal_is_not_retried_and_still_reaches_the_user():
 _BUSY = "The last request has not yet been executed, please send the command later!"
 
 
+def _busy_said(label):
+    """What the card says of a command the car was too busy for."""
+    return (f"Geely: {label} was not carried out: the car is still busy with the previous"
+            " command. Try again in about a minute")
+
+
 def test_a_busy_unlock_is_not_sent_again_after_the_car_was_locked():
     """The quiet retry did not look at what happened since: an Unlock refused
     as busy went out again two waits later, over a Lock sent in between, and
@@ -3682,7 +3688,7 @@ def test_a_busy_unlock_is_not_sent_again_after_the_car_was_locked():
     })""" % _BUSY
     got = _evaluate(script, timeout=8000)
     assert got["calls"] == ["lock.unlock", "lock.lock"], got
-    assert got["surfaced"] == f"Geely: {_BUSY}", got
+    assert got["surfaced"] == _busy_said("Unlock"), got
 
 
 def test_no_command_that_opens_the_car_is_retried_and_a_closing_one_still_is():
@@ -3716,10 +3722,11 @@ def test_no_command_that_opens_the_car_is_retried_and_a_closing_one_still_is():
                            ["lock", 1], ["windows_close", 1], ["find", 1],
                            ["rapidheat", 1]]), _BUSY)
     got = {r["action"]: r for r in _evaluate(script, timeout=15000)}
-    for action in ("unlock", "trunk", "frunk", "windows_open", "sunroof_open",
-                   "shade_open", "vent", "rapidcool"):
+    for action, label in (("unlock", "Unlock"), ("trunk", "Trunk"), ("frunk", "Frunk"),
+                          ("windows_open", "Open Windows"), ("sunroof_open", "Open Sunroof"),
+                          ("shade_open", "Open Shade"), ("vent", "Vent"), ("rapidcool", "Rapid cool")):
         assert len(got[action]["calls"]) == 1, got[action]
-        assert got[action]["surfaced"] == f"Geely: {_BUSY}", got[action]
+        assert got[action]["surfaced"] == _busy_said(label), got[action]
     assert got["rapidcool"]["calls"][0].startswith("climate.set_preset_mode"), got["rapidcool"]
     for action in ("lock", "windows_close", "find", "rapidheat"):
         calls = got[action]["calls"]
@@ -3767,7 +3774,35 @@ def test_a_refusal_in_the_pop_up_or_after_the_card_left_still_reaches_home_assis
         setTimeout(() => done(got), 400);
     })""" % (_BUSY, _BUSY)
     got = _evaluate(script, timeout=8000)
-    assert got == [f"Geely: {_BUSY}"] * 3, got
+    assert got == [_busy_said("Unlock")] * 3, got
+
+
+def test_a_car_that_stays_busy_says_so_in_the_card_s_language():
+    """The gateway's own words for it are in English and name no button. After the
+    second try has failed as well, each command is named by its button, a cover
+    with which way it was to go. What else the car says comes as it is."""
+    script = """([actions, language, message]) => Promise.all(actions.map((action) => new Promise((done) => {
+        const el = document.createElement("geely-card");
+        document.body.appendChild(el);
+        el.setConfig({ cooldown: 0.05, language });
+        const hass = window.mkHass({ frunk: "unknown", covers: { windows: "open", sunroof: "open", sunshade: "open" } });
+        let calls = 0;
+        const said = [];
+        hass.callService = () => { calls += 1; return Promise.reject({ message }); };
+        el.hass = hass;
+        el.addEventListener("hass-notification", (e) => said.push([e.detail.message, e.detail.duration]));
+        addEventListener("unhandledrejection", (e) => e.preventDefault());
+        el._onAction(action);
+        setTimeout(() => { el.remove(); done([action, calls, said]); }, 700);
+    })))"""
+    labels = {"lock": "Lock", "windows_close": "Close Windows", "sunroof_close": "Close Sunroof", "find": "Find",
+              "rapidheat": "Rapid heat", "refresh": "Sync", "defrost": "Defrost"}
+    for action, calls, said in _evaluate(script, arg=[list(labels), "en", _BUSY]):
+        assert calls == 2 and said == [[_busy_said(labels[action]), 10000]], (action, calls, said)
+    hebrew = _evaluate(script, arg=[["lock"], "he", _BUSY])[0][2]
+    assert len(hebrew) == 1 and "busy" not in hebrew[0][0] and re.search("[\u05d0-\u05ea]", hebrew[0][0]), hebrew
+    other = _evaluate(script, arg=[["lock"], "he", "Geely RDL: feature not available"])[0]
+    assert other[1:] == [1, [["Geely: RDL: feature not available", 10000]]], other
 
 
 def test_a_double_tap_does_not_confirm_what_it_armed():

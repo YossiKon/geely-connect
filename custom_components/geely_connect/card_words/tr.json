@@ -124,6 +124,7 @@
   "toast.command": "Komut",
   "toast.retry_dropped": "{command}: yapılmadı ve yeniden gönderilmeyecek, çünkü başka bir komut gönderildi",
   "toast.retry_driving": "{command}: yapılmadı ve yeniden gönderilmeyecek, çünkü araç seyir halinde",
+  "toast.busy": "{command}: yapılmadı, çünkü araç hâlâ önceki komutu yerine getiriyor. Yaklaşık bir dakika sonra yeniden deneyin",
   "topview.tire_flat": "PATLAK",
   "card3d.door_driver": "Sürücü kapısı",
   "card3d.door_passenger": "Ön yolcu kapısı",

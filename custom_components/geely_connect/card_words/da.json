@@ -124,6 +124,7 @@
   "toast.command": "Kommando",
   "toast.retry_dropped": "{command}: ikke udført – intet nyt forsøg, fordi en anden kommando blev sendt",
   "toast.retry_driving": "{command}: ikke udført – intet nyt forsøg, fordi bilen kører",
+  "toast.busy": "{command}: ikke udført, fordi bilen stadig er i gang med den forrige kommando. Prøv igen om cirka et minut",
   "topview.tire_flat": "FLADT",
   "card3d.door_driver": "Førerdør",
   "card3d.door_passenger": "Passagerdør",

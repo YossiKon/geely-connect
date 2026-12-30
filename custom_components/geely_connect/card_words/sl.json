@@ -124,6 +124,7 @@
   "toast.command": "Ukaz",
   "toast.retry_dropped": "{command}: ni izvedeno in se ne bo ponovilo, ker je bil poslan drug ukaz",
   "toast.retry_driving": "{command}: ni izvedeno in se ne bo ponovilo, ker se vozilo premika",
+  "toast.busy": "{command}: ni izvedeno, ker vozilo še izvaja prejšnji ukaz. Poskusite znova čez približno eno minuto",
   "topview.tire_flat": "PREDRTA",
   "card3d.door_driver": "Voznikova vrata",
   "card3d.door_passenger": "Sovoznikova vrata",

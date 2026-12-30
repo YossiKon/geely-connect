@@ -124,6 +124,7 @@
   "toast.command": "Príkaz",
   "toast.retry_dropped": "{command}: nevykonané a znova sa neodošle, lebo bol odoslaný iný príkaz",
   "toast.retry_driving": "{command}: nevykonané a znova sa neodošle, lebo auto je v pohybe",
+  "toast.busy": "{command}: nevykonané, lebo auto ešte vykonáva predchádzajúci príkaz. Skúste to znova približne o minútu",
   "topview.tire_flat": "DEFEKT",
   "card3d.door_driver": "Dvere vodiča",
   "card3d.door_passenger": "Dvere spolujazdca",

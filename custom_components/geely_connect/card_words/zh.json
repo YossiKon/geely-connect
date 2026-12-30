@@ -124,6 +124,7 @@
   "toast.command": "指令",
   "toast.retry_dropped": "{command}：未执行，也不会自动重发，因为已发送其他指令",
   "toast.retry_driving": "{command}：未执行，也不会自动重发，因为车辆正在行驶",
+  "toast.busy": "{command}：未执行，因为车辆仍在执行上一条指令。请过大约一分钟再试",
   "topview.tire_flat": "漏气",
   "card3d.door_driver": "主驾车门",
   "card3d.door_passenger": "副驾车门",

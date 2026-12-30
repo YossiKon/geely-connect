@@ -315,7 +315,7 @@ resources only when it loads
   stop tapping. A command refused because the car was busy is retried once,
   quietly. A command that opens something is not retried: unlock, the
   tailgate and front trunk, opening the windows, roof or shade, the window
-  vent, and rapid cooling. When the car is busy it shows the car's answer
+  vent, and rapid cooling. When the car is busy the card says so
   instead, and you press again. That way it can never go out after a Lock
   sent in the meantime. Nothing reports when the car has actually *finished* -
   the gateway acknowledges receipt, not execution - so this is a spacing, not

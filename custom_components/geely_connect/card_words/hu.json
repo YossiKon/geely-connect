@@ -124,6 +124,7 @@
   "toast.command": "Parancs",
   "toast.retry_dropped": "{command}: az autó nem hajtotta végre, és nem lesz újra elküldve, mert másik parancs lett elküldve",
   "toast.retry_driving": "{command}: az autó nem hajtotta végre, és nem lesz újra elküldve, mert az autó menetben van",
+  "toast.busy": "{command}: az autó nem hajtotta végre, mert még az előző parancson dolgozik. Körülbelül egy perc múlva újra meg lehet próbálni",
   "topview.tire_flat": "DEFEKT",
   "card3d.door_driver": "Vezetőoldali ajtó",
   "card3d.door_passenger": "Utasoldali ajtó",

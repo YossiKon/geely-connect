@@ -124,6 +124,7 @@
   "toast.command": "Polecenie",
   "toast.retry_dropped": "{command}: nie wykonano i nie zostanie ponowione, bo wysłano inne polecenie",
   "toast.retry_driving": "{command}: nie wykonano i nie zostanie ponowione, bo auto jest w ruchu",
+  "toast.busy": "{command}: nie wykonano, bo auto nadal wykonuje poprzednie polecenie. Spróbuj ponownie za około minutę",
   "topview.tire_flat": "PRZEBITA",
   "card3d.door_driver": "Drzwi kierowcy",
   "card3d.door_passenger": "Drzwi pasażera",

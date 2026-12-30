@@ -124,6 +124,7 @@
   "toast.command": "Befehl",
   "toast.retry_dropped": "{command}: nicht ausgeführt – kein neuer Versuch, weil ein anderer Befehl gesendet wurde",
   "toast.retry_driving": "{command}: nicht ausgeführt – kein neuer Versuch, weil das Auto fährt",
+  "toast.busy": "{command}: nicht ausgeführt, weil das Auto noch mit dem vorherigen Befehl beschäftigt ist. In etwa einer Minute noch einmal versuchen",
   "topview.tire_flat": "PLATT",
   "card3d.door_driver": "Fahrertür",
   "card3d.door_passenger": "Beifahrertür",

@@ -124,6 +124,7 @@
   "toast.command": "Kommando",
   "toast.retry_dropped": "{command}: inte utfört – inget nytt försök, eftersom ett annat kommando skickades",
   "toast.retry_driving": "{command}: inte utfört – inget nytt försök, eftersom bilen körs",
+  "toast.busy": "{command}: inte utfört, eftersom bilen fortfarande är upptagen med det föregående kommandot. Försök igen om ungefär en minut",
   "topview.tire_flat": "PLATT",
   "card3d.door_driver": "Förardörr",
   "card3d.door_passenger": "Passagerardörr",

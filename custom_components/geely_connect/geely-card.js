@@ -321,6 +321,7 @@
       "toast.command": "Command",
       "toast.retry_dropped": "{command} was not retried: another command was sent",
       "toast.retry_driving": "{command} was not retried: the car is being driven",
+      "toast.busy": "{command} was not carried out: the car is still busy with the previous command. Try again in about a minute",
       "topview.tire_flat": "FLAT",
     },
     th: {
@@ -449,6 +450,7 @@
       "toast.command": "คำสั่ง",
       "toast.retry_dropped": "{command}: ไม่ได้ลองใหม่ เพราะมีการส่งคำสั่งอื่นไปแล้ว",
       "toast.retry_driving": "{command}: ไม่ได้ลองใหม่ เพราะกำลังขับอยู่",
+      "toast.busy": "{command}: ไม่ได้ดำเนินการ เพราะรถยังทำคำสั่งก่อนหน้าอยู่ ลองอีกครั้งในอีกประมาณหนึ่งนาที",
       "topview.tire_flat": "แบน",
     },
     it: {
@@ -577,6 +579,7 @@
       "toast.command": "Comando",
       "toast.retry_dropped": "{command}: nessun nuovo tentativo, è stato inviato un altro comando",
       "toast.retry_driving": "{command}: nessun nuovo tentativo, l'auto è in marcia",
+      "toast.busy": "{command}: non eseguito, perché l'auto è ancora occupata con il comando precedente. Riprovare tra circa un minuto",
       "topview.tire_flat": "FORATA",
     },
     bg: {
@@ -705,6 +708,7 @@
       "toast.command": "Команда",
       "toast.retry_dropped": "{command}: без повторен опит, защото е изпратена друга команда",
       "toast.retry_driving": "{command}: без повторен опит, защото колата се движи",
+      "toast.busy": "{command}: не е изпълнено, защото колата още изпълнява предишната команда. Опитайте отново след около минута",
       "topview.tire_flat": "СПУКАНА",
     },
     pt: {
@@ -833,6 +837,7 @@
       "toast.command": "Comando",
       "toast.retry_dropped": "{command}: sem nova tentativa, pois outro comando foi enviado",
       "toast.retry_driving": "{command}: sem nova tentativa, pois o carro está em movimento",
+      "toast.busy": "{command}: não executado, pois o carro ainda está ocupado com o comando anterior. Tente de novo em cerca de um minuto",
       "topview.tire_flat": "FURADO",
     },
     he: {
@@ -961,6 +966,7 @@
       "toast.command": "הפעולה שנבחרה",
       "toast.retry_dropped": "{command}: הפקודה לא בוצעה ולא תישלח שוב מעצמה, כי נשלחה פקודה אחרת",
       "toast.retry_driving": "{command}: הפקודה לא בוצעה ולא תישלח שוב מעצמה, כי הרכב בנסיעה",
+      "toast.busy": "{command}: הפקודה לא בוצעה, כי הרכב עדיין מבצע את הפקודה הקודמת. אפשר לנסות שוב בעוד כדקה",
       "topview.tire_flat": "תקר",
     },
   };
@@ -3195,24 +3201,33 @@
       this._retryTimers.clear();
     }
 
-    /* The name a "not retried" toast gives a command. Only a command that
-     * can be retried reaches one: never Refresh Data, and never one that
-     * opens the car (Unlock, Trunk, Frunk, starting rapid cooling, the vent
-     * and every open), which is not retried at all (_send). */
-    _commandLabel(domain, service, entitySuffix) {
-      if (domain === "lock") return this._t("action.lock", "Lock");
-      if (domain === "button" && entitySuffix === "find_car") {
-        return this._t("action.find", "Find");
+    /* The name a toast gives a command that was not carried out. The two
+     * "not retried" ones are about a second try that was given up, so never
+     * Refresh Data, and never one that opens the car, which gets none
+     * (_send); a car that is still busy can refuse any. */
+    _commandLabel(domain, service, entitySuffix, data = {}) {
+      // Which of two opposites it was: "not carried out" is not to say Lock
+      // of an Unlock, nor leave open whether the windows are.
+      if (domain === "lock") {
+        return service === "unlock" ? this._t("action.unlock", "Unlock") : this._t("action.lock", "Lock");
+      }
+      if (domain === "button") {
+        if (entitySuffix === "find_car") return this._t("action.find", "Find");
+        if (entitySuffix === "unlock_trunk") return this._bootWord();
+        if (entitySuffix === "unlock_frunk") return this._t("action.frunk", "Frunk");
+        if (entitySuffix === "refresh_data") return this._t("action.sync", "Sync");
       }
       if (domain === "climate") {
-        return service === "set_preset_mode"
-          ? this._t("action.rapid_heat", "Rapid heat")
-          : this._t("action.climate", "Climate");
+        if (data.preset_mode === "Rapid Warming") return this._t("action.rapid_heat", "Rapid heat");
+        if (data.preset_mode === "Rapid Cooling") return this._t("action.rapid_cool", "Rapid cool");
+        return this._t("action.climate", "Climate");
       }
       if (domain === "cover") {
-        if (entitySuffix === "all_windows") return this._t("label.windows", "Windows");
-        if (entitySuffix === "sunroof") return this._t("label.sunroof", "Sunroof");
-        if (entitySuffix === "sunshade") return this._t("label.shade", "Shade");
+        const label = entitySuffix === "all_windows" ? this._t("label.windows", "Windows")
+          : entitySuffix === "sunroof" ? this._t("label.sunroof", "Sunroof")
+          : this._t("label.shade", "Shade");
+        return service === "open_cover" ? this._t("tooltip.cover_open", "Open {label}", { label })
+          : this._t("tooltip.cover_close", "Close {label}", { label });
       }
       if (domain === "select") {
         if (entitySuffix && entitySuffix.indexOf("seat_vent") === 0) {
@@ -3224,6 +3239,7 @@
       }
       if (domain === "switch") {
         if (entitySuffix === "defrost") return this._t("action.defrost", "Defrost");
+        if (entitySuffix === "window_ventilation") return this._t("action.vent", "Vent");
         if (entitySuffix === "steering_wheel_heat") return this._t("label.wheel_heat", "Wheel heat");
         if (entitySuffix === "charging") return this._t("action.charging", "Charging");
         if (entitySuffix === "scheduled_charging") return this._t("action.schedule", "Schedule");
@@ -3260,7 +3276,7 @@
         { entity_id: entity, ...data },
         undefined, false), false, still, opens, {
         isRefresh: domain === "button" && entitySuffix === "refresh_data",
-        label: this._commandLabel(domain, service, entitySuffix),
+        label: this._commandLabel(domain, service, entitySuffix, data),
         entity,
         vehicle: this._vehicleKey(entity),
         request: JSON.stringify([domain, service, entity, data]),
@@ -3309,7 +3325,9 @@
       const target = document.querySelector("home-assistant")
         || (this.isConnected ? this : (document.body || this));
       target.dispatchEvent(new CustomEvent("hass-notification", {
-        detail: { message: `Geely: ${message}` },
+        // Ten seconds, as Home Assistant's own for a failed press: the four
+        // it gives a message that names no time are over before this is read.
+        detail: { message: `Geely: ${message}`, duration: 10000 },
         bubbles: true, composed: true,
       }));
     }
@@ -3593,8 +3611,12 @@
           }
           release();
           // Anything else is the car saying no, or saying no twice. Hiding that
-          // would leave the owner believing a command worked.
-          this._toast(`${(err && (err.message || err.error)) || "command failed"}`);
+          // would leave the owner believing a command worked. "Busy" is the
+          // one an owner meets, so that one is said in the card's language.
+          this._toast(this._isBusyError(err)
+            ? this._t("toast.busy", "{command} was not carried out: the car is still busy with the previous command. Try again in about a minute",
+              { command: cmd.label || this._t("toast.command", "Command") })
+            : `${(err && (err.message || err.error)) || "command failed"}`.replace(/^Geely /, ""));
           throw err;
         });
     }

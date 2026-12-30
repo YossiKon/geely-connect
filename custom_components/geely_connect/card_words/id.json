@@ -124,6 +124,7 @@
   "toast.command": "Perintah",
   "toast.retry_dropped": "{command}: tidak dijalankan dan tidak akan dikirim ulang otomatis, karena perintah lain telah dikirim",
   "toast.retry_driving": "{command}: tidak dijalankan dan tidak akan dikirim ulang otomatis, karena mobil sedang dikemudikan",
+  "toast.busy": "{command}: tidak dijalankan, karena mobil masih menjalankan perintah sebelumnya. Coba lagi setelah sekitar satu menit",
   "topview.tire_flat": "KEMPES",
   "card3d.door_driver": "Pintu pengemudi",
   "card3d.door_passenger": "Pintu penumpang depan",

@@ -124,6 +124,7 @@
   "toast.command": "Opdracht",
   "toast.retry_dropped": "{command}: niet uitgevoerd – geen nieuwe poging, omdat er een andere opdracht is verzonden",
   "toast.retry_driving": "{command}: niet uitgevoerd – geen nieuwe poging, omdat de auto rijdt",
+  "toast.busy": "{command}: niet uitgevoerd, omdat de auto nog bezig is met de vorige opdracht. Probeer het over ongeveer een minuut opnieuw",
   "topview.tire_flat": "LEK",
   "card3d.door_driver": "Bestuurdersdeur",
   "card3d.door_passenger": "Passagiersdeur",

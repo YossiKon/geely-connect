@@ -124,6 +124,7 @@
   "toast.command": "Lệnh",
   "toast.retry_dropped": "{command}: không thực hiện được và sẽ không tự gửi lại, vì đã gửi một lệnh khác",
   "toast.retry_driving": "{command}: không thực hiện được và sẽ không tự gửi lại, vì xe đang di chuyển",
+  "toast.busy": "{command}: không được thực hiện, vì xe vẫn đang thực hiện lệnh trước đó. Hãy thử lại sau khoảng một phút",
   "topview.tire_flat": "THỦNG",
   "card3d.door_driver": "Cửa ghế lái",
   "card3d.door_passenger": "Cửa ghế phụ",

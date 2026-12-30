@@ -124,6 +124,7 @@
   "toast.command": "Příkaz",
   "toast.retry_dropped": "{command}: neprovedeno a znovu se nepošle, protože byl odeslán jiný příkaz",
   "toast.retry_driving": "{command}: neprovedeno a znovu se nepošle, protože auto je v pohybu",
+  "toast.busy": "{command}: neprovedeno, protože auto ještě provádí předchozí příkaz. Zkuste to znovu asi za minutu",
   "topview.tire_flat": "DEFEKT",
   "card3d.door_driver": "Dveře řidiče",
   "card3d.door_passenger": "Dveře spolujezdce",

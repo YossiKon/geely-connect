@@ -124,6 +124,7 @@
   "toast.command": "Comandă",
   "toast.retry_dropped": "{command}: nu s-a executat și nu se va retrimite, pentru că s-a trimis altă comandă",
   "toast.retry_driving": "{command}: nu s-a executat și nu se va retrimite, pentru că mașina este în mers",
+  "toast.busy": "{command}: nu s-a executat, pentru că mașina execută încă comanda anterioară. Încercați din nou peste aproximativ un minut",
   "topview.tire_flat": "PANĂ",
   "card3d.door_driver": "Portieră șofer",
   "card3d.door_passenger": "Portieră pasager",

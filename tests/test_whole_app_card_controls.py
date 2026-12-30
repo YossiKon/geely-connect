@@ -582,7 +582,7 @@ def test_busy_retry_drops_with_toast_when_another_command_was_sent():
         ("lock", "unlock", ["lock.lock", "lock.unlock"], [dropped]),
         ("lock", "trunk", ["lock.lock", "button.press:unlock_trunk"], [dropped]),
         ("windows_close", "windows_open", ["cover.close_cover", "cover.open_cover"],
-         ["Geely: Windows was not retried: another command was sent"]),
+         ["Geely: Close Windows was not retried: another command was sent"]),
         ("lock", "lock", ["lock.lock", "lock.lock"], []),
         # Nothing here undoes the refused command: its retry, due at 6.3 s
         # under the newer command's hold, goes when that hold ends at 7.5 s.
@@ -597,7 +597,7 @@ def test_busy_retry_drops_with_toast_when_another_command_was_sent():
         ("windows_close", "rapidheat",
          ["cover.close_cover", "climate.set_preset_mode", "cover.close_cover"], []),
         ("windows_close", "rapidcool", ["cover.close_cover", "climate.set_preset_mode"],
-         ["Geely: Windows was not retried: another command was sent"]),
+         ["Geely: Close Windows was not retried: another command was sent"]),
     )
     for first, second, expected_calls, expected_toasts in cases:
         with _keyboard_page() as page:
@@ -1801,7 +1801,8 @@ def test_a_lock_given_up_for_an_unlock_the_car_also_refused_says_so():
         page.clock.run_for(6000)
         assert page.evaluate("calls") == ["lock.lock", "lock.unlock"]
         assert page.evaluate("toasts") == [
-            "Geely: the last request has not yet been executed",
+            "Geely: Unlock was not carried out: the car is still busy with the previous command."
+            " Try again in about a minute",
             "Geely: Lock was not retried: another command was sent"]
 
 
@@ -1999,7 +2000,7 @@ def test_rapid_warming_after_rapid_cooling_still_gives_the_close_up():
         assert page.evaluate("calls") == [
             "cover.close_cover", "climate.set_preset_mode", "climate.set_preset_mode"]
         assert page.evaluate("toasts") == [
-            "Geely: Windows was not retried: another command was sent"]
+            "Geely: Close Windows was not retried: another command was sent"]
 
 
 def test_a_refused_close_still_goes_out_after_a_lock_from_another_card():
