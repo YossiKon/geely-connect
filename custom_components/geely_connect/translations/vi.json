@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "Thực thể đã chọn và VIN thuộc về hai xe khác nhau."
+    },
+    "car_busy": {
+      "message": "Không được thực hiện, vì xe vẫn đang thực hiện lệnh trước đó. Hãy thử lại sau khoảng một phút."
     }
   }
 }

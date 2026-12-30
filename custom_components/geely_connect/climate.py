@@ -89,6 +89,7 @@ from .helpers import (
     walk as _walk,
     truthy as _truthy,
     number,
+    car_refused,
     exterior_temp_is_stale,
     quote_failure,
     schedule_refresh,
@@ -498,7 +499,7 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
                 )
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely rapid {('warming' if warming else 'cooling')}: {e.message}") from e
+            raise car_refused(f"Geely rapid {('warming' if warming else 'cooling')}: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "rapid %s",
                                  "warm" if warming else "cool")
@@ -635,7 +636,7 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
                 self._api.control, service_id, params, command, duration,
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely climate: {e.message}") from e
+            raise car_refused(f"Geely climate: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "climate %s", command)
             raise HomeAssistantError(f"Geely climate failure: {said}") from None

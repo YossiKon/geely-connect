@@ -3801,8 +3801,21 @@ def test_a_car_that_stays_busy_says_so_in_the_card_s_language():
         assert calls == 2 and said == [[_busy_said(labels[action]), 10000]], (action, calls, said)
     hebrew = _evaluate(script, arg=[["lock"], "he", _BUSY])[0][2]
     assert len(hebrew) == 1 and "busy" not in hebrew[0][0] and re.search("[\u05d0-\u05ea]", hebrew[0][0]), hebrew
-    other = _evaluate(script, arg=[["lock"], "he", "Geely RDL: feature not available"])[0]
-    assert other[1:] == [1, [["Geely: RDL: feature not available", 10000]]], other
+    # An 8070 in some other error's text, here the end of a VIN, is no busy car.
+    for words in ("RDL: feature not available", "RDL failure: no route to L6T00000000008070"):
+        other = _evaluate(script, arg=[["lock"], "he", f"Geely {words}"])[0]
+        assert other[1:] == [1, [[f"Geely: {words}", 10000]]], other
+
+
+def test_the_integration_s_key_is_enough_to_know_a_busy_car():
+    """Whatever words the gateway chooses: the error has the code's key."""
+    got = _evaluate("""() => {
+        const el = document.createElement("geely-card");
+        return [{ code: "home_assistant_error", message: "Geely RDL: later", translation_key: "car_busy" },
+                { code: "home_assistant_error", message: "Geely RDL: later" }, { code: 8070 }, undefined]
+            .map((err) => el._isBusyError(err));
+    }""")
+    assert got == [True, False, True, False], got
 
 
 def test_a_double_tap_does_not_confirm_what_it_armed():

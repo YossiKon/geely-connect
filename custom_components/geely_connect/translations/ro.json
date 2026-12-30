@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "Entitatea selectată și VIN-ul se referă la mașini diferite."
+    },
+    "car_busy": {
+      "message": "Nu s-a executat, pentru că mașina execută încă comanda anterioară. Încercați din nou peste aproximativ un minut."
     }
   }
 }

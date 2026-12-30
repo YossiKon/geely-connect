@@ -54,7 +54,7 @@ from .const import (
 )
 from .helpers import (
     walk as _walk, windows_open, windows_position, schedule_refresh,
-    sunroof_is_stale, open_windows, quote_failure,
+    sunroof_is_stale, open_windows, car_refused, quote_failure,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -117,7 +117,7 @@ class _BaseGeelyCover(CoordinatorEntity, CoverEntity):
                 self._api.control, service_id, params, command,
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely cover ({self._target}): {e.message}") from e
+            raise car_refused(f"Geely cover ({self._target}): {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "cover %s %s",
                                  self._target, command)

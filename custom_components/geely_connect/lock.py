@@ -41,7 +41,7 @@ from .const import (
     SERVICE_LOCK_PARAMS,
     SERVICE_UNLOCK,
 )
-from .helpers import walk as _walk, quote_failure, schedule_refresh
+from .helpers import walk as _walk, car_refused, quote_failure, schedule_refresh
 
 SERVICE_UNLOCK_PARAMS = SERVICE_LOCK_PARAMS
 
@@ -179,7 +179,7 @@ class GeelyLock(CoordinatorEntity, LockEntity):
                 self._api.control, service_id, params,
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely {service_id}: {e.message}") from e
+            raise car_refused(f"Geely {service_id}: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "lock %s", service_id)
             raise HomeAssistantError(f"Geely {service_id} failure: {said}") from None

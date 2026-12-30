@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "The selected entity and VIN refer to different vehicles."
+    },
+    "car_busy": {
+      "message": "Not carried out: the car is still busy with the previous command. Try again in about a minute."
     }
   }
 }

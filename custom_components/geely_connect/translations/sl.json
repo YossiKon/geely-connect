@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "Izbrana entiteta in VIN se nanašata na različni vozili."
+    },
+    "car_busy": {
+      "message": "Ni izvedeno, ker vozilo še izvaja prejšnji ukaz. Poskusite znova čez približno eno minuto."
     }
   }
 }

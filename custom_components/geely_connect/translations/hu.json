@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "A kiválasztott entitás és a VIN különböző autókra vonatkozik."
+    },
+    "car_busy": {
+      "message": "A parancs nem hajtódott végre, mert az autó még az előző parancson dolgozik. Körülbelül egy perc múlva újra meg lehet próbálni."
     }
   }
 }

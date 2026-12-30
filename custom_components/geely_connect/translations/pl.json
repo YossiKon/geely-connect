@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "Wybrana encja i VIN dotyczą różnych aut."
+    },
+    "car_busy": {
+      "message": "Nie wykonano, bo auto nadal wykonuje poprzednie polecenie. Spróbuj ponownie za około minutę."
     }
   }
 }

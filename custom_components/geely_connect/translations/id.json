@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "Entitas yang dipilih dan VIN merujuk ke mobil yang berbeda."
+    },
+    "car_busy": {
+      "message": "Tidak dijalankan, karena mobil masih menjalankan perintah sebelumnya. Coba lagi setelah sekitar satu menit."
     }
   }
 }

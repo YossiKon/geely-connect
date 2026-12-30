@@ -1272,8 +1272,9 @@ error alone. So:
 ## 🩺 Troubleshooting & debugging
 
 The car takes **one remote command at a time** and drops - not queues - whatever
-arrives while it is busy (Home Assistant shows "the last request has not yet been
-executed"), so most puzzling behaviour is a timing story, and a
+arrives while it is busy (Home Assistant says it is still busy with the previous
+command; the log and the diagnostics have the server's words, "the last request
+has not yet been executed"), so most puzzling behaviour is a timing story, and a
 timing story needs a timeline. Everything here is designed so a report can be
 complete on the first try.
 

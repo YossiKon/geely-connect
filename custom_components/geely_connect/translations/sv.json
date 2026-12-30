@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "Den valda entiteten och VIN avser olika bilar."
+    },
+    "car_busy": {
+      "message": "Inte utfört, eftersom bilen fortfarande är upptagen med det föregående kommandot. Försök igen om ungefär en minut."
     }
   }
 }

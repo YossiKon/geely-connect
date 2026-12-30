@@ -42,7 +42,7 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import GeelyControlError, redact
-from .helpers import quote_failure
+from .helpers import car_refused, quote_failure
 
 from .const import (
     DOMAIN,
@@ -182,7 +182,7 @@ class GeelyTelematicsButton(ButtonEntity):
                 self._api.control, self._service_id, self._params,
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely {self._service_id}: {e.message}") from e
+            raise car_refused(f"Geely {self._service_id}: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "Button %s", self._service_id)
             raise HomeAssistantError(f"Geely {self._service_id} failure: {said}") from None

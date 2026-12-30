@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "所选实体与 VIN 指向不同的车辆。"
+    },
+    "car_busy": {
+      "message": "未执行，因为车辆仍在执行上一条指令。请过大约一分钟再试。"
     }
   }
 }

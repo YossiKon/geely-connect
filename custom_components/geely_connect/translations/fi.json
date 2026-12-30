@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "Valittu entiteetti ja VIN viittaavat eri autoihin."
+    },
+    "car_busy": {
+      "message": "Ei suoritettu, koska auto suorittaa vielä edellistä komentoa. Yritä uudelleen noin minuutin kuluttua."
     }
   }
 }

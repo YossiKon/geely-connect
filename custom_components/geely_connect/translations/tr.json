@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "Seçilen varlık ile VIN farklı araçlara ait."
+    },
+    "car_busy": {
+      "message": "Yapılmadı, çünkü araç hâlâ önceki komutu yerine getiriyor. Yaklaşık bir dakika sonra yeniden deneyin."
     }
   }
 }

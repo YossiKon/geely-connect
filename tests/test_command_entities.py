@@ -10,8 +10,12 @@ Everything runs against a recorder fake for the API - no network, and no
 sleeps: `schedule_refresh` is replaced with a recorder and the platforms'
 `time` modules with a pinned clock, both restored in try/finally.
 """
+import ast
 import asyncio
+import glob
+import json
 import logging
+import os
 import time
 from contextlib import contextmanager
 from datetime import time as dtime
@@ -330,6 +334,42 @@ def test_a_rejected_generic_switch_command_raises_homeassistanterror():
         e2 = _expect_error(ent2.async_turn_off())
     assert "Geely RCS failure: socket closed" in str(e2), e2
     assert rec.calls == []
+
+
+def test_a_busy_car_is_said_in_the_user_s_language():
+    """A press refused because the car was not done with the command before
+    carries the key of Home Assistant's own message for it, and the server's
+    words as its text. Any other refusal has those words only."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    sw, gce = load("switch"), load("api").GeelyControlError
+    busy = "The last request has not yet been executed, please send the command later!"
+    for code, words, key in (("8070", busy, "car_busy"), (8070, "code 8070", "car_busy"),
+                             ("8500", busy, "car_busy"), ("1404", "Operation failed", None)):
+        hass, b = _bundle(_status(), api=_Api(raise_=gce(code, words)))
+        with _patched(sw, schedule_refresh=_RefreshRec()):
+            e = _expect_error(sw.GeelySwitch(hass, b, *_switch_def(sw, "charging")[:-1]).async_turn_on())
+        assert e.translation_key == key and e.translation_domain == (key and "geely_connect"), (code, e.translation_key)
+        assert str(e) == f"Geely RCS: {words}", e
+    with open(os.path.join(os.path.dirname(sw.__file__), "strings.json"), encoding="utf-8") as f:
+        assert "car_busy" in json.load(f)["exceptions"]
+
+
+def test_every_refused_command_is_raised_by_car_refused():
+    """The platforms' and the services' alike: an `except GeelyControlError`
+    that raises an error of its own would show the server's English for a busy
+    car (test_a_busy_car_is_said_in_the_user_s_language)."""
+    raised = {}
+    for path in sorted(glob.glob(os.path.join(os.path.dirname(load("helpers").__file__), "*.py"))):
+        with open(path, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ExceptHandler) and node.type and "GeelyControlError" in {
+                    n.id for n in ast.walk(node.type) if isinstance(n, ast.Name)}:
+                for r in ast.walk(node):
+                    if isinstance(r, ast.Raise) and r.exc is not None:
+                        raised[os.path.basename(path), r.lineno] = ast.unparse(r.exc).split("(")[0]
+    assert len(raised) > 14 and set(raised.values()) == {"car_refused"}, raised
 
 
 def test_capability_flags_skip_exactly_the_flagged_switches():

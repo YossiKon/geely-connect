@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "De geselecteerde entiteit en het VIN horen bij verschillende auto’s."
+    },
+    "car_busy": {
+      "message": "Niet uitgevoerd, omdat de auto nog bezig is met de vorige opdracht. Probeer het over ongeveer een minuut opnieuw."
     }
   }
 }

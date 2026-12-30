@@ -79,8 +79,8 @@ class GeelyControlError(Exception):
       - code "failure" 'Operation failed' (wrong serviceId/params for
         this trim)
       - code 1404/1405 (feature unavailable / vehicle in wrong state)
-    Entities should catch this and re-raise as HomeAssistantError so
-    the user sees a toast notification.
+    Entities catch this and raise what helpers.car_refused() makes of it, so
+    that the user sees a toast notification.
     """
 
     def __init__(self, code: Any, message: str) -> None:

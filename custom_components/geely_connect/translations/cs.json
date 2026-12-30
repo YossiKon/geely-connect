@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "Vybraná entita a VIN označují různá auta."
+    },
+    "car_busy": {
+      "message": "Neprovedeno, protože auto ještě provádí předchozí příkaz. Zkuste to znovu asi za minutu."
     }
   }
 }

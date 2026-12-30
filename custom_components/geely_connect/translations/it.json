@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "L'entità selezionata e il VIN si riferiscono a veicoli diversi."
+    },
+    "car_busy": {
+      "message": "Non eseguito, perché l'auto è ancora occupata con il comando precedente. Riprovare tra circa un minuto."
     }
   }
 }

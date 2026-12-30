@@ -84,7 +84,7 @@ from .const import (
     LOCAL_KEY_REGIONS,
     region_config,
 )
-from .helpers import (api_can_send, api_reads_charge_server, api_serves,
+from .helpers import (api_can_send, api_reads_charge_server, api_serves, car_refused,
                       legacy_material_dirs, password_decrypt, password_seal,
                       vehicle_metadata, schedule_refresh, speed_is_stale,
                       schedule_read_due, schedule_read_missed,
@@ -1474,7 +1474,7 @@ def _register_debug_service(hass: HomeAssistant) -> None:
         try:
             return await hass.async_add_executor_job(fn)
         except GeelyControlError as e:
-            raise HomeAssistantError(e.message) from e
+            raise car_refused(e.message, e.code) from e
         except GeelyAuthError as e:
             entry = hass.config_entries.async_get_entry(entry_id)
             if entry:

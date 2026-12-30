@@ -66,6 +66,7 @@ from .const import (
 from .helpers import (
     api_can_send,
     api_serves,
+    car_refused,
     note_schedule_intent,
     note_schedule_write,
     note_slot_2_state,
@@ -297,7 +298,7 @@ class GeelySwitch(_OptimisticHold, CoordinatorEntity, SwitchEntity):
                 self._api.control, self._service_id, params, command,
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely {self._service_id}: {e.message}") from e
+            raise car_refused(f"Geely {self._service_id}: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "switch %s %s",
                                  self._service_id, command)
@@ -385,7 +386,7 @@ class GeelyGCleanSwitch(_OptimisticHold, CoordinatorEntity, SwitchEntity):
                 command, SERVICE_GCLEAN_DURATION,
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely G-Clean: {e.message}") from e
+            raise car_refused(f"Geely G-Clean: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "g-clean %s", command)
             raise HomeAssistantError(f"Geely G-Clean failure: {said}") from None
@@ -443,7 +444,7 @@ class GeelyDefrostSwitch(_OptimisticHold, CoordinatorEntity, SwitchEntity):
                 self._api.control, SERVICE_CLIMATE, params, command, duration,
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely Defrost: {e.message}") from e
+            raise car_refused(f"Geely Defrost: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "defrost %s", command)
             raise HomeAssistantError(f"Geely Defrost failure: {said}") from None
@@ -520,7 +521,7 @@ class GeelySteeringWheelHeatSwitch(CoordinatorEntity, SwitchEntity):
                 self._api.control, SERVICE_CLIMATE, params, command, duration,
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely Steering Wheel Heat: {e.message}") from e
+            raise car_refused(f"Geely Steering Wheel Heat: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "steering wheel heat %s", command)
             raise HomeAssistantError(f"Geely Steering Wheel Heat failure: {said}") from None
@@ -637,7 +638,7 @@ class GeelyScheduledChargingSwitch(CoordinatorEntity, SwitchEntity):
                 )
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely Scheduled Charging: {e.message}") from e
+            raise car_refused(f"Geely Scheduled Charging: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "scheduled charging %s", command)
             raise HomeAssistantError(f"Geely Scheduled Charging failure: {said}") from None
@@ -682,7 +683,7 @@ class GeelyScheduledChargingSwitch(CoordinatorEntity, SwitchEntity):
                 )
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely Scheduled Charging: {e.message}") from e
+            raise car_refused(f"Geely Scheduled Charging: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "scheduled charging %s", command)
             raise HomeAssistantError(f"Geely Scheduled Charging failure: {said}") from None
@@ -741,7 +742,7 @@ class GeelyWindowVentilationSwitch(_OptimisticHold, CoordinatorEntity, SwitchEnt
                 self._api.control, service_id, params, command,
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely Window Ventilation: {e.message}") from e
+            raise car_refused(f"Geely Window Ventilation: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "vent switch %s", command)
             raise HomeAssistantError(f"Geely Window Ventilation failure: {said}") from None

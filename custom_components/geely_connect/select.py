@@ -60,7 +60,7 @@ from .const import (
     SEAT_REAR_RIGHT,
     SERVICE_CLIMATE,
 )
-from .helpers import walk as _walk, quote_failure, schedule_refresh
+from .helpers import walk as _walk, car_refused, quote_failure, schedule_refresh
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -206,8 +206,8 @@ class GeelySeatLevel(CoordinatorEntity, SelectEntity):
                 RCE_DURATION_SECONDS,
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(
-                f"Geely seat {self._mode} ({self._seat_name}): {e.message}"
+            raise car_refused(
+                f"Geely seat {self._mode} ({self._seat_name}): {e.message}", e.code
             ) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "seat %s seat=%s level=%d",

@@ -752,6 +752,20 @@ def _package_hops(err: BaseException) -> str:
     return " > ".join(hops) or "outside this integration"
 
 
+def car_refused(text: str, code: Any) -> HomeAssistantError:
+    """The error of a command the car refused with `code`, worded `text`.
+
+    A car still busy with the command before is what owners meet: every
+    refusal in the reports they have posted is that one. Home Assistant's own
+    message for it is in the user's language ("car_busy" under "exceptions" in
+    the translations), and the cards know a busy car by that key. `text` stays
+    the error's own words, for the log and for an automation.
+    """
+    if str(code) == "8070" or "has not yet been executed" in text:
+        return HomeAssistantError(text, translation_domain=DOMAIN, translation_key="car_busy")
+    return HomeAssistantError(text)
+
+
 def quote_failure(logger: logging.Logger, api: Any, err: BaseException,
                   what: str, *args: Any) -> str:
     """Log a command that failed short of an answer, and word it for the user.

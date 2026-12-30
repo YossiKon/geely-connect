@@ -3259,10 +3259,13 @@
           "{command} was not retried: another command was sent", { command }));
     }
 
-    /* Does this rejection mean "the car is still busy" rather than "no"? */
+    /* Does this rejection mean "the car is still busy" rather than "no"? The
+     * integration's error says so by its key (helpers.car_refused). Not by
+     * any 8070 in the text, which a VIN or an address can have. */
     _isBusyError(err) {
-      const text = `${(err && (err.message || err.error || err.code)) || err || ""}`;
-      return /has not yet been executed|8070/i.test(text);
+      if (!err) return false;
+      return err.translation_key === "car_busy" || String(err.code) === "8070"
+        || /has not yet been executed/i.test(`${err.message || err.error || err}`);
     }
 
     _call(domain, service, entitySuffix, data = {}, still = null, opens = false) {

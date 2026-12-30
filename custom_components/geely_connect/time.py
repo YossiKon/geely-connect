@@ -41,7 +41,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import GeelyControlError, redact, window_length
 from .const import DOMAIN
-from .helpers import (api_serves, note_schedule_write, quote_failure,
+from .helpers import (api_serves, car_refused, note_schedule_write, quote_failure,
                       schedule_intent, schedule_lock, slot_2_is_on,
                       slot_2_window, truthy as _truthy, schedule_refresh)
 
@@ -186,7 +186,7 @@ class GeelyScheduledChargingTime(CoordinatorEntity, TimeEntity):
                 )
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely Scheduled Charging time: {e.message}") from e
+            raise car_refused(f"Geely Scheduled Charging time: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "scheduled-charging set time")
             raise HomeAssistantError(
@@ -237,7 +237,7 @@ class GeelyScheduledChargingTime(CoordinatorEntity, TimeEntity):
                 )
             )
         except GeelyControlError as e:
-            raise HomeAssistantError(f"Geely Scheduled Charging time: {e.message}") from e
+            raise car_refused(f"Geely Scheduled Charging time: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "scheduled-charging set time")
             raise HomeAssistantError(

@@ -133,6 +133,9 @@
     },
     "conflicting_vehicle_target": {
       "message": "Die ausgewählte Entität und die VIN gehören zu verschiedenen Fahrzeugen."
+    },
+    "car_busy": {
+      "message": "Nicht ausgeführt, weil das Auto noch mit dem vorherigen Befehl beschäftigt ist. In etwa einer Minute noch einmal versuchen."
     }
   }
 }
