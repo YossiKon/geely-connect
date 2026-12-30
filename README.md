@@ -339,8 +339,8 @@ resources only when it loads
   a temperature too, is dropped with a toast if the car is being driven when
   it comes due, and quietly if the card was changed to another car.
 - **Locked while driving.** While the car is being driven, the larger cards show
-  a banner instead of buttons the car would refuse, and the one-row cards say so
-  on their status line. **Refresh Data stays live**, because it locks, opens
+  a banner and grey out the buttons the car would refuse, and the one-row cards
+  say so on their status line. **Refresh Data stays live**, because it locks, opens
   and starts nothing, and so do the map links. Driving means *engine
   running or any speed*: speed alone reads 0 at every red light. An E2 reports
   its engine running while remote climate runs, so with no speed, the park brake
@@ -348,7 +348,7 @@ resources only when it loads
   ([#72](https://github.com/YossiKon/geely-connect/issues/72)).
 - **A car with a tank reads differently.** On a hybrid or plug-in hybrid the
   headline becomes the **combined** range, with the two halves under it
-  (*"256 EV · 480 fuel"*), a second bar for the tank and a Fuel section. Nothing
+  (*"51 EV · 620 fuel"*), a second bar for the tank and a Fuel section. Nothing
   to configure: the cards go by whether the fuel entities exist.
 - **Two taps to open the car.** Unlock, Trunk and Frunk, and Open for the
   windows and the sunroof (on the full, top and 3D cards, and in the compact
