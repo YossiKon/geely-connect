@@ -4679,6 +4679,14 @@
       });
     }
 
+    /* The side this card is laid out from, for a pop-up on the page's body.
+     * Home Assistant says which way the page reads on its own element and
+     * keeps the body from left to right, whatever document.dir is: a Hebrew
+     * card opened a pop-up that was laid out the other way round. */
+    _sideNow() {
+      return getComputedStyle(this).direction;
+    }
+
     _openFullCard() {
       if (!this._expandDialog) {
         const dlg = document.createElement("dialog");
@@ -4718,6 +4726,7 @@
         this._expandCard = card;
       }
       this._expandCard.hass = this._hass;
+      this._expandDialog.dir = this._sideNow();
       _showModalUnfocused(this._expandDialog);
       // Drawn, or last measured, while the dialog was closed: measured as it
       // shows, not a frame or two later (_fitActions).
@@ -4734,7 +4743,8 @@
      * card is (_followPress). */
     _openWindowsMenu() {
       const dlg = document.createElement("dialog");
-      if (this._own) Object.assign(dlg, { lang: this.lang, dir: this.dir });
+      dlg.dir = this._sideNow();
+      if (this._own) dlg.lang = this.lang;
       dlg.style.cssText = [
         "position:fixed", "inset:0", "margin:auto", "border:none",
         "padding:0", "background:transparent", "color:inherit",

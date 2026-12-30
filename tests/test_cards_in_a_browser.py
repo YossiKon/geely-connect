@@ -7493,6 +7493,39 @@ def test_a_hidden_card_keeps_its_row_s_fit():
             assert row["tight"] and row["past"] == [], (key, got)
 
 
+def test_the_pop_ups_read_from_the_card_s_side():
+    """In a page as Home Assistant makes it: `rtl` in document.dir and on its own
+    element, and a rule of its own that keeps the document, and so whatever is put
+    on the body, from left to right. There the pop-up of a Hebrew card and its
+    windows menu came out laid out from the left. It follows a change of the
+    profile's language, though the pop-up is made once."""
+    got = _evaluate("""() => {
+        const rule = document.createElement("style");
+        rule.textContent = "html { direction: ltr; }";
+        document.head.append(rule);
+        const ha = document.createElement("div"), el = document.createElement("geely-card-compact"), out = [];
+        document.body.append(ha);
+        ha.append(el);
+        el.setConfig({});
+        for (const [language, dir] of [["he", "rtl"], ["en", "ltr"], ["he", "rtl"]]) {
+            document.dir = dir;
+            ha.style.direction = dir;
+            const hass = window.mkHass({ covers: { windows: "closed" } });
+            hass.locale = { language };
+            el.hass = hass;
+            el._openFullCard();
+            const row = el._expandCard.shadowRoot.querySelector(".actions"), at = (n) => n.getBoundingClientRect().left;
+            const first = at(row.children[0]) < at(row.children[1]) ? "left" : "right";
+            el._expandDialog.close();
+            el._openWindowsMenu();
+            out.push([getComputedStyle(document.body).direction, first, getComputedStyle(el._windowsMenu).direction]);
+            el._windowsMenu.close();
+        }
+        return out;
+    }""")
+    assert got == [["ltr", "right", "rtl"], ["ltr", "left", "ltr"], ["ltr", "right", "rtl"]], got
+
+
 def test_the_pop_up_fits_its_row_as_it_opens():
     """The pop-up's card is drawn, or last measured, while its dialog is
     closed. Its row is measured as the dialog shows, so on a narrow phone the
