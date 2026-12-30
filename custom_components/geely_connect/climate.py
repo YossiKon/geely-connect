@@ -57,7 +57,7 @@ from homeassistant.config_entries import ConfigEntry
 # there logs a warning that names this integration. homeassistant.const's has
 # the same value and is not deprecated.
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -103,6 +103,17 @@ _LOGGER = logging.getLogger(__name__)
 # back as a scene has it in two calls, the mode and then the temperature, and
 # HomeKit sends the two together: with the climate off, the second started it.
 _OFF_KEEPS_S = 5
+
+# The notice that a rapid press was not confirmed is watched for so many
+# seconds, and the car asked once more within them, since a parked one may not
+# be polled again for a quarter of an hour: it is taken down when the car says
+# the cycle runs after all. A Starray that had slept never said so, and warmed
+# from -3.6 to 9 degrees in the six minutes after the notice (#140): a cabin
+# that gains this many degrees Celsius counts as well. The sun gives a closed
+# car two to three and a half in five minutes.
+_RAPID_WATCH_S = 420
+_RAPID_ASK_AGAIN_S = 300
+_RAPID_WARMED_C = 5.0
 
 _CLIMATE_PATH       = ("vehicleStatus", "additionalVehicleStatus", "climateStatus")
 _INTERIOR_TEMP_PATH = (*_CLIMATE_PATH, "interiorTemp")
@@ -186,6 +197,10 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         # been overtaken. Neither defrost, which is its own entity, nor the admin
         # services, which call the API directly, count.
         self._commands_accepted = 0
+        # While the notice of an unconfirmed rapid press is watched: which
+        # press, until when, and the cabin's readings since.
+        self._rapid_notice: tuple[int, float, list[float]] | None = None
+        self._rapid_pressed_at: float = 0.0
 
         features = (
             ClimateEntityFeature.TARGET_TEMPERATURE
@@ -538,6 +553,7 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         # cycle stand, or drops every optimistic override and says out loud
         # that the car has not reported starting.
         self._rapid_warming = warming
+        self._rapid_pressed_at = time.time()
         self._commands_accepted += 1
         press = self._commands_accepted
         schedule_refresh(self._hass, self.coordinator, 8, 20, 40,
@@ -580,6 +596,43 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         self.async_write_ha_state()
         what = "warming" if getattr(self, "_rapid_warming", False) else "cooling"
         self._notify_rapid_silence(what)
+        self._rapid_notice = (self._commands_accepted, time.time() + _RAPID_WATCH_S, [])
+        self._rapid_shows()                 # the reading the next is held against
+        schedule_refresh(self._hass, self.coordinator, _RAPID_ASK_AGAIN_S)
+
+    def _rapid_shows(self) -> bool:
+        """Whether the car shows, after all, that a rapid press took: it says
+        the cycle runs, or its cabin warms as was asked. For the cabin only
+        readings the car sent since the press count - the last one from before
+        a sleep can be hours old - and none once another climate command is
+        out or the defroster runs."""
+        data = self.coordinator.data or {}
+        if _truthy(_walk(data, _PRECLIMATE_PATH)):
+            return True
+        press, _, seen = self._rapid_notice
+        sent = _to_float(_walk(data, ("vehicleStatus", "updateTime")))
+        inside = self.native_current_temperature
+        if (not getattr(self, "_rapid_warming", False) or press != self._commands_accepted
+                or _truthy(_walk(data, _DEFROST_PATH)) or inside is None
+                or sent is None or sent / 1000 < self._rapid_pressed_at):
+            return False
+        seen.append(inside)
+        return inside - min(seen) >= _RAPID_WARMED_C
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        if self._rapid_notice is not None:
+            if time.time() > self._rapid_notice[1]:
+                self._rapid_notice = None
+            elif self._rapid_shows():
+                self._rapid_notice = None
+                self._withdraw_rapid_silence()
+        super()._handle_coordinator_update()
+
+    def _withdraw_rapid_silence(self) -> None:
+        """Take the notice down; one its owner dismissed already is no error."""
+        from homeassistant.components import persistent_notification
+        persistent_notification.async_dismiss(self._hass, f"geely_rapid_{self._vin}")
 
     def _notify_rapid_silence(self, what: str) -> None:
         """One visible notice beats a control that quietly un-presses itself.
@@ -595,7 +648,8 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
                 (f"The cloud accepted rapid {what}, but the car has not "
                  f"reported starting it after a minute. It may be asleep or "
                  f"out of coverage - worth a glance at the car or the app "
-                 f"before assuming it is running."),
+                 f"before assuming it is running. If the car shows in the next "
+                 f"few minutes that it is, this notice goes by itself."),
                 title="Geely: rapid command not confirmed",
                 notification_id=f"geely_rapid_{self._vin}",
             )

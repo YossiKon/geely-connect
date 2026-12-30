@@ -892,6 +892,147 @@ def test_the_rapid_silence_notice_is_created_and_survives_a_failure():
         persistent_notification.async_create = orig
 
 
+class _Notices:
+    """Home Assistant's persistent notifications, as a set of what stands."""
+
+    def __enter__(self):
+        from homeassistant.components import persistent_notification as pn
+        self.pn, self.real, self.up, self.log = pn, (pn.async_create, pn.async_dismiss), set(), []
+        pn.async_create = lambda hass, message, title=None, notification_id=None: (
+            self.up.add(notification_id), self.log.append("up"))
+        pn.async_dismiss = lambda hass, notification_id: (
+            self.up.discard(notification_id), self.log.append("down"))
+        return self
+
+    def __exit__(self, *exc):
+        self.pn.async_create, self.pn.async_dismiss = self.real
+
+
+def _reported(inside, sent=None, pre="false", defrost="false"):
+    """A status the car sent now, or at `sent`."""
+    data = _status(interior=inside, pre=pre, defrost=defrost)
+    data["vehicleStatus"]["updateTime"] = str(int((time.time() + 1 if sent is None else sent) * 1000))
+    return data
+
+
+def _silent_press(preset="PRESET_RAPID_WARMING", before="-3.3", by_the_check=None):
+    """An entity whose rapid press the car has said nothing of by the check a
+    minute later, which reads `by_the_check`: the notice is up. With it, the
+    polls that were asked for."""
+    e, _, c = _entity(data=_reported(before, sent=time.time() - 9000))
+    e.polls, checks, orig = [], [], c.schedule_refresh
+
+    def ask(hass, coordinator, *delays, after=None):
+        e.polls.append(delays)
+        if after is not None:
+            checks.append(after)
+
+    c.schedule_refresh = ask
+    try:
+        asyncio.run(e.async_set_preset_mode(getattr(c, preset)))
+        if by_the_check is not None:
+            e.coordinator.data = by_the_check
+        checks[-1]()
+    finally:
+        c.schedule_refresh = orig
+    return e, c
+
+
+def _hear(e, *reports):
+    for data in reports:
+        e.coordinator.data = data
+        e._handle_coordinator_update()
+
+
+def test_a_cabin_that_warms_takes_the_notice_down():
+    """A Starray that had slept: pressed at 06:58, "not confirmed" at 06:59
+    with -3.6 degrees inside, and -2.5, 4.9 and 9.0 by 07:05, with
+    preClimateActive false all along (#140). Its owner dismissed the notice by
+    hand, each time."""
+    _ha()
+    with _Notices() as notices:
+        e, _ = _silent_press(by_the_check=_reported("-3.6"))
+        drawn = []
+        e.async_write_ha_state = lambda: drawn.append(e.current_temperature)
+        _hear(e, _reported("-2.5"), _reported("1.3"))
+        assert notices.log == ["up"], "not five degrees yet"
+        _hear(e, _reported("1.4"), _reported("9.0"))
+        assert notices.log == ["up", "down"] and not notices.up and e._rapid_notice is None
+        assert drawn == [-2.5, 1.3, 1.4, 9.0], "every update is still drawn"
+
+
+def test_the_car_is_asked_once_more_while_the_notice_is_watched():
+    """A parked car in the default mode is not polled again for a quarter of
+    an hour after the three looks a press takes, and in Manual never: without
+    a look of its own the watch heard nothing. What the check itself read
+    counts as the first reading, or one look could not tell a rise."""
+    _ha()
+    with _Notices() as notices:
+        e, c = _silent_press(by_the_check=_reported("-3.6"))
+        assert e.polls == [(8, 20, 40), (300,)], e.polls
+        assert 300 + 30 < c._RAPID_WATCH_S <= 600, "the look has to fall inside the watch"
+        assert abs(e._rapid_notice[1] - time.time() - c._RAPID_WATCH_S) < 5
+        _hear(e, _reported("9.0"))
+        assert notices.log == ["up", "down"]
+
+
+def test_the_lowest_reading_is_the_one_a_rise_is_held_against():
+    """A report can carry an older cabin reading: 17.8 an hour after parking,
+    then 7.9 (#140)."""
+    _ha()
+    with _Notices() as notices:
+        e, _ = _silent_press(by_the_check=_reported("17.8"))
+        _hear(e, _reported("7.9"), _reported("12.8"))
+        assert notices.log == ["up"]
+        _hear(e, _reported("12.9"))
+        assert notices.log == ["up", "down"]
+
+
+def test_a_cycle_the_car_reports_late_takes_the_notice_down():
+    _ha()
+    for preset in ("PRESET_RAPID_COOLING", "PRESET_RAPID_WARMING"):
+        with _Notices() as notices:
+            e, _ = _silent_press(preset, "30.0", _reported("30.0"))
+            _hear(e, _reported("30.0"), _reported("30.0", pre="true"))
+            assert notices.log == ["up", "down"], preset
+
+
+def test_what_does_not_show_the_car_runs_leaves_the_notice():
+    _ha()
+
+    def stands(why, *reports, preset="PRESET_RAPID_WARMING", first="2.0", then=None):
+        with _Notices() as notices:
+            e, c = _silent_press(preset, first, _reported(first))
+            if then is not None:
+                then(e, c)
+            _hear(e, *reports)
+            assert notices.log == ["up"], why
+
+    def off(e, c):
+        with _quiet_refresh(c):
+            asyncio.run(e.async_set_hvac_mode(c.HVACMode.OFF))
+
+    def later(e, c):
+        press, _, seen = e._rapid_notice
+        e._rapid_notice = (press, time.time() - 1, seen)
+
+    stands("a reading from before the press", _reported("20.0", sent=time.time() - 9000))
+    no_time = _reported("20.0")
+    del no_time["vehicleStatus"]["updateTime"]
+    stands("a reading of no known time", no_time)
+    stands("a cabin that cools is not warming", _reported("-9.0"))
+    stands("the defroster warms it as well", _reported("20.0", defrost="true"))
+    for value in ("", None, "--"):
+        stands("no temperature", _reported(value))
+    stands("an Off was asked for since", _reported("20.0"), then=off)
+    stands("the watch is over", _reported("20.0"), _reported("20.0", pre="true"), then=later)
+    # Shade, an open window or yesterday's reading cool a cabin as well.
+    stands("a cooling is only ever said by the car", _reported("24.0"),
+           preset="PRESET_RAPID_COOLING", first="45.0")
+    stands("nor does the sun say it", _reported("51.0"),
+           preset="PRESET_RAPID_COOLING", first="45.0")
+
+
 # ------------------------------------------- both names of the climate API ---
 
 def test_the_unit_and_both_temperatures_read_the_same_under_either_name():
