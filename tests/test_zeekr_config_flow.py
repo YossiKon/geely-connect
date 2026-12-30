@@ -196,7 +196,7 @@ def test_zeekr_login_rejects_bad_credentials_with_an_error():
     res = asyncio.run(flow.async_step_zeekr_login(sent))
     assert res["type"] == "form" and res["errors"]["base"] == "invalid_credentials"
     assert sent.pop("password") and sent["store_password"] is False, sent
-    assert _given(res) == {"zeekr_region": cf.DEFAULT_ZEEKR_REGION, **sent}, _given(res)
+    assert _given(res) == {"zeekr_region": "sea", **sent}, _given(res)
 
 
 def test_a_second_setup_of_the_same_car_is_aborted_not_called_unreachable():
@@ -567,12 +567,12 @@ def test_zeekr_reauth_with_a_different_email_is_refused_on_the_form():
     cf._zeekr_login_password = lambda e, p, c: signed.append(e) or _FakeClient()
     asyncio.run(flow.async_step_user({"platform": "zeekr"}))
     res = asyncio.run(flow.async_step_zeekr_login(_zeekr_login_input(
-        {"zeekr_region": cf.ZEEKR_REGION_EU, "poll_mode": "manual"})))
+        {"zeekr_region": "eu", "poll_mode": "manual"})))
     assert res["type"] == "form" and res["step_id"] == "zeekr_login", res
     assert res["errors"] == {"email": "other_account"} and signed == [], (res, signed)
     # The rest is as it was submitted: the server picked, too.
     assert _given(res) == {
-        "zeekr_region": cf.ZEEKR_REGION_EU, "email": "other@example.com", "country_code": "AU",
+        "zeekr_region": "eu", "email": "other@example.com", "country_code": "AU",
         "store_password": False}, _given(res)
 
 
@@ -733,7 +733,7 @@ def test_default_new_app_setup_with_gb_still_logs_into_sea_without_keys():
     form = asyncio.run(flow.async_step_zeekr_login())
     defaults = {str(k): k.default() for k in form["data_schema"].schema
                 if str(k) in ("country_code", "zeekr_region")}
-    assert defaults == {"country_code": "GB", "zeekr_region": "SEA"}
+    assert defaults == {"country_code": "GB", "zeekr_region": "sea"}
     with patch.object(cf, "load_region_profile", side_effect=AssertionError("No EU file needed")), \
             patch.object(cf, "_zeekr_login_password", return_value=_DerivingClient()) as login:
         result = asyncio.run(flow.async_step_zeekr_login(_zeekr_login_input(defaults)))
@@ -742,6 +742,8 @@ def test_default_new_app_setup_with_gb_still_logs_into_sea_without_keys():
 
 
 def test_reauth_and_reconfigure_remember_explicit_region_and_preserve_old_sea_entries():
+    """The form's values are in small letters, which the keys of a translation
+    have to be; the entry keeps its own, which are read elsewhere."""
     from unittest.mock import patch
     from test_zeekr_europe import FAKE_PROFILE
 
@@ -759,7 +761,10 @@ def test_reauth_and_reconfigure_remember_explicit_region_and_preserve_old_sea_en
                 form = asyncio.run(flow.async_step_reconfigure({"platform": "zeekr"}))
             defaults = {str(k): k.default() for k in form["data_schema"].schema
                         if str(k) == "zeekr_region"}
-            assert defaults["zeekr_region"] == (saved_region or "SEA")
+            assert defaults["zeekr_region"] == (saved_region or "SEA").lower()
+            field = next(v for k, v in form["data_schema"].schema.items() if str(k) == "zeekr_region")
+            assert field.config["options"] == ["sea", "eu"], field.config
+            assert field.config["translation_key"] == "zeekr_region", field.config
             with patch.object(cf, "load_region_profile", return_value=FAKE_PROFILE) as loader, \
                     patch.object(cf, "_zeekr_login_password", return_value=_DerivingClient()) as login:
                 result = asyncio.run(flow.async_step_zeekr_login(

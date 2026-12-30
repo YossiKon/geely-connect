@@ -19,7 +19,7 @@
           "poll_mode": "Modus voor het ophalen van gegevens"
         },
         "data_description": {
-          "poll_mode": "De modus voor het ophalen van gegevens bepaalt hoe vaak de auto wordt benaderd. Geely staat maar één sessie per account toe, dus telkens als er gegevens worden opgehaald, wordt de Geely-app op je telefoon even uitgelogd - kies Manual als dat je stoort."
+          "poll_mode": "De modus voor het ophalen van gegevens bepaalt hoe vaak de auto wordt benaderd. Geely staat maar één sessie per account toe, dus telkens als er gegevens worden opgehaald, wordt de Geely-app op je telefoon even uitgelogd - kies “Handmatig” als dat je stoort."
         }
       },
       "code": {
@@ -64,9 +64,9 @@
       "network_unreachable": "Home Assistant kon het Geely EM-platform (zeekrlife.com) niet bereiken. Controleer het netwerk en probeer het opnieuw.",
       "no_answer": "De server van Geely gaf geen antwoord dat Home Assistant kon gebruiken. De oorzaak staat in de logboeken. Controleer het netwerk en verzend daarna dezelfde code opnieuw. Wordt de code geweigerd, sluit dan dit formulier en begin opnieuw om een nieuwe code te krijgen.",
       "invalid_code": "Die code is niet geaccepteerd. Mogelijk is de code verlopen (elke code kan maar één keer worden gebruikt). Controleer de code, of sluit dit formulier en begin opnieuw om een nieuwe code te krijgen.",
-      "invalid_credentials": "Dat e-mailadres of wachtwoord is niet geaccepteerd. Een Europees account heeft Europe als serverregio nodig. Is je account nieuw in de nieuwe Geely-app, open dan eerst de app op je telefoon en rond daar de configuratie af (daarbij wordt je wachtwoord ingesteld en je auto gekoppeld). Probeer het daarna opnieuw.",
+      "invalid_credentials": "Dat e-mailadres of wachtwoord is niet geaccepteerd. Een Europees account heeft “Europa” als serverregio nodig. Is je account nieuw in de nieuwe Geely-app, open dan eerst de app op je telefoon en rond daar de configuratie af (daarbij wordt je wachtwoord ingesteld en je auto gekoppeld). Probeer het daarna opnieuw.",
       "no_vehicles": "Het inloggen is gelukt, maar er zijn geen auto’s gevonden in dit account. Open de nieuwe Geely-app op je telefoon, zorg dat je auto daar is gekoppeld en probeer het daarna opnieuw.",
-      "not_on_this_backend": "De code is geaccepteerd, maar je auto staat niet in de lijst van de bestaande Geely-backend. Sluit dit formulier en begin opnieuw. Als de nieuwe Geely-app je auto toont, kies dan deze keer “New Geely EM app platform”. Zo niet, koppel de auto dan eerst in die app aan je account.",
+      "not_on_this_backend": "De code is geaccepteerd, maar je auto staat niet in de lijst van de bestaande Geely-backend. Sluit dit formulier en begin opnieuw. Als de nieuwe Geely-app je auto toont, kies dan deze keer “Platform van de nieuwe Geely EM-app”. Zo niet, koppel de auto dan eerst in die app aan je account.",
       "unknown": "Er is iets misgegaan. Controleer de logboeken.",
       "eu_app_keys_required": "De sleutels van de Europese app ontbreken of zijn ongeldig. Zet je eigen bestand geely_eu_app_keys.json in de configuratiemap van Home Assistant en probeer het daarna opnieuw. Zie docs/LOCAL-EU-KEYS.md."
     },
@@ -86,7 +86,7 @@
     "step": {
       "init": {
         "title": "Opties",
-        "description": "Wijzig hoe vaak Home Assistant gegevens van de auto ophaalt, in welke eenheid de bandenspanning wordt getoond en welke entiteiten worden aangemaakt.\n\nEco, Normal en Live halen gegevens op met een timer (Eco het minst vaak, Live het vaakst). Manual haalt nooit uit zichzelf gegevens op: ze worden alleen ververst als je op de knop Refresh Data drukt, homeassistant.update_entity aanroept of een opdracht naar de auto stuurt. Tussendoor wordt er niets benaderd, dus de Geely-app op je telefoon blijft ingelogd - maar de waarden zijn zo oud als je laatste synchronisatie.",
+        "description": "Wijzig hoe vaak Home Assistant gegevens van de auto ophaalt, in welke eenheid de bandenspanning wordt getoond en welke entiteiten worden aangemaakt.\n\n“Eco”, “Normaal” en “Live” halen gegevens op met een timer (“Eco” het minst vaak, “Live” het vaakst). “Handmatig” haalt nooit uit zichzelf gegevens op: ze worden alleen ververst als je op de knop Refresh Data drukt, homeassistant.update_entity aanroept of een opdracht naar de auto stuurt. Tussendoor wordt er niets benaderd, dus de Geely-app op je telefoon blijft ingelogd - maar de waarden zijn zo oud als je laatste synchronisatie.",
         "data": {
           "poll_mode": "Modus voor het ophalen van gegevens",
           "pressure_unit": "Eenheid voor bandenspanning",
@@ -98,6 +98,29 @@
       }
     }
   },
+  "selector": {
+    "platform": {
+      "options": {
+        "legacy": "Bestaande Geely-backend (huidige integratie)",
+        "zeekr": "Platform van de nieuwe Geely EM-app (Zeekr-backend) - experimenteel"
+      }
+    },
+    "poll_mode": {
+      "options": {
+        "super_eco": "🌙 Super Eco (haalt zelden gegevens op; Refresh Data op elk moment)",
+        "eco": "🔋 Eco (weinig onderbrekingen)",
+        "normal": "⚖️ Normaal (gebalanceerd)",
+        "live": "⚡ Live (meest actuele gegevens, haalt het vaakst op)",
+        "manual": "✋ Handmatig (geen automatisch ophalen - je ververst zelf)"
+      }
+    },
+    "zeekr_region": {
+      "options": {
+        "sea": "Australië / Zuidoost-Azië (huidige server van de nieuwe app)",
+        "eu": "Europa (vereist lokale app-sleutels)"
+      }
+    }
+  },
   "issues": {
     "x_vin_missing": {
       "title": "{name}: het voertuigtoken voor het nieuwe platform kon niet worden afgeleid",
@@ -105,7 +128,7 @@
     },
     "car_unknown": {
       "title": "{name}: de bestaande Geely-backend kent deze auto niet meer",
-      "description": "Op de vraag naar de gegevens van deze auto antwoordde de bestaande Geely-backend met code 8060: de auto bestaat daar niet.\n\nDat is het antwoord zodra het account van een auto is overgezet naar de nieuwe Geely-app. Als de nieuwe Geely-app je auto toont, open dan **Herconfigureer** in het menu van het bijbehorende Geely Connect-item, kies **New Geely EM app platform** en log in met het e-mailadres en het wachtwoord van je Geely-account. Een Europees account heeft ook eigen app-sleutels nodig, en **Europe** moet als serverregio zijn gekozen: zie docs/LOCAL-EU-KEYS.md.\n\nIs de auto verkocht of uit je account verwijderd, verwijder dan in plaats daarvan het item. Deze melding verdwijnt vanzelf zodra er weer gegevens van de auto binnenkomen."
+      "description": "Op de vraag naar de gegevens van deze auto antwoordde de bestaande Geely-backend met code 8060: de auto bestaat daar niet.\n\nDat is het antwoord zodra het account van een auto is overgezet naar de nieuwe Geely-app. Als de nieuwe Geely-app je auto toont, open dan **Herconfigureer** in het menu van het bijbehorende Geely Connect-item, kies **Platform van de nieuwe Geely EM-app** en log in met het e-mailadres en het wachtwoord van je Geely-account. Een Europees account heeft ook eigen app-sleutels nodig, en **Europa** moet als serverregio zijn gekozen: zie docs/LOCAL-EU-KEYS.md.\n\nIs de auto verkocht of uit je account verwijderd, verwijder dan in plaats daarvan het item. Deze melding verdwijnt vanzelf zodra er weer gegevens van de auto binnenkomen."
     }
   },
   "services": {

@@ -18,6 +18,7 @@ import os
 import re
 import time
 import unicodedata
+from collections.abc import Iterable
 from typing import Any
 
 import voluptuous as vol
@@ -26,6 +27,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow, FlowResult
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig
 
 from . import api as geely_api
 from .const import (
@@ -43,12 +45,12 @@ from .const import (
     CONF_ZEEKR_REGION,
     DEFAULT_ZEEKR_REGION,
     ZEEKR_REGION_EU,
-    ZEEKR_REGION_LABELS,
+    ZEEKR_REGIONS,
     CONF_STORE_PASSWORD,
     DEFAULT_COUNTRY_CODE,
     DEFAULT_PLATFORM,
     DEFAULT_REGION,
-    PLATFORM_LABELS,
+    PLATFORMS,
     PLATFORM_ZEEKR,
     LOCAL_KEY_REGIONS,
     UNSUPPORTED_REGIONS,
@@ -56,7 +58,7 @@ from .const import (
     resolve_vehicle_region,
     DEFAULT_POLL_MODE,
     DEFAULT_PRESSURE_UNIT,
-    POLL_MODES,
+    POLL_PROFILES,
     PRESSURE_UNITS,
     COUNTRY_CHOICES,
     CONF_CERT_PATH,
@@ -128,6 +130,14 @@ _TIRE_UNIQUE_ID_KEYS = (
 # How long after a code was sent a form opened again still asks for it, in
 # seconds. Later, the code has most likely run out, or never came.
 _CODE_WAIT = 600
+
+
+def _choice(field: str, values: Iterable[str]) -> SelectSelector:
+    """A closed list whose choices the browser words in its reader's language:
+    selector.<field>.options in strings.json and the translations, whose keys
+    Home Assistant takes in small letters only."""
+    return SelectSelector(SelectSelectorConfig(
+        options=[value.lower() for value in values], translation_key=field))
 
 
 def _valid_vin(vin: Any) -> bool:
@@ -320,7 +330,7 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return {}
         return {
             vol.Required(CONF_PRESSURE_UNIT, default=unit): vol.In(PRESSURE_UNITS),
-            vol.Required(CONF_POLL_MODE, default=mode): vol.In(POLL_MODES),
+            vol.Required(CONF_POLL_MODE, default=mode): _choice(CONF_POLL_MODE, POLL_PROFILES),
         }
 
     # ---- Step 0: which backend? ----
@@ -351,7 +361,7 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(
                     CONF_PLATFORM,
                     default=self._platform_default or DEFAULT_PLATFORM,
-                ): vol.In(PLATFORM_LABELS),
+                ): _choice(CONF_PLATFORM, PLATFORMS),
             }),
         )
 
@@ -427,7 +437,8 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema({
-                vol.Required(CONF_PLATFORM, default=DEFAULT_PLATFORM): vol.In(PLATFORM_LABELS),
+                vol.Required(CONF_PLATFORM, default=DEFAULT_PLATFORM):
+                    _choice(CONF_PLATFORM, PLATFORMS),
                 vol.Required(CONF_EMAIL, default=defaults.get(CONF_EMAIL, "")): str,
                 vol.Required(
                     CONF_COUNTRY_CODE,
@@ -839,7 +850,8 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             email = user_input[CONF_EMAIL].strip().lower()
             self._email = email
-            self._zeekr_region = user_input.get(CONF_ZEEKR_REGION, self._zeekr_region)
+            # The form's values are in small letters (_choice), the entry's not.
+            self._zeekr_region = user_input.get(CONF_ZEEKR_REGION, self._zeekr_region).upper()
             if self._reauth_account_mismatch():
                 # The form again, not an abort: see async_step_legacy.
                 errors[CONF_EMAIL] = "other_account"
@@ -987,8 +999,8 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="zeekr_login",
             data_schema=vol.Schema({
-                vol.Required(CONF_ZEEKR_REGION, default=self._zeekr_region):
-                    vol.In(ZEEKR_REGION_LABELS),
+                vol.Required(CONF_ZEEKR_REGION, default=self._zeekr_region.lower()):
+                    _choice(CONF_ZEEKR_REGION, ZEEKR_REGIONS),
                 vol.Required(CONF_EMAIL, default=defaults.get(CONF_EMAIL, "")): str,
                 vol.Required("password"): str,
                 vol.Optional(CONF_STORE_PASSWORD,
@@ -1314,7 +1326,7 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
                 vol.Required(
                     CONF_POLL_MODE,
                     default=current.get(CONF_POLL_MODE, DEFAULT_POLL_MODE),
-                ): vol.In(POLL_MODES),
+                ): _choice(CONF_POLL_MODE, POLL_PROFILES),
                 vol.Required(
                     CONF_PRESSURE_UNIT,
                     default=current.get(CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT),

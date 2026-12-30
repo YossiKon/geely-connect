@@ -5,16 +5,13 @@ the options flow, driven through the real classes with the network calls
 stubbed - the same harness pattern as test_config_flow.py.
 """
 import asyncio
-import glob
 import hashlib
-import json
 import logging
-import os
 import time
 import types
 from unittest.mock import patch
 
-from conftest import FAKE_VIN, PKG, have_homeassistant, load, picker_key
+from conftest import FAKE_VIN, have_homeassistant, load, picker_key
 from run import skip
 
 EMAIL = "owner@example.com"
@@ -619,19 +616,6 @@ def test_an_empty_garage_points_at_the_other_platform():
     assert res["errors"] == {"base": "not_on_this_backend"} and _put_back(res) == "123456", res
     res = asyncio.run(flow.async_step_code({"code": "123456"}))
     assert res["type"] == "create_entry" and codes == ["123456"], (res, codes)
-
-
-def test_the_platform_the_form_points_at_is_named_as_the_picker_names_it():
-    """The picker's labels are English in every language."""
-    cf, _ = _flow()
-    names = [name for name in cf.PLATFORM_LABELS.values() if name.startswith("New ")]
-    assert len(names) == 1 and names[0].startswith("New Geely EM app platform "), names
-    files = glob.glob(os.path.join(PKG, "translations", "*.json"))
-    assert len(files) >= 8, files
-    for name in files:
-        with open(name, encoding="utf-8") as f:
-            said = json.load(f)["config"]["error"]["not_on_this_backend"]
-        assert said.count("New Geely EM app platform") == 1, (name, said)
 
 
 def test_vehicles_with_malformed_vins_are_dropped_not_configured():

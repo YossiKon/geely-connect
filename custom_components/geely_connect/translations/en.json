@@ -98,6 +98,29 @@
       }
     }
   },
+  "selector": {
+    "platform": {
+      "options": {
+        "legacy": "Existing Geely backend (current integration)",
+        "zeekr": "New Geely EM app platform (Zeekr backend) - experimental"
+      }
+    },
+    "poll_mode": {
+      "options": {
+        "super_eco": "🌙 Super Eco (rarely polls; Refresh Data any time)",
+        "eco": "🔋 Eco (few interruptions)",
+        "normal": "⚖️ Normal (balanced)",
+        "live": "⚡ Live (freshest, polls most)",
+        "manual": "✋ Manual (no automatic polling - you sync)"
+      }
+    },
+    "zeekr_region": {
+      "options": {
+        "sea": "Australia / SEA (existing new-app server)",
+        "eu": "Europe (requires local app keys)"
+      }
+    }
+  },
   "issues": {
     "x_vin_missing": {
       "title": "{name}: the new-platform vehicle token could not be derived",

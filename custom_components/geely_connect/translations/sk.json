@@ -19,7 +19,7 @@
           "poll_mode": "Režim načítavania údajov"
         },
         "data_description": {
-          "poll_mode": "Režim načítavania údajov určuje, ako často sa integrácia spája s autom. Geely povoľuje len jednu reláciu na účet, takže každé načítanie údajov na chvíľu odhlási aplikáciu v telefóne - ak vám to prekáža, vyberte režim Manual."
+          "poll_mode": "Režim načítavania údajov určuje, ako často sa integrácia spája s autom. Geely povoľuje len jednu reláciu na účet, takže každé načítanie údajov na chvíľu odhlási aplikáciu v telefóne - ak vám to prekáža, vyberte režim „Ručný“."
         }
       },
       "code": {
@@ -64,9 +64,9 @@
       "network_unreachable": "Home Assistant sa nemohol pripojiť k platforme Geely EM (zeekrlife.com). Skontrolujte sieť a skúste to znova.",
       "no_answer": "Server Geely nedal odpoveď, ktorú by Home Assistant mohol použiť. Príčina je uvedená v protokole. Skontrolujte sieť a potom odošlite ten istý kód znova. Ak bude kód odmietnutý, zatvorte tento formulár a začnite odznova, aby vám prišiel nový kód.",
       "invalid_code": "Tento kód nebol prijatý. Možno vypršala jeho platnosť (každý kód je jednorazový). Skontrolujte ho alebo zatvorte tento formulár a začnite odznova, aby vám prišiel nový kód.",
-      "invalid_credentials": "Tento e-mail alebo heslo neboli prijaté. Pri európskom účte treba ako región serverov vybrať Europe. Ak váš účet ešte nebol v novej aplikácii Geely použitý, najprv túto aplikáciu otvorte v telefóne a dokončite v nej nastavenie (nastaví sa pri ňom heslo a prepojí auto) a potom to skúste znova.",
+      "invalid_credentials": "Tento e-mail alebo heslo neboli prijaté. Pri európskom účte treba ako región serverov vybrať možnosť „Európa“. Ak váš účet ešte nebol v novej aplikácii Geely použitý, najprv túto aplikáciu otvorte v telefóne a dokončite v nej nastavenie (nastaví sa pri ňom heslo a prepojí auto) a potom to skúste znova.",
       "no_vehicles": "Prihlásenie bolo úspešné, ale v tomto účte sa nenašli žiadne autá. Otvorte novú aplikáciu Geely v telefóne a uistite sa, že je v nej vaše auto prepojené, a potom to skúste znova.",
-      "not_on_this_backend": "Kód bol prijatý, ale vaše auto nie je v zozname doterajšej platformy Geely. Zatvorte tento formulár a začnite odznova. Ak nová aplikácia Geely vaše auto zobrazuje, vyberte tentoraz „New Geely EM app platform“. Ak ho nezobrazuje, najprv v tejto aplikácii prepojte auto so svojím účtom.",
+      "not_on_this_backend": "Kód bol prijatý, ale vaše auto nie je v zozname doterajšej platformy Geely. Zatvorte tento formulár a začnite odznova. Ak nová aplikácia Geely vaše auto zobrazuje, vyberte tentoraz „Platforma novej aplikácie Geely EM“. Ak ho nezobrazuje, najprv v tejto aplikácii prepojte auto so svojím účtom.",
       "unknown": "Niečo sa pokazilo. Skontrolujte protokoly.",
       "eu_app_keys_required": "Kľúče európskej aplikácie chýbajú alebo sú neplatné. Vložte vlastný súbor geely_eu_app_keys.json do konfiguračného priečinka Home Assistant a potom to skúste znova. Pozrite si docs/LOCAL-EU-KEYS.md."
     },
@@ -86,7 +86,7 @@
     "step": {
       "init": {
         "title": "Možnosti",
-        "description": "Zmeňte, ako často Home Assistant načítava údaje z auta, jednotku tlaku v pneumatikách a to, ktoré entity sú k dispozícii.\n\nEco, Normal a Live načítavajú údaje podľa časovača, v poradí od najmenej častého načítavania po najčastejšie. Manual sám nikdy nič nenačíta: údaje sa načítajú, len keď stlačíte tlačidlo Refresh Data, zavoláte homeassistant.update_entity alebo pošlete autu príkaz. Medzitým sa nenadväzuje žiadne spojenie, takže aplikácia v telefóne zostáva prihlásená - hodnoty však zostávajú také staré ako posledná synchronizácia.",
+        "description": "Zmeňte, ako často Home Assistant načítava údaje z auta, jednotku tlaku v pneumatikách a to, ktoré entity sú k dispozícii.\n\nRežimy „Eco“, „Normálny“ a „Naživo“ načítavajú údaje podľa časovača, v poradí od najmenej častého načítavania po najčastejšie. Režim „Ručný“ sám nikdy nič nenačíta: údaje sa načítajú, len keď stlačíte tlačidlo Refresh Data, zavoláte homeassistant.update_entity alebo pošlete autu príkaz. Medzitým sa nenadväzuje žiadne spojenie, takže aplikácia v telefóne zostáva prihlásená - hodnoty však zostávajú také staré ako posledná synchronizácia.",
         "data": {
           "poll_mode": "Režim načítavania údajov",
           "pressure_unit": "Jednotka tlaku v pneumatikách",
@@ -98,6 +98,29 @@
       }
     }
   },
+  "selector": {
+    "platform": {
+      "options": {
+        "legacy": "Doterajšia platforma Geely (súčasná integrácia)",
+        "zeekr": "Platforma novej aplikácie Geely EM (cloud Zeekr) - experimentálna"
+      }
+    },
+    "poll_mode": {
+      "options": {
+        "super_eco": "🌙 Super Eco (načítava zriedka; Refresh Data kedykoľvek)",
+        "eco": "🔋 Eco (málo prerušení)",
+        "normal": "⚖️ Normálny (vyvážený)",
+        "live": "⚡ Naživo (najčerstvejšie údaje, načítava najčastejšie)",
+        "manual": "✋ Ručný (bez automatického načítavania - údaje načítavate sami)"
+      }
+    },
+    "zeekr_region": {
+      "options": {
+        "sea": "Austrália / juhovýchodná Ázia (súčasný server novej aplikácie)",
+        "eu": "Európa (vyžaduje lokálne kľúče aplikácie)"
+      }
+    }
+  },
   "issues": {
     "x_vin_missing": {
       "title": "{name}: token auta pre novú platformu sa nepodarilo odvodiť",
@@ -105,7 +128,7 @@
     },
     "car_unknown": {
       "title": "{name}: doterajšia platforma Geely už toto auto nepozná",
-      "description": "Na požiadavku o údaje tohto auta odpovedala doterajšia platforma Geely kódom 8060: auto tam neexistuje.\n\nTakáto odpoveď prichádza, keď účet auta prešiel do novej aplikácie Geely. Ak nová aplikácia Geely vaše auto zobrazuje, otvorte **Rekonfigurácia** v ponuke jeho položky Geely Connect, vyberte **New Geely EM app platform** a prihláste sa e-mailom a heslom k svojmu účtu Geely. Európsky účet potrebuje aj vlastné kľúče aplikácie a ako región serverov treba vybrať **Europe**: pozrite si docs/LOCAL-EU-KEYS.md.\n\nAk bolo auto predané alebo odstránené z vášho účtu, položku namiesto toho odstráňte. Toto oznámenie zmizne samo, hneď ako budú údaje auta znova prichádzať."
+      "description": "Na požiadavku o údaje tohto auta odpovedala doterajšia platforma Geely kódom 8060: auto tam neexistuje.\n\nTakáto odpoveď prichádza, keď účet auta prešiel do novej aplikácie Geely. Ak nová aplikácia Geely vaše auto zobrazuje, otvorte **Rekonfigurácia** v ponuke jeho položky Geely Connect, vyberte **Platforma novej aplikácie Geely EM** a prihláste sa e-mailom a heslom k svojmu účtu Geely. Európsky účet potrebuje aj vlastné kľúče aplikácie a ako región serverov treba vybrať možnosť **Európa**: pozrite si docs/LOCAL-EU-KEYS.md.\n\nAk bolo auto predané alebo odstránené z vášho účtu, položku namiesto toho odstráňte. Toto oznámenie zmizne samo, hneď ako budú údaje auta znova prichádzať."
     }
   },
   "services": {

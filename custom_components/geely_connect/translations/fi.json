@@ -19,7 +19,7 @@
           "poll_mode": "Tietojen päivitystapa"
         },
         "data_description": {
-          "poll_mode": "Tietojen päivitystapa määrää, kuinka usein autoon otetaan yhteyttä. Geely sallii vain yhden istunnon tiliä kohden, joten jokainen tietojen päivitys kirjaa sinut hetkeksi ulos puhelimesi Geely-sovelluksesta - valitse Manual, jos se häiritsee sinua."
+          "poll_mode": "Tietojen päivitystapa määrää, kuinka usein autoon otetaan yhteyttä. Geely sallii vain yhden istunnon tiliä kohden, joten jokainen tietojen päivitys kirjaa sinut hetkeksi ulos puhelimesi Geely-sovelluksesta - valitse ”Manuaalinen”, jos se häiritsee sinua."
         }
       },
       "code": {
@@ -64,9 +64,9 @@
       "network_unreachable": "Home Assistant ei saanut yhteyttä Geely EM -alustaan (zeekrlife.com). Tarkista verkkoyhteys ja yritä uudelleen.",
       "no_answer": "Geelyn palvelin ei antanut vastausta, jota Home Assistant olisi voinut käyttää. Syy on kirjattu lokiin. Tarkista verkkoyhteys ja lähetä sitten sama koodi uudelleen. Jos se hylätään, sulje tämä lomake ja aloita alusta, niin saat uuden koodin.",
       "invalid_code": "Koodia ei hyväksytty. Se on voinut vanhentua (koodit ovat kertakäyttöisiä). Tarkista koodi tai sulje tämä lomake ja aloita alusta, niin saat uuden koodin.",
-      "invalid_credentials": "Sähköpostiosoitetta tai salasanaa ei hyväksytty. Eurooppalaisella tilillä palvelinalueeksi on valittava Europe. Jos et ole vielä käyttänyt tiliäsi uudessa Geely-sovelluksessa, avaa ensin sovellus puhelimessasi ja suorita käyttöönotto siellä loppuun (siinä asetetaan salasanasi ja liitetään autosi tiliin), ja yritä sitten uudelleen.",
+      "invalid_credentials": "Sähköpostiosoitetta tai salasanaa ei hyväksytty. Eurooppalaisella tilillä palvelinalueeksi on valittava ”Eurooppa”. Jos et ole vielä käyttänyt tiliäsi uudessa Geely-sovelluksessa, avaa ensin sovellus puhelimessasi ja suorita käyttöönotto siellä loppuun (siinä asetetaan salasanasi ja liitetään autosi tiliin), ja yritä sitten uudelleen.",
       "no_vehicles": "Kirjautuminen onnistui, mutta tältä tililtä ei löytynyt autoja. Avaa uusi Geely-sovellus puhelimessasi, varmista, että autosi on liitetty siellä tiliisi, ja yritä sitten uudelleen.",
-      "not_on_this_backend": "Koodi hyväksyttiin, mutta autosi ei ole Geelyn nykyisen palvelimen luettelossa. Sulje tämä lomake ja aloita alusta. Jos autosi näkyy uudessa Geely-sovelluksessa, valitse tällä kertaa ”New Geely EM app platform”. Jos se ei näy, liitä se ensin tiliisi siinä sovelluksessa.",
+      "not_on_this_backend": "Koodi hyväksyttiin, mutta autosi ei ole Geelyn nykyisen palvelimen luettelossa. Sulje tämä lomake ja aloita alusta. Jos autosi näkyy uudessa Geely-sovelluksessa, valitse tällä kertaa ”Uuden Geely EM -sovelluksen alusta”. Jos se ei näy, liitä se ensin tiliisi siinä sovelluksessa.",
       "unknown": "Jokin meni pieleen. Tarkista lokit.",
       "eu_app_keys_required": "Eurooppalaisen sovelluksen avaimet puuttuvat tai ovat virheelliset. Lisää oma geely_eu_app_keys.json-tiedostosi Home Assistantin määrityskansioon ja yritä sitten uudelleen. Katso docs/LOCAL-EU-KEYS.md."
     },
@@ -86,7 +86,7 @@
     "step": {
       "init": {
         "title": "Asetukset",
-        "description": "Muuta sitä, kuinka usein Home Assistant hakee auton tiedot, sekä rengaspaineen yksikköä ja sitä, mitkä entiteetit näytetään.\n\nEco, Normal ja Live hakevat tiedot ajastetusti, harvimmasta tiheimpään. Manual ei koskaan hae tietoja itsestään: tiedot päivittyvät vain, kun painat Refresh Data -painiketta, kutsut toimintoa homeassistant.update_entity tai lähetät autolle komennon. Muulloin mihinkään ei oteta yhteyttä, joten puhelimesi Geely-sovellus pysyy kirjautuneena sisään - mutta arvot ovat yhtä vanhoja kuin viimeisin päivityksesi.",
+        "description": "Muuta sitä, kuinka usein Home Assistant hakee auton tiedot, sekä rengaspaineen yksikköä ja sitä, mitkä entiteetit näytetään.\n\n”Eco”, ”Normaali” ja ”Live” hakevat tiedot ajastetusti, harvimmasta tiheimpään. ”Manuaalinen” ei koskaan hae tietoja itsestään: tiedot päivittyvät vain, kun painat Refresh Data -painiketta, kutsut toimintoa homeassistant.update_entity tai lähetät autolle komennon. Muulloin mihinkään ei oteta yhteyttä, joten puhelimesi Geely-sovellus pysyy kirjautuneena sisään - mutta arvot ovat yhtä vanhoja kuin viimeisin päivityksesi.",
         "data": {
           "poll_mode": "Tietojen päivitystapa",
           "pressure_unit": "Rengaspaineen yksikkö",
@@ -98,6 +98,29 @@
       }
     }
   },
+  "selector": {
+    "platform": {
+      "options": {
+        "legacy": "Nykyinen Geely-palvelin (tämänhetkinen integraatio)",
+        "zeekr": "Uuden Geely EM -sovelluksen alusta (Zeekrin palvelin) - kokeellinen"
+      }
+    },
+    "poll_mode": {
+      "options": {
+        "super_eco": "🌙 Super Eco (hakee harvoin; Refresh Data milloin tahansa)",
+        "eco": "🔋 Eco (vähän keskeytyksiä)",
+        "normal": "⚖️ Normaali (tasapainoinen)",
+        "live": "⚡ Live (tuoreimmat tiedot, hakee useimmin)",
+        "manual": "✋ Manuaalinen (ei automaattista hakua - päivität itse)"
+      }
+    },
+    "zeekr_region": {
+      "options": {
+        "sea": "Australia / Kaakkois-Aasia (uuden sovelluksen nykyinen palvelin)",
+        "eu": "Eurooppa (vaatii paikalliset sovellusavaimet)"
+      }
+    }
+  },
   "issues": {
     "x_vin_missing": {
       "title": "{name}: auton tokenia uutta alustaa varten ei voitu muodostaa",
@@ -105,7 +128,7 @@
     },
     "car_unknown": {
       "title": "{name}: Geelyn nykyinen palvelin ei enää tunne tätä autoa",
-      "description": "Kun Geelyn nykyiseltä palvelimelta pyydettiin tämän auton tietoja, se vastasi koodilla 8060: autoa ei ole siellä.\n\nNäin palvelin vastaa, kun auton tili on siirtynyt uuteen Geely-sovellukseen. Jos uusi Geely-sovellus näyttää autosi, avaa auton Geely Connect -esiintymän valikosta **Uudelleenmääritä** (Reconfigure), valitse **New Geely EM app platform** ja kirjaudu sisään Geely-tilisi sähköpostiosoitteella ja salasanalla. Eurooppalainen tili tarvitsee lisäksi omat sovellusavaimet, ja palvelinalueeksi on valittava **Europe**: katso docs/LOCAL-EU-KEYS.md.\n\nJos auto on myyty tai poistettu tililtäsi, poista sen sijaan esiintymä. Tämä ilmoitus poistuu itsestään, kun auton tietoja saadaan taas."
+      "description": "Kun Geelyn nykyiseltä palvelimelta pyydettiin tämän auton tietoja, se vastasi koodilla 8060: autoa ei ole siellä.\n\nNäin palvelin vastaa, kun auton tili on siirtynyt uuteen Geely-sovellukseen. Jos uusi Geely-sovellus näyttää autosi, avaa auton Geely Connect -esiintymän valikosta **Uudelleenmääritä** (Reconfigure), valitse **Uuden Geely EM -sovelluksen alusta** ja kirjaudu sisään Geely-tilisi sähköpostiosoitteella ja salasanalla. Eurooppalainen tili tarvitsee lisäksi omat sovellusavaimet, ja palvelinalueeksi on valittava **Eurooppa**: katso docs/LOCAL-EU-KEYS.md.\n\nJos auto on myyty tai poistettu tililtäsi, poista sen sijaan esiintymä. Tämä ilmoitus poistuu itsestään, kun auton tietoja saadaan taas."
     }
   },
   "services": {

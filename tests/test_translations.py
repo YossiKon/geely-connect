@@ -15,6 +15,8 @@ import json
 import os
 import re
 
+from conftest import load
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PKG = os.path.join(ROOT, "custom_components", "geely_connect")
 TOKEN = re.compile(r"\{(\w+)\}")
@@ -130,13 +132,12 @@ def test_the_setup_speaks_the_cards_languages():
 
 
 def test_what_stands_in_english_on_the_screen_is_named_so():
-    """The choices of the setup are in English in every language, and so are the
-    names of files and menu entries: a text that translates one sends its reader
-    to look for what is not there."""
+    """The names of entities, files and hosts are in English in every language:
+    a text that translates one sends its reader to look for what is not there."""
     english = _flat(_load(os.path.join(PKG, "translations", "en.json")))
-    fixed = ("New Geely EM app platform", "secrets.yaml", "geely_password_key", "geely_eu_app_keys.json",
+    fixed = ("secrets.yaml", "geely_password_key", "geely_eu_app_keys.json",
              "docs/LOCAL-EU-KEYS.md", "homeassistant.update_entity", "captcha4.geely.com", "zeekrlife.com", "x-vin",
-             "Refresh Data", "Eco", "Normal", "Live", "Manual", "Europe")
+             "Refresh Data")
     for name, table in _tables().items():
         for key, text in table.items():
             for word in fixed:
@@ -147,12 +148,64 @@ def test_what_stands_in_english_on_the_screen_is_named_so():
             assert text.count("\n\n") == english[key].count("\n\n"), (name, key)
 
 
+def _choices(table):
+    """What each choice of the setup is called in a language: its label without
+    the picture before it and the words in brackets after it."""
+    start = "selector."
+    return {key[len(start):].replace(".options.", "."): re.sub(r"^\W+ ", "", re.split(r" \(|\uff08", text)[0])
+            for key, text in table.items() if key.startswith(start)}
+
+
+def test_every_choice_of_the_setup_has_its_words():
+    """The form sends a list's values and the page words them, so a value with
+    no words shows as itself: "super_eco". hassfest takes keys in small letters."""
+    const = load("const")
+    offered = {f"{field}.{value.lower()}" for field, values in (
+        ("platform", const.PLATFORMS), ("poll_mode", const.POLL_PROFILES),
+        ("zeekr_region", const.ZEEKR_REGIONS)) for value in values}
+    assert len(offered) == 9 and all(re.fullmatch(r"[a-z_]+\.[a-z_]+", key) for key in offered), offered
+    for name, table in _tables().items():
+        called = _choices(table)
+        assert set(called) == offered, (name, set(called) ^ offered)
+        assert len(set(called.values())) == len(called), (name, called)
+
+
+def test_a_text_names_a_choice_as_the_list_shows_it():
+    """A text that sends its reader to a choice by any other name sends them to
+    look for what is not there: in English, while the lists were in English
+    only, and in the list's own words since. In quotes or in bold, so that no
+    one reads "manual" as a word of the sentence."""
+    named = {
+        "config.step.user.data_description.poll_mode": ["poll_mode.manual"],
+        "config.error.invalid_credentials": ["zeekr_region.eu"],
+        "config.error.not_on_this_backend": ["platform.zeekr"],
+        "options.step.init.description": [f"poll_mode.{mode}" for mode in ("eco", "normal", "live", "manual")],
+        "issues.car_unknown.description": ["platform.zeekr", "zeekr_region.eu"],
+    }
+    tables = _tables()
+    english = _choices(tables["strings.json"])
+    for name, table in tables.items():
+        called = _choices(table)
+        for key, text in table.items():
+            for choice in named.get(key, ()):
+                words = re.escape(called[choice])
+                assert re.search(rf"(?<!\w){words}(?!\w)", text), (name, key, called[choice])
+                if called != english:
+                    assert re.search(rf'["\u201c\u201d\u201e\u00ab\u00bb\u300c*] ?{words} ?["\u201c\u201d\u00ab\u00bb\u300d*]', text), (
+                        name, key, called[choice])
+            if not key.startswith("selector."):
+                for choice, words in english.items():
+                    there = re.search(rf"(?<!\w){re.escape(words)}(?!\w)", text)
+                    assert not there or choice in named.get(key, ()) and called[choice] == words, (name, key, words)
+
+
 def test_the_polling_mode_is_explained_under_its_field():
     """Above the form it was read in a re-authentication as well, whose form has
     no such field: "pick Manual if that bothers you"."""
     for name, table in _tables().items():
-        assert "Manual" not in table["config.step.user.description"], name
-        assert "Manual" in table["config.step.user.data_description.poll_mode"], name
+        manual = _choices(table)["poll_mode.manual"]
+        assert manual not in table["config.step.user.description"], name
+        assert manual in table["config.step.user.data_description.poll_mode"], name
 
 
 def test_geely_em_s_engine_states_are_shown_as_words():

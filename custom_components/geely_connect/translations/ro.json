@@ -19,7 +19,7 @@
           "poll_mode": "Mod de actualizare a datelor"
         },
         "data_description": {
-          "poll_mode": "Modul de actualizare a datelor stabilește cât de des este contactată mașina. Geely permite o singură sesiune pentru fiecare cont, așa că fiecare actualizare vă deconectează pentru scurt timp din aplicația Geely de pe telefon - alegeți Manual dacă acest lucru vă deranjează."
+          "poll_mode": "Modul de actualizare a datelor stabilește cât de des este contactată mașina. Geely permite o singură sesiune pentru fiecare cont, așa că fiecare actualizare vă deconectează pentru scurt timp din aplicația Geely de pe telefon - alegeți „Manual” dacă acest lucru vă deranjează."
         }
       },
       "code": {
@@ -64,9 +64,9 @@
       "network_unreachable": "Home Assistant nu a putut contacta platforma Geely EM (zeekrlife.com). Verificați rețeaua și încercați din nou.",
       "no_answer": "Serverul Geely nu a dat niciun răspuns pe care Home Assistant să îl poată folosi. Cauza este indicată în jurnal. Verificați rețeaua, apoi trimiteți din nou același cod. Dacă este refuzat, închideți acest formular și începeți din nou pentru a primi un cod nou.",
       "invalid_code": "Codul nu a fost acceptat. Este posibil să fi expirat (codurile sunt de unică folosință). Verificați-l sau închideți acest formular și începeți din nou pentru a primi un cod nou.",
-      "invalid_credentials": "Adresa de e-mail sau parola nu a fost acceptată. Pentru un cont european, regiunea serverului trebuie să fie Europe. Dacă contul dumneavoastră este nou în noua aplicație Geely, deschideți mai întâi aplicația pe telefon și finalizați configurarea acolo (astfel vă setați parola și vă asociați mașina cu contul), apoi încercați din nou.",
+      "invalid_credentials": "Adresa de e-mail sau parola nu a fost acceptată. Pentru un cont european, regiunea serverului trebuie să fie „Europa”. Dacă contul dumneavoastră este nou în noua aplicație Geely, deschideți mai întâi aplicația pe telefon și finalizați configurarea acolo (astfel vă setați parola și vă asociați mașina cu contul), apoi încercați din nou.",
       "no_vehicles": "Conectarea a reușit, dar nu s-a găsit nicio mașină în acest cont. Deschideți noua aplicație Geely pe telefon și asigurați-vă că mașina este asociată acolo cu contul dumneavoastră, apoi încercați din nou.",
-      "not_on_this_backend": "Codul a fost acceptat, dar mașina dumneavoastră nu se află în lista serverului Geely existent. Închideți acest formular și începeți din nou. Dacă noua aplicație Geely vă arată mașina, alegeți de această dată „New Geely EM app platform”. Dacă nu o arată, asociați-o mai întâi cu contul dumneavoastră în acea aplicație.",
+      "not_on_this_backend": "Codul a fost acceptat, dar mașina dumneavoastră nu se află în lista serverului Geely existent. Închideți acest formular și începeți din nou. Dacă noua aplicație Geely vă arată mașina, alegeți de această dată „Platforma noii aplicații Geely EM”. Dacă nu o arată, asociați-o mai întâi cu contul dumneavoastră în acea aplicație.",
       "unknown": "Ceva nu a mers bine. Verificați jurnalele.",
       "eu_app_keys_required": "Cheile aplicației europene lipsesc sau nu sunt valide. Puneți propriul fișier geely_eu_app_keys.json în directorul de configurare al Home Assistant, apoi încercați din nou. Consultați docs/LOCAL-EU-KEYS.md."
     },
@@ -86,7 +86,7 @@
     "step": {
       "init": {
         "title": "Opțiuni",
-        "description": "Modificați cât de des actualizează Home Assistant datele mașinii, în ce unitate de măsură este afișată presiunea în anvelope și ce entități sunt expuse.\n\nEco, Normal și Live actualizează datele după un temporizator, de la cel mai rar la cel mai des. Manual nu actualizează niciodată datele de la sine: acestea se actualizează numai când apăsați butonul Refresh Data, apelați homeassistant.update_entity sau trimiteți o comandă mașinii. Între timp nu este contactat nimic, așa că aplicația Geely de pe telefon rămâne conectată - dar valorile rămân la fel de vechi ca ultima dumneavoastră actualizare.",
+        "description": "Modificați cât de des actualizează Home Assistant datele mașinii, în ce unitate de măsură este afișată presiunea în anvelope și ce entități sunt expuse.\n\n„Eco”, „Normal” și „Live” actualizează datele după un temporizator, de la cel mai rar la cel mai des. „Manual” nu actualizează niciodată datele de la sine: acestea se actualizează numai când apăsați butonul Refresh Data, apelați homeassistant.update_entity sau trimiteți o comandă mașinii. Între timp nu este contactat nimic, așa că aplicația Geely de pe telefon rămâne conectată - dar valorile rămân la fel de vechi ca ultima dumneavoastră actualizare.",
         "data": {
           "poll_mode": "Mod de actualizare a datelor",
           "pressure_unit": "Unitate de măsură a presiunii în anvelope",
@@ -98,6 +98,29 @@
       }
     }
   },
+  "selector": {
+    "platform": {
+      "options": {
+        "legacy": "Serverul Geely existent (integrarea actuală)",
+        "zeekr": "Platforma noii aplicații Geely EM (serverul Zeekr) - experimentală"
+      }
+    },
+    "poll_mode": {
+      "options": {
+        "super_eco": "🌙 Super Eco (actualizează rar; Refresh Data oricând)",
+        "eco": "🔋 Eco (puține întreruperi)",
+        "normal": "⚖️ Normal (echilibrat)",
+        "live": "⚡ Live (cele mai proaspete date, actualizează cel mai des)",
+        "manual": "✋ Manual (fără actualizare automată - actualizați dumneavoastră)"
+      }
+    },
+    "zeekr_region": {
+      "options": {
+        "sea": "Australia / Asia de Sud-Est (serverul actual al aplicației noi)",
+        "eu": "Europa (necesită chei de aplicație locale)"
+      }
+    }
+  },
   "issues": {
     "x_vin_missing": {
       "title": "{name}: tokenul mașinii pentru noua platformă nu a putut fi generat",
@@ -105,7 +128,7 @@
     },
     "car_unknown": {
       "title": "{name}: serverul Geely existent nu mai cunoaște această mașină",
-      "description": "Când i s-au cerut datele acestei mașini, serverul Geely existent a răspuns cu codul 8060: mașina nu există acolo.\n\nAcesta este răspunsul după ce contul unei mașini a fost mutat în noua aplicație Geely. Dacă noua aplicație Geely vă arată mașina, deschideți **Reconfigurare** în meniul intrării Geely Connect a mașinii, alegeți **New Geely EM app platform** și conectați-vă cu adresa de e-mail și parola contului dumneavoastră Geely. Un cont european are nevoie și de propriile chei de aplicație, iar ca regiune a serverului trebuie aleasă **Europe**: consultați docs/LOCAL-EU-KEYS.md.\n\nDacă mașina a fost vândută sau scoasă din contul dumneavoastră, ștergeți în schimb intrarea. Această notificare dispare de la sine imediat ce datele mașinii sosesc din nou."
+      "description": "Când i s-au cerut datele acestei mașini, serverul Geely existent a răspuns cu codul 8060: mașina nu există acolo.\n\nAcesta este răspunsul după ce contul unei mașini a fost mutat în noua aplicație Geely. Dacă noua aplicație Geely vă arată mașina, deschideți **Reconfigurare** în meniul intrării Geely Connect a mașinii, alegeți **Platforma noii aplicații Geely EM** și conectați-vă cu adresa de e-mail și parola contului dumneavoastră Geely. Un cont european are nevoie și de propriile chei de aplicație, iar ca regiune a serverului trebuie aleasă **Europa**: consultați docs/LOCAL-EU-KEYS.md.\n\nDacă mașina a fost vândută sau scoasă din contul dumneavoastră, ștergeți în schimb intrarea. Această notificare dispare de la sine imediat ce datele mașinii sosesc din nou."
     }
   },
   "services": {

@@ -19,7 +19,7 @@
           "poll_mode": "輪詢模式"
         },
         "data_description": {
-          "poll_mode": "輪詢模式決定與車輛連線的頻率。Geely 每個帳號只允許一個登入工作階段，因此每次輪詢都會讓手機上的 Geely App 短暫登出 - 如果這造成您的困擾，請選擇 Manual。"
+          "poll_mode": "輪詢模式決定與車輛連線的頻率。Geely 每個帳號只允許一個登入工作階段，因此每次輪詢都會讓手機上的 Geely App 短暫登出 - 如果這造成您的困擾，請選擇「手動」。"
         }
       },
       "code": {
@@ -64,9 +64,9 @@
       "network_unreachable": "Home Assistant 無法連線至 Geely EM 平台（zeekrlife.com）。請檢查網路，然後再試一次。",
       "no_answer": "Geely 的伺服器沒有給出 Home Assistant 可以使用的回應。日誌中會註明原因。請檢查網路，然後以同一組驗證碼再按一次「傳送」。如果驗證碼遭到拒絕，請關閉此表單並重新開始，以取得新的驗證碼。",
       "invalid_code": "該驗證碼未被接受。驗證碼可能已過期（每組驗證碼只能使用一次）。請檢查驗證碼，或關閉此表單並重新開始，以取得新的驗證碼。",
-      "invalid_credentials": "該電子郵件或密碼未被接受。歐洲帳號需要將伺服器區域選為 Europe。如果您的帳號尚未在新的 Geely App 中使用過，請先在手機上開啟該 App，並在 App 內完成設定（此過程會設定您的密碼並綁定您的車輛），然後再試一次。",
+      "invalid_credentials": "該電子郵件或密碼未被接受。歐洲帳號需要將伺服器區域選為「歐洲」。如果您的帳號尚未在新的 Geely App 中使用過，請先在手機上開啟該 App，並在 App 內完成設定（此過程會設定您的密碼並綁定您的車輛），然後再試一次。",
       "no_vehicles": "登入成功，但在此帳號中找不到車輛。請在手機上開啟新的 Geely App，確認您的車輛已在 App 中綁定，然後再試一次。",
-      "not_on_this_backend": "驗證碼已被接受，但您的車輛不在現有 Geely 伺服器的清單中。請關閉此表單並重新開始。如果新的 Geely App 有顯示您的車輛，這次請選擇「New Geely EM app platform」。如果沒有顯示，請先在該 App 中將車輛綁定到您的帳號。",
+      "not_on_this_backend": "驗證碼已被接受，但您的車輛不在現有 Geely 伺服器的清單中。請關閉此表單並重新開始。如果新的 Geely App 有顯示您的車輛，這次請選擇「新 Geely EM App 的平台」。如果沒有顯示，請先在該 App 中將車輛綁定到您的帳號。",
       "unknown": "發生錯誤。請檢查日誌。",
       "eu_app_keys_required": "缺少歐洲 App 的金鑰，或金鑰無效。請將您自己的 geely_eu_app_keys.json 放入 Home Assistant 的設定目錄，然後再試一次。請參閱 docs/LOCAL-EU-KEYS.md。"
     },
@@ -86,7 +86,7 @@
     "step": {
       "init": {
         "title": "選項",
-        "description": "變更 Home Assistant 輪詢車輛的頻率、胎壓單位，以及要顯示哪些實體。\n\nEco、Normal 與 Live 會依計時器輪詢，頻率依序由低到高。Manual 絕不會自行輪詢：只有在您按下 Refresh Data 按鈕、呼叫 homeassistant.update_entity，或傳送指令給車輛時，資料才會更新。這之間不會進行任何連線，因此手機上的 Geely App 會保持登入 - 但數值也只會停留在您上次更新時的狀態。",
+        "description": "變更 Home Assistant 輪詢車輛的頻率、胎壓單位，以及要顯示哪些實體。\n\n「節能」、「標準」與「即時」會依計時器輪詢，頻率依序由低到高。「手動」絕不會自行輪詢：只有在您按下 Refresh Data 按鈕、呼叫 homeassistant.update_entity，或傳送指令給車輛時，資料才會更新。這之間不會進行任何連線，因此手機上的 Geely App 會保持登入 - 但數值也只會停留在您上次更新時的狀態。",
         "data": {
           "poll_mode": "輪詢模式",
           "pressure_unit": "胎壓單位",
@@ -98,6 +98,29 @@
       }
     }
   },
+  "selector": {
+    "platform": {
+      "options": {
+        "legacy": "現有 Geely 伺服器（目前的整合）",
+        "zeekr": "新 Geely EM App 的平台（Zeekr 伺服器） - 實驗性"
+      }
+    },
+    "poll_mode": {
+      "options": {
+        "super_eco": "🌙 超級節能（很少輪詢；隨時可按 Refresh Data）",
+        "eco": "🔋 節能（干擾少）",
+        "normal": "⚖️ 標準（均衡）",
+        "live": "⚡ 即時（資料最新，輪詢最頻繁）",
+        "manual": "✋ 手動（不自動輪詢 - 由您更新）"
+      }
+    },
+    "zeekr_region": {
+      "options": {
+        "sea": "澳洲 / 東南亞（新 App 的現有伺服器）",
+        "eu": "歐洲（需要本機 App 金鑰）"
+      }
+    }
+  },
   "issues": {
     "x_vin_missing": {
       "title": "{name}：無法產生新平台的車輛權杖",
@@ -105,7 +128,7 @@
     },
     "car_unknown": {
       "title": "{name}：Geely 的現有伺服器已不再認得此車輛",
-      "description": "在要求此車輛的資料時，Geely 的現有伺服器回應了代碼 8060：該伺服器上不存在此車輛。\n\n車輛的帳號移轉到新的 Geely App 之後，得到的就是這個回應。如果新的 Geely App 有顯示您的車輛，請在該車輛的 Geely Connect 條目選單中開啟**重新設定**，選擇 **New Geely EM app platform**，並使用您的 Geely 電子郵件與密碼登入。歐洲帳號還需要自己的 App 金鑰，並且需要將伺服器區域選為 **Europe**：請參閱 docs/LOCAL-EU-KEYS.md。\n\n如果車輛已售出，或已從您的帳號中移除，請改為刪除此條目。一旦再次收到車輛資料，此通知就會自行消失。"
+      "description": "在要求此車輛的資料時，Geely 的現有伺服器回應了代碼 8060：該伺服器上不存在此車輛。\n\n車輛的帳號移轉到新的 Geely App 之後，得到的就是這個回應。如果新的 Geely App 有顯示您的車輛，請在該車輛的 Geely Connect 條目選單中開啟**重新設定**，選擇**新 Geely EM App 的平台**，並使用您的 Geely 電子郵件與密碼登入。歐洲帳號還需要自己的 App 金鑰，並且需要將伺服器區域選為**歐洲**：請參閱 docs/LOCAL-EU-KEYS.md。\n\n如果車輛已售出，或已從您的帳號中移除，請改為刪除此條目。一旦再次收到車輛資料，此通知就會自行消失。"
     }
   },
   "services": {

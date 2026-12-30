@@ -82,10 +82,6 @@ def test_a_uae_record_resolves_to_the_area_its_keys_are_read_for():
 
 # ---------------------------------------------------------------- polling ---
 
-def test_every_poll_mode_has_a_profile_and_vice_versa():
-    assert set(const.POLL_MODES) == set(const.POLL_PROFILES)
-
-
 def test_default_poll_mode_exists_and_is_a_timed_one():
     assert const.DEFAULT_POLL_MODE in const.POLL_PROFILES
     assert not const.POLL_PROFILES[const.DEFAULT_POLL_MODE].get("manual")

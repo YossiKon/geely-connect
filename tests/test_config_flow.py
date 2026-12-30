@@ -79,16 +79,47 @@ def test_the_first_form_offers_the_expected_choices():
         assert expected in keys, f"{expected} missing from the setup form"
 
 
+def _field(form, key):
+    """The field of a form that asks for `key`."""
+    schema = form["data_schema"].schema
+    return schema[next(k for k in schema if str(k) == key)]
+
+
+def _takes(field, value):
+    """Whether a submit of `value` is accepted."""
+    import voluptuous as vol
+    try:
+        return field(value) == value
+    except vol.Invalid:
+        return False
+
+
 def test_the_country_and_poll_dropdowns_are_closed_lists():
     """Free text here is how a user gets stuck at the OTP step."""
     cf, flow = _flow()
     const = load("const")
     res = asyncio.run(flow.async_step_user(None))
-    for key, allowed in (("country_code", const.SUPPORTED_COUNTRIES),
-                         ("poll_mode", const.POLL_MODES)):
-        marker = next(k for k in res["data_schema"].schema if str(k) == key)
-        validator = res["data_schema"].schema[marker]
-        assert set(getattr(validator, "container", [])) == set(allowed), key
+    assert set(_field(res, "country_code").container) == set(const.SUPPORTED_COUNTRIES)
+    for key, allowed in (("platform", ["legacy", "zeekr"]), ("poll_mode", list(const.POLL_PROFILES))):
+        field = _field(res, key)
+        # Worded by the browser, from selector.<key>.options of its language.
+        assert field.config["options"] == allowed and field.config["translation_key"] == key, field.config
+        assert all(_takes(field, value) for value in allowed), key
+        assert not _takes(field, "weekly") and not _takes(field, allowed[0].upper()), key
+
+
+def test_every_form_that_asks_shows_the_same_closed_lists():
+    """The first form, the picker of a reconfiguration, Geely EM's own."""
+    cf, flow = _flow()
+    first = asyncio.run(flow.async_step_user(None))
+    picker = asyncio.run(flow.async_step_platform(None))
+    em = asyncio.run(flow.async_step_zeekr_login(None))
+    assert _field(picker, "platform").config == _field(first, "platform").config
+    assert _field(em, "poll_mode").config == _field(first, "poll_mode").config
+    region = _field(em, "zeekr_region")
+    assert region.config["translation_key"] == "zeekr_region" and _takes(region, "eu"), region.config
+    for form in (first, em):
+        assert _takes(_field(form, "country_code"), "AU") and not _takes(_field(form, "country_code"), "Australia")
 
 
 def test_the_country_dropdown_reads_alphabetically_by_name():
@@ -450,15 +481,15 @@ def test_the_options_form_can_change_polling_and_units_after_setup():
     res = asyncio.run(opts.async_step_init(None))
     keys = {str(k) for k in res["data_schema"].schema}
     assert "poll_mode" in keys and "pressure_unit" in keys
-    marker = next(k for k in res["data_schema"].schema if str(k) == "poll_mode")
-    assert set(res["data_schema"].schema[marker].container) == set(const.POLL_MODES)
+    field = _field(res, "poll_mode")
+    assert field.config["options"] == list(const.POLL_PROFILES)
+    assert field.config["translation_key"] == "poll_mode"
 
 
 def test_manual_is_offered_in_the_options_not_only_at_setup():
     cf, flow = _flow()
     res = asyncio.run(flow.async_step_user(None))
-    marker = next(k for k in res["data_schema"].schema if str(k) == "poll_mode")
-    assert "manual" in res["data_schema"].schema[marker].container
+    assert "manual" in _field(res, "poll_mode").config["options"]
 
 
 def test_a_zeekr_entry_gets_the_x_vin_field_and_strips_it_on_save():

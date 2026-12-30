@@ -19,7 +19,7 @@
           "poll_mode": "Abfragemodus"
         },
         "data_description": {
-          "poll_mode": "Der Abfragemodus bestimmt, wie oft das Auto kontaktiert wird. Geely erlaubt nur eine Sitzung pro Konto, daher wird die Geely-App auf deinem Smartphone bei jeder Abfrage kurz abgemeldet - wähle Manual, wenn dich das stört."
+          "poll_mode": "Der Abfragemodus bestimmt, wie oft das Auto kontaktiert wird. Geely erlaubt nur eine Sitzung pro Konto, daher wird die Geely-App auf deinem Smartphone bei jeder Abfrage kurz abgemeldet - wähle „Manuell“, wenn dich das stört."
         }
       },
       "code": {
@@ -64,9 +64,9 @@
       "network_unreachable": "Home Assistant konnte die Geely EM-Plattform (zeekrlife.com) nicht erreichen. Überprüfe das Netzwerk und versuche es erneut.",
       "no_answer": "Der Server von Geely hat keine Antwort gegeben, die Home Assistant verwenden konnte. Die Ursache steht in den Protokollen. Überprüfe das Netzwerk und sende dann denselben Code noch einmal ab. Wird er abgelehnt, schließe dieses Formular und beginne von vorn, um einen neuen Code zu erhalten.",
       "invalid_code": "Dieser Code wurde nicht akzeptiert. Er ist möglicherweise abgelaufen (jeder Code kann nur einmal verwendet werden). Überprüfe ihn, oder schließe dieses Formular und beginne von vorn, um einen neuen Code zu erhalten.",
-      "invalid_credentials": "Diese E-Mail-Adresse oder dieses Passwort wurde nicht akzeptiert. Ein europäisches Konto benötigt Europe als Serverregion. Wenn dein Konto in der neuen Geely-App noch neu ist, öffne zuerst die App auf deinem Smartphone und schließe die Einrichtung dort ab (dabei wird dein Passwort festgelegt und dein Fahrzeug verknüpft). Versuche es dann erneut.",
+      "invalid_credentials": "Diese E-Mail-Adresse oder dieses Passwort wurde nicht akzeptiert. Ein europäisches Konto benötigt „Europa“ als Serverregion. Wenn dein Konto in der neuen Geely-App noch neu ist, öffne zuerst die App auf deinem Smartphone und schließe die Einrichtung dort ab (dabei wird dein Passwort festgelegt und dein Fahrzeug verknüpft). Versuche es dann erneut.",
       "no_vehicles": "Die Anmeldung war erfolgreich, aber in diesem Konto wurden keine Fahrzeuge gefunden. Öffne die neue Geely-App auf deinem Smartphone, vergewissere dich, dass dein Fahrzeug dort verknüpft ist, und versuche es dann erneut.",
-      "not_on_this_backend": "Der Code wurde akzeptiert, aber dein Fahrzeug steht nicht in der Liste des bestehenden Geely-Backends. Schließe dieses Formular und beginne von vorn. Wenn die neue Geely-App dein Fahrzeug anzeigt, wähle dieses Mal „New Geely EM app platform“. Wenn nicht, verknüpfe es zuerst in dieser App mit deinem Konto.",
+      "not_on_this_backend": "Der Code wurde akzeptiert, aber dein Fahrzeug steht nicht in der Liste des bestehenden Geely-Backends. Schließe dieses Formular und beginne von vorn. Wenn die neue Geely-App dein Fahrzeug anzeigt, wähle dieses Mal „Plattform der neuen Geely EM-App“. Wenn nicht, verknüpfe es zuerst in dieser App mit deinem Konto.",
       "unknown": "Etwas ist schiefgelaufen. Überprüfe die Protokolle.",
       "eu_app_keys_required": "Die Schlüssel der europäischen App fehlen oder sind ungültig. Lege deine eigene Datei geely_eu_app_keys.json im Konfigurationsverzeichnis von Home Assistant ab und versuche es dann erneut. Siehe docs/LOCAL-EU-KEYS.md."
     },
@@ -86,7 +86,7 @@
     "step": {
       "init": {
         "title": "Optionen",
-        "description": "Ändere, wie oft Home Assistant das Auto abfragt, in welcher Maßeinheit der Reifendruck angezeigt wird und welche Entitäten erstellt werden.\n\nEco, Normal und Live fragen per Timer ab (Eco am seltensten, Live am häufigsten). Manual fragt nie von selbst ab: Die Daten werden nur aktualisiert, wenn du die Taste Refresh Data drückst, homeassistant.update_entity aufrufst oder einen Befehl an das Auto sendest. Dazwischen wird nichts kontaktiert, daher bleibt die Geely-App auf deinem Smartphone angemeldet - aber die Werte sind so alt wie deine letzte Synchronisierung.",
+        "description": "Ändere, wie oft Home Assistant das Auto abfragt, in welcher Maßeinheit der Reifendruck angezeigt wird und welche Entitäten erstellt werden.\n\n„Eco“, „Normal“ und „Live“ fragen per Timer ab („Eco“ am seltensten, „Live“ am häufigsten). „Manuell“ fragt nie von selbst ab: Die Daten werden nur aktualisiert, wenn du die Taste Refresh Data drückst, homeassistant.update_entity aufrufst oder einen Befehl an das Auto sendest. Dazwischen wird nichts kontaktiert, daher bleibt die Geely-App auf deinem Smartphone angemeldet - aber die Werte sind so alt wie deine letzte Synchronisierung.",
         "data": {
           "poll_mode": "Abfragemodus",
           "pressure_unit": "Maßeinheit für den Reifendruck",
@@ -98,6 +98,29 @@
       }
     }
   },
+  "selector": {
+    "platform": {
+      "options": {
+        "legacy": "Bestehendes Geely-Backend (aktuelle Integration)",
+        "zeekr": "Plattform der neuen Geely EM-App (Zeekr-Backend) - experimentell"
+      }
+    },
+    "poll_mode": {
+      "options": {
+        "super_eco": "🌙 Super Eco (fragt selten ab; Refresh Data jederzeit)",
+        "eco": "🔋 Eco (wenige Unterbrechungen)",
+        "normal": "⚖️ Normal (ausgewogen)",
+        "live": "⚡ Live (aktuellste Daten, fragt am häufigsten ab)",
+        "manual": "✋ Manuell (keine automatische Abfrage - du aktualisierst selbst)"
+      }
+    },
+    "zeekr_region": {
+      "options": {
+        "sea": "Australien / Südostasien (aktueller Server der neuen App)",
+        "eu": "Europa (erfordert lokale App-Schlüssel)"
+      }
+    }
+  },
   "issues": {
     "x_vin_missing": {
       "title": "{name}: Das Fahrzeug-Token für die neue Plattform konnte nicht ermittelt werden",
@@ -105,7 +128,7 @@
     },
     "car_unknown": {
       "title": "{name}: Das bestehende Geely-Backend kennt dieses Auto nicht mehr",
-      "description": "Auf die Anfrage nach den Daten dieses Autos antwortete das bestehende Geely-Backend mit dem Code 8060: Das Auto existiert dort nicht.\n\nDas ist die Antwort, sobald das Konto eines Autos zur neuen Geely-App umgezogen ist. Wenn die neue Geely-App dein Fahrzeug anzeigt, öffne **Neu konfigurieren** im Menü des zugehörigen Geely Connect-Eintrags, wähle **New Geely EM app platform** und melde dich mit der E-Mail-Adresse und dem Passwort deines Geely-Kontos an. Ein europäisches Konto benötigt außerdem eigene App-Schlüssel, und als Serverregion muss **Europe** ausgewählt sein: siehe docs/LOCAL-EU-KEYS.md.\n\nWenn das Auto verkauft oder aus deinem Konto entfernt wurde, lösche stattdessen den Eintrag. Dieser Hinweis verschwindet von selbst, sobald wieder Daten des Autos eingehen."
+      "description": "Auf die Anfrage nach den Daten dieses Autos antwortete das bestehende Geely-Backend mit dem Code 8060: Das Auto existiert dort nicht.\n\nDas ist die Antwort, sobald das Konto eines Autos zur neuen Geely-App umgezogen ist. Wenn die neue Geely-App dein Fahrzeug anzeigt, öffne **Neu konfigurieren** im Menü des zugehörigen Geely Connect-Eintrags, wähle **Plattform der neuen Geely EM-App** und melde dich mit der E-Mail-Adresse und dem Passwort deines Geely-Kontos an. Ein europäisches Konto benötigt außerdem eigene App-Schlüssel, und als Serverregion muss **Europa** ausgewählt sein: siehe docs/LOCAL-EU-KEYS.md.\n\nWenn das Auto verkauft oder aus deinem Konto entfernt wurde, lösche stattdessen den Eintrag. Dieser Hinweis verschwindet von selbst, sobald wieder Daten des Autos eingehen."
     }
   },
   "services": {

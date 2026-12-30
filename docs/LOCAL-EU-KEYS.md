@@ -40,7 +40,8 @@ Assistant user. Do not paste it into an issue, PR or diagnostics report.
 After installing the integration and restarting Home Assistant, select
 **New Geely EM app platform (Zeekr backend) - experimental**. In its login form,
 set **New-app server region** to **Europe (requires local app keys)**, then select
-your account country. Successful operation has so far been verified only in
+your account country. The setup shows these choices in the language of your Home
+Assistant profile; here they are named in English. Successful operation has so far been verified only in
 Spain, France and Germany.
 
 The default server remains **Australia / SEA (existing new-app server)**, even

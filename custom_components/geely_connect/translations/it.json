@@ -19,7 +19,7 @@
           "poll_mode": "Modalità di aggiornamento dei dati"
         },
         "data_description": {
-          "poll_mode": "La modalità di aggiornamento dei dati stabilisce ogni quanto viene contattata l'auto. Geely consente una sola sessione per account, quindi ogni aggiornamento disconnette per un momento l'app Geely sul telefono - scegli Manual se questo ti dà fastidio."
+          "poll_mode": "La modalità di aggiornamento dei dati stabilisce ogni quanto viene contattata l'auto. Geely consente una sola sessione per account, quindi ogni aggiornamento disconnette per un momento l'app Geely sul telefono - scegli «Manuale» se questo ti dà fastidio."
         }
       },
       "code": {
@@ -64,9 +64,9 @@
       "network_unreachable": "Home Assistant non è riuscito a raggiungere la piattaforma Geely EM (zeekrlife.com). Controlla la rete e riprova.",
       "no_answer": "Il server di Geely non ha dato alcuna risposta utilizzabile da Home Assistant. La causa è indicata nei registri. Controlla la rete, poi invia di nuovo lo stesso codice. Se viene rifiutato, chiudi questo modulo e ricomincia da capo per ricevere un nuovo codice.",
       "invalid_code": "Il codice non è stato accettato. Potrebbe essere scaduto (ogni codice può essere usato una sola volta). Controllalo, oppure chiudi questo modulo e ricomincia da capo per ricevere un nuovo codice.",
-      "invalid_credentials": "L'email o la password non è stata accettata. Un account europeo richiede Europe come regione del server. Se il tuo account è nuovo nella nuova app Geely, apri prima l'app sul tuo telefono e completa lì la configurazione (così si imposta la tua password e si collega il tuo veicolo), poi riprova.",
+      "invalid_credentials": "L'email o la password non è stata accettata. Un account europeo richiede «Europa» come regione del server. Se il tuo account è nuovo nella nuova app Geely, apri prima l'app sul tuo telefono e completa lì la configurazione (così si imposta la tua password e si collega il tuo veicolo), poi riprova.",
       "no_vehicles": "Accesso riuscito, ma in questo account non è stato trovato alcun veicolo. Apri la nuova app Geely sul tuo telefono e assicurati che il tuo veicolo sia collegato lì, poi riprova.",
-      "not_on_this_backend": "Il codice è stato accettato, ma il tuo veicolo non è nell'elenco del backend Geely esistente. Chiudi questo modulo e ricomincia da capo. Se la nuova app Geely mostra il tuo veicolo, questa volta scegli «New Geely EM app platform». Se non lo mostra, collegalo prima al tuo account in quell'app.",
+      "not_on_this_backend": "Il codice è stato accettato, ma il tuo veicolo non è nell'elenco del backend Geely esistente. Chiudi questo modulo e ricomincia da capo. Se la nuova app Geely mostra il tuo veicolo, questa volta scegli «Piattaforma della nuova app Geely EM». Se non lo mostra, collegalo prima al tuo account in quell'app.",
       "unknown": "Qualcosa è andato storto. Controlla i registri.",
       "eu_app_keys_required": "Le chiavi dell'app europea mancano o non sono valide. Metti il tuo file personale geely_eu_app_keys.json nella cartella di configurazione di Home Assistant, poi riprova. Vedi docs/LOCAL-EU-KEYS.md."
     },
@@ -86,7 +86,7 @@
     "step": {
       "init": {
         "title": "Opzioni",
-        "description": "Modifica la frequenza con cui Home Assistant aggiorna i dati dell'auto, l'unità in cui viene mostrata la pressione degli pneumatici e le entità che vengono create.\n\nEco, Normal e Live aggiornano i dati in base a un timer, dal meno al più frequente. Manual non li aggiorna mai da solo: i dati si aggiornano solo quando premi il pulsante Refresh Data, chiami homeassistant.update_entity o invii un comando all'auto. Nel frattempo non viene contattato nulla, quindi l'app Geely sul telefono resta connessa - ma i valori restano fermi alla tua ultima sincronizzazione.",
+        "description": "Modifica la frequenza con cui Home Assistant aggiorna i dati dell'auto, l'unità in cui viene mostrata la pressione degli pneumatici e le entità che vengono create.\n\n«Eco», «Normale» e «Live» aggiornano i dati in base a un timer, dal meno al più frequente. La modalità «Manuale» non li aggiorna mai da sola: i dati si aggiornano solo quando premi il pulsante Refresh Data, chiami homeassistant.update_entity o invii un comando all'auto. Nel frattempo non viene contattato nulla, quindi l'app Geely sul telefono resta connessa - ma i valori restano fermi alla tua ultima sincronizzazione.",
         "data": {
           "poll_mode": "Modalità di aggiornamento dei dati",
           "pressure_unit": "Unità di pressione degli pneumatici",
@@ -98,6 +98,29 @@
       }
     }
   },
+  "selector": {
+    "platform": {
+      "options": {
+        "legacy": "Backend Geely esistente (integrazione attuale)",
+        "zeekr": "Piattaforma della nuova app Geely EM (backend Zeekr) - sperimentale"
+      }
+    },
+    "poll_mode": {
+      "options": {
+        "super_eco": "🌙 Super Eco (aggiorna di rado; Refresh Data in qualsiasi momento)",
+        "eco": "🔋 Eco (poche interruzioni)",
+        "normal": "⚖️ Normale (equilibrata)",
+        "live": "⚡ Live (i dati più recenti, gli aggiornamenti più frequenti)",
+        "manual": "✋ Manuale (nessun aggiornamento automatico - aggiorni tu)"
+      }
+    },
+    "zeekr_region": {
+      "options": {
+        "sea": "Australia / Sud-est asiatico (server attuale della nuova app)",
+        "eu": "Europa (richiede chiavi dell'app locali)"
+      }
+    }
+  },
   "issues": {
     "x_vin_missing": {
       "title": "{name}: impossibile ricavare il token del veicolo per la nuova piattaforma",
@@ -105,7 +128,7 @@
     },
     "car_unknown": {
       "title": "{name}: il backend Geely esistente non conosce più quest'auto",
-      "description": "Alla richiesta dei dati di quest'auto, il backend Geely esistente ha risposto con il codice 8060: lì l'auto non esiste.\n\nÈ la risposta che arriva quando l'account di un'auto è passato alla nuova app Geely. Se la nuova app Geely mostra il tuo veicolo, apri **Riconfigura** nel menu della sua voce di Geely Connect, scegli **New Geely EM app platform** e accedi con l'email e la password del tuo account Geely. Un account europeo richiede anche le proprie chiavi dell'app, e come regione del server va scelto **Europe**: vedi docs/LOCAL-EU-KEYS.md.\n\nSe l'auto è stata venduta o rimossa dal tuo account, elimina invece la voce. Questo avviso scomparirà da solo non appena arriveranno di nuovo i dati dell'auto."
+      "description": "Alla richiesta dei dati di quest'auto, il backend Geely esistente ha risposto con il codice 8060: lì l'auto non esiste.\n\nÈ la risposta che arriva quando l'account di un'auto è passato alla nuova app Geely. Se la nuova app Geely mostra il tuo veicolo, apri **Riconfigura** nel menu della sua voce di Geely Connect, scegli **Piattaforma della nuova app Geely EM** e accedi con l'email e la password del tuo account Geely. Un account europeo richiede anche le proprie chiavi dell'app, e come regione del server va scelto **Europa**: vedi docs/LOCAL-EU-KEYS.md.\n\nSe l'auto è stata venduta o rimossa dal tuo account, elimina invece la voce. Questo avviso scomparirà da solo non appena arriveranno di nuovo i dati dell'auto."
     }
   },
   "services": {

@@ -125,18 +125,12 @@ CONF_ZEEKR_REGION = "zeekr_region"
 ZEEKR_REGION_SEA = "SEA"
 ZEEKR_REGION_EU = "EU"
 DEFAULT_ZEEKR_REGION = ZEEKR_REGION_SEA
-ZEEKR_REGION_LABELS = {
-    ZEEKR_REGION_SEA: "Australia / SEA (existing new-app server)",
-    ZEEKR_REGION_EU: "Europe (requires local app keys)",
-}
+ZEEKR_REGIONS = (ZEEKR_REGION_SEA, ZEEKR_REGION_EU)
 
 PLATFORM_LEGACY = "legacy"
 PLATFORM_ZEEKR  = "zeekr"
 DEFAULT_PLATFORM = PLATFORM_LEGACY
-PLATFORM_LABELS: dict[str, str] = {
-    PLATFORM_LEGACY: "Existing Geely backend (current integration)",
-    PLATFORM_ZEEKR:  "New Geely EM app platform (Zeekr backend) - experimental",
-}
+PLATFORMS = (PLATFORM_LEGACY, PLATFORM_ZEEKR)
 
 # User preferences chosen during setup.
 CONF_PRESSURE_UNIT = "pressure_unit"
@@ -193,13 +187,6 @@ POLL_PROFILES: dict[str, dict] = {
     # for as in every other mode: when the car has moved, or on Refresh Data.
     "manual": {"base": 0, "fast": 0, "cap": 0, "secondary_every": 1,
                "position_every": 1, "manual": True},
-}
-POLL_MODES: dict[str, str] = {
-    "super_eco": "🌙 Super Eco (rarely polls; Refresh Data any time)",
-    "eco":    "🔋 Eco (fewest interruptions)",
-    "normal": "⚖️ Normal (balanced)",
-    "live":   "⚡ Live (freshest, polls most)",
-    "manual": "✋ Manual (no automatic polling - you sync)",
 }
 DEFAULT_POLL_MODE = "normal"
 

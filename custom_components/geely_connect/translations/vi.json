@@ -19,7 +19,7 @@
           "poll_mode": "Chế độ lấy dữ liệu"
         },
         "data_description": {
-          "poll_mode": "Chế độ lấy dữ liệu quyết định tần suất kết nối với xe. Geely chỉ cho phép một phiên đăng nhập cho mỗi tài khoản, nên mỗi lần lấy dữ liệu sẽ khiến ứng dụng Geely trên điện thoại bị đăng xuất trong chốc lát - hãy chọn Manual nếu điều đó làm phiền bạn."
+          "poll_mode": "Chế độ lấy dữ liệu quyết định tần suất kết nối với xe. Geely chỉ cho phép một phiên đăng nhập cho mỗi tài khoản, nên mỗi lần lấy dữ liệu sẽ khiến ứng dụng Geely trên điện thoại bị đăng xuất trong chốc lát - hãy chọn “Thủ công” nếu điều đó làm phiền bạn."
         }
       },
       "code": {
@@ -64,9 +64,9 @@
       "network_unreachable": "Home Assistant không thể kết nối với nền tảng Geely EM (zeekrlife.com). Hãy kiểm tra mạng rồi thử lại.",
       "no_answer": "Máy chủ của Geely không đưa ra câu trả lời mà Home Assistant có thể sử dụng. Nguyên nhân được ghi trong nhật ký. Hãy kiểm tra mạng, rồi gửi biểu mẫu này lần nữa với chính mã đó. Nếu mã bị từ chối, hãy đóng biểu mẫu này và bắt đầu lại để nhận mã mới.",
       "invalid_code": "Mã đó không được chấp nhận. Mã có thể đã hết hạn (mỗi mã chỉ dùng được một lần). Hãy kiểm tra mã, hoặc đóng biểu mẫu này và bắt đầu lại để nhận mã mới.",
-      "invalid_credentials": "Email hoặc mật khẩu đó không được chấp nhận. Tài khoản châu Âu cần chọn Europe làm vùng máy chủ. Nếu tài khoản của bạn chưa từng được dùng trong ứng dụng Geely mới, trước tiên hãy mở ứng dụng trên điện thoại và hoàn tất thiết lập ở đó (bước này đặt mật khẩu và liên kết xe của bạn), rồi thử lại.",
+      "invalid_credentials": "Email hoặc mật khẩu đó không được chấp nhận. Tài khoản châu Âu cần chọn “Châu Âu” làm vùng máy chủ. Nếu tài khoản của bạn chưa từng được dùng trong ứng dụng Geely mới, trước tiên hãy mở ứng dụng trên điện thoại và hoàn tất thiết lập ở đó (bước này đặt mật khẩu và liên kết xe của bạn), rồi thử lại.",
       "no_vehicles": "Đăng nhập thành công nhưng không tìm thấy xe nào trong tài khoản này. Hãy mở ứng dụng Geely mới trên điện thoại và đảm bảo xe của bạn đã được liên kết ở đó, rồi thử lại.",
-      "not_on_this_backend": "Mã đã được chấp nhận, nhưng xe của bạn không có trong danh sách của máy chủ Geely hiện có. Hãy đóng biểu mẫu này và bắt đầu lại. Nếu ứng dụng Geely mới hiển thị xe của bạn, lần này hãy chọn “New Geely EM app platform”. Nếu không, trước tiên hãy liên kết xe với tài khoản của bạn trong ứng dụng đó.",
+      "not_on_this_backend": "Mã đã được chấp nhận, nhưng xe của bạn không có trong danh sách của máy chủ Geely hiện có. Hãy đóng biểu mẫu này và bắt đầu lại. Nếu ứng dụng Geely mới hiển thị xe của bạn, lần này hãy chọn “Nền tảng của ứng dụng Geely EM mới”. Nếu không, trước tiên hãy liên kết xe với tài khoản của bạn trong ứng dụng đó.",
       "unknown": "Đã xảy ra lỗi. Hãy kiểm tra nhật ký.",
       "eu_app_keys_required": "Khóa (app key) của ứng dụng châu Âu bị thiếu hoặc không hợp lệ. Hãy đặt tập tin geely_eu_app_keys.json của riêng bạn vào thư mục cấu hình của Home Assistant, rồi thử lại. Xem docs/LOCAL-EU-KEYS.md."
     },
@@ -86,7 +86,7 @@
     "step": {
       "init": {
         "title": "Tùy chọn",
-        "description": "Thay đổi đơn vị áp suất lốp, những thực thể được hiển thị và tần suất Home Assistant lấy dữ liệu của xe.\n\nEco, Normal và Live lấy dữ liệu theo hẹn giờ, theo thứ tự từ ít thường xuyên nhất đến thường xuyên nhất. Manual không bao giờ tự lấy dữ liệu: dữ liệu chỉ được làm mới khi bạn nhấn nút Refresh Data, gọi homeassistant.update_entity hoặc gửi lệnh đến xe. Giữa những lần đó không có kết nối nào được thực hiện, nên ứng dụng Geely trên điện thoại vẫn duy trì đăng nhập - nhưng các giá trị chỉ mới bằng lần cập nhật gần nhất của bạn.",
+        "description": "Thay đổi đơn vị áp suất lốp, những thực thể được hiển thị và tần suất Home Assistant lấy dữ liệu của xe.\n\n“Eco”, “Bình thường” và “Trực tiếp” lấy dữ liệu theo hẹn giờ, theo thứ tự từ ít thường xuyên nhất đến thường xuyên nhất. “Thủ công” không bao giờ tự lấy dữ liệu: dữ liệu chỉ được làm mới khi bạn nhấn nút Refresh Data, gọi homeassistant.update_entity hoặc gửi lệnh đến xe. Giữa những lần đó không có kết nối nào được thực hiện, nên ứng dụng Geely trên điện thoại vẫn duy trì đăng nhập - nhưng các giá trị chỉ mới bằng lần cập nhật gần nhất của bạn.",
         "data": {
           "poll_mode": "Chế độ lấy dữ liệu",
           "pressure_unit": "Đơn vị áp suất lốp",
@@ -98,6 +98,29 @@
       }
     }
   },
+  "selector": {
+    "platform": {
+      "options": {
+        "legacy": "Máy chủ Geely hiện có (bộ tích hợp hiện tại)",
+        "zeekr": "Nền tảng của ứng dụng Geely EM mới (máy chủ Zeekr) - thử nghiệm"
+      }
+    },
+    "poll_mode": {
+      "options": {
+        "super_eco": "🌙 Super Eco (hiếm khi lấy dữ liệu; Refresh Data bất cứ lúc nào)",
+        "eco": "🔋 Eco (ít gián đoạn)",
+        "normal": "⚖️ Bình thường (cân bằng)",
+        "live": "⚡ Trực tiếp (dữ liệu mới nhất, lấy dữ liệu thường xuyên nhất)",
+        "manual": "✋ Thủ công (không tự động lấy dữ liệu - bạn tự làm mới)"
+      }
+    },
+    "zeekr_region": {
+      "options": {
+        "sea": "Úc / Đông Nam Á (máy chủ hiện tại của ứng dụng mới)",
+        "eu": "Châu Âu (cần khóa ứng dụng cục bộ)"
+      }
+    }
+  },
   "issues": {
     "x_vin_missing": {
       "title": "{name}: không tạo được token xe cho nền tảng mới",
@@ -105,7 +128,7 @@
     },
     "car_unknown": {
       "title": "{name}: máy chủ Geely hiện có không còn nhận ra xe này",
-      "description": "Khi được hỏi dữ liệu của xe này, máy chủ Geely hiện có đã trả lời bằng mã 8060: xe không tồn tại ở đó.\n\nĐó là câu trả lời sau khi tài khoản của xe đã chuyển sang ứng dụng Geely mới. Nếu ứng dụng Geely mới hiển thị xe của bạn, hãy mở **Cấu hình lại** trong menu của mục Geely Connect ứng với xe đó, chọn **New Geely EM app platform** và đăng nhập bằng email và mật khẩu Geely của bạn. Tài khoản châu Âu còn cần có khóa (app key) riêng và phải chọn **Europe** làm vùng máy chủ: xem docs/LOCAL-EU-KEYS.md.\n\nNếu xe đã được bán hoặc bị gỡ khỏi tài khoản của bạn, thay vào đó, hãy xóa mục Geely Connect của xe. Thông báo này sẽ tự biến mất khi dữ liệu của xe được nhận trở lại."
+      "description": "Khi được hỏi dữ liệu của xe này, máy chủ Geely hiện có đã trả lời bằng mã 8060: xe không tồn tại ở đó.\n\nĐó là câu trả lời sau khi tài khoản của xe đã chuyển sang ứng dụng Geely mới. Nếu ứng dụng Geely mới hiển thị xe của bạn, hãy mở **Cấu hình lại** trong menu của mục Geely Connect ứng với xe đó, chọn **Nền tảng của ứng dụng Geely EM mới** và đăng nhập bằng email và mật khẩu Geely của bạn. Tài khoản châu Âu còn cần có khóa (app key) riêng và phải chọn **Châu Âu** làm vùng máy chủ: xem docs/LOCAL-EU-KEYS.md.\n\nNếu xe đã được bán hoặc bị gỡ khỏi tài khoản của bạn, thay vào đó, hãy xóa mục Geely Connect của xe. Thông báo này sẽ tự biến mất khi dữ liệu của xe được nhận trở lại."
     }
   },
   "services": {

@@ -19,7 +19,7 @@
           "poll_mode": "轮询模式"
         },
         "data_description": {
-          "poll_mode": "轮询模式决定与车辆通信的频率。Geely 只允许每个账户有一个登录会话，因此每次轮询都会使手机上的 Geely 应用短暂退出登录 - 如果这给您带来不便，请选择 Manual。"
+          "poll_mode": "轮询模式决定与车辆通信的频率。Geely 只允许每个账户有一个登录会话，因此每次轮询都会使手机上的 Geely 应用短暂退出登录 - 如果这给您带来不便，请选择“手动”。"
         }
       },
       "code": {
@@ -64,9 +64,9 @@
       "network_unreachable": "Home Assistant 无法连接到 Geely EM 平台（zeekrlife.com）。请检查网络，然后重试。",
       "no_answer": "Geely 的服务器没有给出 Home Assistant 可以使用的应答。日志中注明了原因。请检查网络，然后再次提交同一个验证码。如果该验证码被拒绝，请关闭此表单并重新开始，以获取新的验证码。",
       "invalid_code": "该验证码未被接受。它可能已过期（每个验证码只能使用一次）。请检查验证码，或者关闭此表单并重新开始，以获取新的验证码。",
-      "invalid_credentials": "该电子邮箱或密码未被接受。欧洲账户需要将服务器区域选为 Europe。如果您的账户还没有在新的 Geely 应用中使用过，请先在手机上打开该应用，并在其中完成设置（此过程会设定您的密码并绑定您的车辆），然后重试。",
+      "invalid_credentials": "该电子邮箱或密码未被接受。欧洲账户需要将服务器区域选为“欧洲”。如果您的账户还没有在新的 Geely 应用中使用过，请先在手机上打开该应用，并在其中完成设置（此过程会设定您的密码并绑定您的车辆），然后重试。",
       "no_vehicles": "登录成功，但在此账户中没有找到车辆。请在手机上打开新的 Geely 应用，确认您的车辆已在其中绑定，然后重试。",
-      "not_on_this_backend": "验证码已被接受，但您的车辆不在现有 Geely 服务器的列表中。请关闭此表单并重新开始。如果新的 Geely 应用中显示了您的车辆，这次请选择“New Geely EM app platform”。如果没有显示，请先在该应用中将车辆绑定到您的账户。",
+      "not_on_this_backend": "验证码已被接受，但您的车辆不在现有 Geely 服务器的列表中。请关闭此表单并重新开始。如果新的 Geely 应用中显示了您的车辆，这次请选择“新 Geely EM 应用的平台”。如果没有显示，请先在该应用中将车辆绑定到您的账户。",
       "unknown": "出了点问题。请检查日志。",
       "eu_app_keys_required": "欧洲应用密钥缺失或无效。请将您自己的 geely_eu_app_keys.json 放入 Home Assistant 的配置目录，然后重试。参见 docs/LOCAL-EU-KEYS.md。"
     },
@@ -86,7 +86,7 @@
     "step": {
       "init": {
         "title": "选项",
-        "description": "更改 Home Assistant 轮询车辆的频率、胎压单位以及显示哪些实体。\n\nEco、Normal 和 Live 按定时器轮询，频率依次从低到高。Manual 从不自行轮询：只有当您按下 Refresh Data 按钮、调用 homeassistant.update_entity 或向车辆发送指令时，数据才会刷新。其间不会进行任何通信，因此手机上的 Geely 应用会保持登录状态 - 但数值也只会停留在您上次刷新时的状态。",
+        "description": "更改 Home Assistant 轮询车辆的频率、胎压单位以及显示哪些实体。\n\n“节能”“标准”和“实时”按定时器轮询，频率依次从低到高。“手动”从不自行轮询：只有当您按下 Refresh Data 按钮、调用 homeassistant.update_entity 或向车辆发送指令时，数据才会刷新。其间不会进行任何通信，因此手机上的 Geely 应用会保持登录状态 - 但数值也只会停留在您上次刷新时的状态。",
         "data": {
           "poll_mode": "轮询模式",
           "pressure_unit": "胎压单位",
@@ -98,6 +98,29 @@
       }
     }
   },
+  "selector": {
+    "platform": {
+      "options": {
+        "legacy": "现有 Geely 服务器（当前集成）",
+        "zeekr": "新 Geely EM 应用的平台（Zeekr 服务器） - 实验性"
+      }
+    },
+    "poll_mode": {
+      "options": {
+        "super_eco": "🌙 超级节能（很少轮询；随时可按 Refresh Data）",
+        "eco": "🔋 节能（干扰少）",
+        "normal": "⚖️ 标准（均衡）",
+        "live": "⚡ 实时（数据最新，轮询最频繁）",
+        "manual": "✋ 手动（不自动轮询 - 由您刷新）"
+      }
+    },
+    "zeekr_region": {
+      "options": {
+        "sea": "澳大利亚 / 东南亚（新应用的现有服务器）",
+        "eu": "欧洲（需要本地应用密钥）"
+      }
+    }
+  },
   "issues": {
     "x_vin_missing": {
       "title": "{name}：无法生成新平台的车辆令牌",
@@ -105,7 +128,7 @@
     },
     "car_unknown": {
       "title": "{name}：Geely 的现有服务器已不再识别此车辆",
-      "description": "在请求此车辆的数据时，Geely 的现有服务器返回了代码 8060：该服务器上不存在此车辆。\n\n车辆的账户迁移到新的 Geely 应用之后，得到的就是这个应答。如果新的 Geely 应用中显示了您的车辆，请在该车辆的 Geely Connect 条目的菜单中打开**重新配置**，选择 **New Geely EM app platform**，并使用您的 Geely 电子邮箱和密码登录。欧洲账户还需要自己的应用密钥，并且需要将服务器区域选为 **Europe**：参见 docs/LOCAL-EU-KEYS.md。\n\n如果车辆已售出或已从您的账户中移除，请改为删除此条目。一旦重新收到车辆数据，此通知就会自行消失。"
+      "description": "在请求此车辆的数据时，Geely 的现有服务器返回了代码 8060：该服务器上不存在此车辆。\n\n车辆的账户迁移到新的 Geely 应用之后，得到的就是这个应答。如果新的 Geely 应用中显示了您的车辆，请在该车辆的 Geely Connect 条目的菜单中打开**重新配置**，选择**新 Geely EM 应用的平台**，并使用您的 Geely 电子邮箱和密码登录。欧洲账户还需要自己的应用密钥，并且需要将服务器区域选为**欧洲**：参见 docs/LOCAL-EU-KEYS.md。\n\n如果车辆已售出或已从您的账户中移除，请改为删除此条目。一旦重新收到车辆数据，此通知就会自行消失。"
     }
   },
   "services": {

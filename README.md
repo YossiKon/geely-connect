@@ -805,7 +805,7 @@ setup and can change it any time under [Configure](#%EF%B8%8F-changing-settings-
 | Mode | Charging / driving | Parked (base → cap) | Secondary data | GPS wake |
 |---|---|---|---|---|
 | 🌙 **Super Eco** - barely polls | every 5 min | 30 min → 2 h | every 2nd cycle | when it moves |
-| 🔋 **Eco** - fewest interruptions | every 90 s | 300 s → 30 min | every 6th cycle | when it moves |
+| 🔋 **Eco** - few interruptions | every 90 s | 300 s → 30 min | every 6th cycle | when it moves |
 | ⚖️ **Normal** - balanced | every 30 s | 90 s → 15 min | every 4th cycle | when it moves |
 | ⚡ **Live** - freshest | every 15 s | 45 s → 5 min | every 3rd cycle | when it moves |
 | ✋ **Manual** - you sync | never | never | on every sync | when it moves |
@@ -1116,7 +1116,7 @@ service with no mapping for the vehicle-token route answers with a clear
 **European Geely app.** Accounts using `com.geely.global` need the European
 identity and vehicle gateways, plus app keys supplied by the installation owner
 in a local file. Choose **Europe (requires local app keys)** in the new-app
-login's **New-app server region** field; country alone does not change servers,
+login's **New-app server region** field, both in your own language there; country alone does not change servers,
 and existing new-app entries and the default selection stay on SEA. See
 [European setup](docs/LOCAL-EU-KEYS.md). Discovery and status reads were
 verified on an E2 in Spain and an E2 Max+ in France, where lock and unlock also

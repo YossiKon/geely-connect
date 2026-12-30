@@ -19,7 +19,7 @@
           "poll_mode": "Tilstand for datahentning"
         },
         "data_description": {
-          "poll_mode": "Tilstanden for datahentning bestemmer, hvor ofte bilen kontaktes. Geely tillader kun én session pr. konto, så Geely-appen på telefonen bliver kortvarigt logget ud, hver gang der hentes data - vælg Manual, hvis det generer dig."
+          "poll_mode": "Tilstanden for datahentning bestemmer, hvor ofte bilen kontaktes. Geely tillader kun én session pr. konto, så Geely-appen på telefonen bliver kortvarigt logget ud, hver gang der hentes data - vælg ”Manuel”, hvis det generer dig."
         }
       },
       "code": {
@@ -64,9 +64,9 @@
       "network_unreachable": "Home Assistant kunne ikke få forbindelse til Geely EM-platformen (zeekrlife.com). Tjek netværket, og prøv igen.",
       "no_answer": "Geelys server gav ikke noget svar, som Home Assistant kunne bruge. Årsagen står i logfilerne. Tjek netværket, og indsend derefter den samme kode igen. Hvis koden afvises, skal du lukke denne formular og starte forfra for at få en ny kode.",
       "invalid_code": "Koden blev ikke accepteret. Den kan være udløbet (hver kode kan kun bruges én gang). Tjek koden, eller luk denne formular, og start forfra for at få en ny kode.",
-      "invalid_credentials": "E-mailadressen eller adgangskoden blev ikke accepteret. En europæisk konto kræver Europe som serverregion. Hvis din konto er ny i den nye Geely-app, skal du først åbne appen på din telefon og gøre opsætningen færdig dér (her vælger du din adgangskode og tilknytter din bil). Prøv derefter igen.",
+      "invalid_credentials": "E-mailadressen eller adgangskoden blev ikke accepteret. En europæisk konto kræver ”Europa” som serverregion. Hvis din konto er ny i den nye Geely-app, skal du først åbne appen på din telefon og gøre opsætningen færdig dér (her vælger du din adgangskode og tilknytter din bil). Prøv derefter igen.",
       "no_vehicles": "Du blev logget ind, men der blev ikke fundet nogen biler på denne konto. Åbn den nye Geely-app på din telefon, sørg for, at din bil er tilknyttet dér, og prøv derefter igen.",
-      "not_on_this_backend": "Koden blev accepteret, men din bil er ikke på den eksisterende Geely-backends liste. Luk denne formular, og start forfra. Hvis den nye Geely-app viser din bil, skal du denne gang vælge ”New Geely EM app platform”. Hvis den ikke viser bilen, skal du først tilknytte bilen til din konto i den app.",
+      "not_on_this_backend": "Koden blev accepteret, men din bil er ikke på den eksisterende Geely-backends liste. Luk denne formular, og start forfra. Hvis den nye Geely-app viser din bil, skal du denne gang vælge ”Den nye Geely EM-apps platform”. Hvis den ikke viser bilen, skal du først tilknytte bilen til din konto i den app.",
       "unknown": "Noget gik galt. Tjek logfilerne.",
       "eu_app_keys_required": "Nøglerne til den europæiske app mangler eller er ugyldige. Læg din egen fil geely_eu_app_keys.json i Home Assistants konfigurationsmappe, og prøv derefter igen. Se docs/LOCAL-EU-KEYS.md."
     },
@@ -86,7 +86,7 @@
     "step": {
       "init": {
         "title": "Indstillinger",
-        "description": "Ændr, hvor ofte Home Assistant henter data fra bilen, hvilken måleenhed dæktrykket vises i, og hvilke entiteter der oprettes.\n\nEco, Normal og Live henter data efter en timer (Eco sjældnest, Live oftest). Manual henter aldrig data af sig selv: Data opdateres kun, når du trykker på knappen Refresh Data, kalder homeassistant.update_entity eller sender en kommando til bilen. I mellemtiden kontaktes intet, så Geely-appen på telefonen forbliver logget ind - men værdierne er lige så gamle som din seneste synkronisering.",
+        "description": "Ændr, hvor ofte Home Assistant henter data fra bilen, hvilken måleenhed dæktrykket vises i, og hvilke entiteter der oprettes.\n\n”Eco”, ”Normal” og ”Live” henter data efter en timer (”Eco” sjældnest, ”Live” oftest). ”Manuel” henter aldrig data af sig selv: Data opdateres kun, når du trykker på knappen Refresh Data, kalder homeassistant.update_entity eller sender en kommando til bilen. I mellemtiden kontaktes intet, så Geely-appen på telefonen forbliver logget ind - men værdierne er lige så gamle som din seneste synkronisering.",
         "data": {
           "poll_mode": "Tilstand for datahentning",
           "pressure_unit": "Måleenhed for dæktryk",
@@ -98,6 +98,29 @@
       }
     }
   },
+  "selector": {
+    "platform": {
+      "options": {
+        "legacy": "Eksisterende Geely-backend (nuværende integration)",
+        "zeekr": "Den nye Geely EM-apps platform (Zeekr-backend) - eksperimentel"
+      }
+    },
+    "poll_mode": {
+      "options": {
+        "super_eco": "🌙 Super Eco (henter sjældent data; Refresh Data når som helst)",
+        "eco": "🔋 Eco (få afbrydelser)",
+        "normal": "⚖️ Normal (afbalanceret)",
+        "live": "⚡ Live (friskeste data, henter oftest)",
+        "manual": "✋ Manuel (ingen automatisk hentning - du opdaterer selv)"
+      }
+    },
+    "zeekr_region": {
+      "options": {
+        "sea": "Australien / Sydøstasien (den nye apps nuværende server)",
+        "eu": "Europa (kræver lokale appnøgler)"
+      }
+    }
+  },
   "issues": {
     "x_vin_missing": {
       "title": "{name}: køretøjstokenet til den nye platform kunne ikke udledes",
@@ -105,7 +128,7 @@
     },
     "car_unknown": {
       "title": "{name}: den eksisterende Geely-backend kender ikke længere denne bil",
-      "description": "Da den eksisterende Geely-backend blev spurgt om denne bils data, svarede den med kode 8060: Bilen findes ikke dér.\n\nDet er svaret, når en bils konto er flyttet til den nye Geely-app. Hvis den nye Geely-app viser din bil, skal du åbne **Genkonfigurér** i menuen for bilens integrationsemne i Geely Connect, vælge **New Geely EM app platform** og logge ind med e-mailadressen og adgangskoden til din Geely-konto. En europæisk konto kræver også sine egne appnøgler, og **Europe** skal vælges som serverregion: se docs/LOCAL-EU-KEYS.md.\n\nHvis bilen er solgt eller fjernet fra din konto, skal du i stedet slette integrationsemnet. Denne meddelelse forsvinder af sig selv, så snart bilens data kommer ind igen."
+      "description": "Da den eksisterende Geely-backend blev spurgt om denne bils data, svarede den med kode 8060: Bilen findes ikke dér.\n\nDet er svaret, når en bils konto er flyttet til den nye Geely-app. Hvis den nye Geely-app viser din bil, skal du åbne **Genkonfigurér** i menuen for bilens integrationsemne i Geely Connect, vælge **Den nye Geely EM-apps platform** og logge ind med e-mailadressen og adgangskoden til din Geely-konto. En europæisk konto kræver også sine egne appnøgler, og **Europa** skal vælges som serverregion: se docs/LOCAL-EU-KEYS.md.\n\nHvis bilen er solgt eller fjernet fra din konto, skal du i stedet slette integrationsemnet. Denne meddelelse forsvinder af sig selv, så snart bilens data kommer ind igen."
     }
   },
   "services": {
