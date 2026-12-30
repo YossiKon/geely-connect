@@ -217,7 +217,7 @@ def test_the_report_is_still_worth_reading():
         skip("homeassistant not installed")
     r = _report()
     assert set(r) == {"entry_data", "options", "vehicle_token", "polling",
-                      "recent_commands", "logging", "capabilities",
+                      "recent_commands", "proximity", "logging", "capabilities",
                       "capabilities_raw", "capabilities_new_raw", "catalogue_kept", "status",
                       "charge_server", "charge_soc", "cards"}
     assert r["options"]["pressure_unit"] == "psi"

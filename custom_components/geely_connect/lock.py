@@ -87,6 +87,26 @@ _TRANSITION_TIMEOUT_S = 40.0
 
 
 
+def car_locked(data: Any) -> bool | None:
+    """Whether a status answer says that the car is locked."""
+    v = _walk(data or {}, _LOCK_STATE_PATH)
+    if v is not None:
+        # 1 / 2 = locked (2 occasionally seen for double-locked); 0 = unlocked
+        return v in ("1", 1, "2", 2)
+    # No central field on this trim - fall back to the four door locks, which
+    # use the same codes. Locked only when every door that reports says locked;
+    # unknown while none of them do, so a car that sends neither still reads
+    # Unknown rather than a confident "unlocked".
+    safety = _walk(data or {}, _DOOR_LOCK_PATH)
+    if not isinstance(safety, dict):
+        return None
+    seen = [safety.get(f) for f in _DOOR_LOCK_FIELDS]
+    seen = [s for s in seen if s is not None]
+    if not seen:
+        return None
+    return all(s in ("1", 1, "2", 2) for s in seen)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add_entities: AddEntitiesCallback) -> None:
     bundle = hass.data[DOMAIN][entry.entry_id]
     add_entities([GeelyLock(hass, bundle)])
@@ -117,22 +137,7 @@ class GeelyLock(CoordinatorEntity, LockEntity):
     # ---- helpers ----
 
     def _api_is_locked(self) -> bool | None:
-        v = _walk(self.coordinator.data or {}, _LOCK_STATE_PATH)
-        if v is not None:
-            # 1 / 2 = locked (2 occasionally seen for double-locked); 0 = unlocked
-            return v in ("1", 1, "2", 2)
-        # No central field on this trim - fall back to the four door locks,
-        # which use the same codes. Locked only when every door that reports
-        # says locked; unknown while none of them do, so a car that sends
-        # neither still reads Unknown rather than a confident "unlocked".
-        safety = _walk(self.coordinator.data or {}, _DOOR_LOCK_PATH)
-        if not isinstance(safety, dict):
-            return None
-        seen = [safety.get(f) for f in _DOOR_LOCK_FIELDS]
-        seen = [s for s in seen if s is not None]
-        if not seen:
-            return None
-        return all(s in ("1", 1, "2", 2) for s in seen)
+        return car_locked(self.coordinator.data)
 
     def _is_in_transition(self) -> bool:
         if self._pending_target_locked is None:

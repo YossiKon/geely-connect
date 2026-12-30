@@ -337,7 +337,7 @@ def test_entities_the_api_cannot_serve_are_cleared_from_the_registry():
     api = types.SimpleNamespace(serves_state=False, serves_charge_server=False,
                                 can_send=lambda sid: sid not in ("RSM", "RCS"))
     with _Patched(m, er=fake_er):
-        n = m._purge_unserved_entities(object(), types.SimpleNamespace(entry_id="e1"), api)
+        n = m._purge_unserved_entities(object(), types.SimpleNamespace(entry_id="e1", options={}), api)
     assert n == 5
     assert sorted(reg.removed) == ["binary_sensor.btm", "switch.pc", "switch.sched",
                                    "time.end", "time.start"], reg.removed
@@ -350,13 +350,13 @@ def test_a_1_0_car_loses_the_scheduled_trip_sensors_and_nothing_else():
     m = _mod()
     reg = _EntityRegistry([])
     with _Patched(m, er=_er_module(reg, per_entry=_unserved_registry())):
-        n = m._purge_unserved_entities(object(), types.SimpleNamespace(entry_id="e1"),
+        n = m._purge_unserved_entities(object(), types.SimpleNamespace(entry_id="e1", options={}),
                                        object(), {"scheduled_trip.enabled": False})
     assert n == 1 and reg.removed == ["binary_sensor.btm"], reg.removed
     for caps in ({}, {"scheduled_trip.enabled": True}, None):
         reg = _EntityRegistry([])
         with _Patched(m, er=_er_module(reg, per_entry=_unserved_registry())):
-            n = m._purge_unserved_entities(object(), types.SimpleNamespace(entry_id="e1"),
+            n = m._purge_unserved_entities(object(), types.SimpleNamespace(entry_id="e1", options={}),
                                            object(), caps)
         assert n == 0, (caps, reg.removed)
 
@@ -377,7 +377,7 @@ def test_an_e2_loses_the_controls_of_what_it_does_not_have():
                        ({f: True for f in off}, []), ({}, []), (None, [])):
         reg = _EntityRegistry([])
         with _Patched(m, er=_er_module(reg, per_entry=[*roof, *seats])):
-            m._purge_unserved_entities(object(), types.SimpleNamespace(entry_id="e1"), object(), caps)
+            m._purge_unserved_entities(object(), types.SimpleNamespace(entry_id="e1", options={}), object(), caps)
         assert sorted(reg.removed) == sorted(gone), (caps, reg.removed)
 
 
@@ -392,7 +392,7 @@ def test_an_api_that_serves_everything_loses_nothing():
                                              can_send=lambda sid: True), 3)):
         reg = _EntityRegistry([])
         with _Patched(m, er=_er_module(reg, per_entry=_unserved_registry())):
-            m._purge_unserved_entities(object(), types.SimpleNamespace(entry_id="e1"), api)
+            m._purge_unserved_entities(object(), types.SimpleNamespace(entry_id="e1", options={}), api)
         assert len(_unserved_registry()) - len(reg.removed) == kept, reg.removed
     for pattern in m._OBSOLETE_UNIQUE_ID_PATTERNS:
         for e in _unserved_registry():
@@ -714,7 +714,7 @@ def test_a_session_that_stopped_reading_the_schedules_keeps_their_entities():
     reg = _EntityRegistry([])
     with _Patched(m, er=_er_module(reg, per_entry=_unserved_registry())):
         m._purge_unserved_entities(
-            object(), types.SimpleNamespace(entry_id="e1"),
+            object(), types.SimpleNamespace(entry_id="e1", options={}),
             types.SimpleNamespace(serves_charge_server=True,
                                   reads_charge_server=False))
     assert not any(r.startswith(("time.", "switch.sched")) for r in reg.removed), \

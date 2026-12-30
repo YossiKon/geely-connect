@@ -94,7 +94,13 @@
           "full_exposure": "Prikaži vsako surovo polje (doda ~180 diagnostičnih entitet)",
           "battery_capacity_kwh": "Uporabna zmogljivost baterije (kWh) - 0 pomeni, da Range At Full Charge ostane pri oceni samega vozila",
           "exterior_temp_offset": "Popravek zunanje temperature (°C) - stopinje, ki se prištejejo k Exterior Temperature, privzeto 0",
-          "zeekr_enc_vin": "Žeton vozila za novo platformo (x-vin) - napredno. Običajno se samodejno določi pri nastavitvi; vnesite ga samo, če želite zamenjati samodejno določeni žeton ali če različica vaše aplikacije še ni znana"
+          "zeekr_enc_vin": "Žeton vozila za novo platformo (x-vin) - napredno. Običajno se samodejno določi pri nastavitvi; vnesite ga samo, če želite zamenjati samodejno določeni žeton ali če različica vaše aplikacije še ni znana",
+          "proximity_phones": "Telefoni za Proximity Lock (beta)",
+          "proximity_bluetooth": "Avto med napravami Bluetooth v telefonu"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Neobvezno. Telefon izgubi to povezavo, ko se oddaljite od avta. Proximity Lock takrat takoj preveri stanje in lahko avto zaklene prej. Ta povezava nikoli ne odklene avta.",
+          "proximity_phones": "Neobvezno. Avto se odklene, ko se eden od teh telefonov približa, in zaklene, ko se oddalji zadnji. Če izberete telefon, se doda stikalo »Proximity Lock (beta)«, ki je na začetku izklopljeno: dokler ga ne vklopite, se ne zgodi nič. Izberite telefon z aplikacijo Home Assistant; aplikacija mora imeti vedno dovoljenje za natančno lokacijo. V Androidu deluje najbolje, ko je v aplikaciji vklopljen način visoke natančnosti. Doma se avto samo zaklene, razen če vklopite tudi »Proximity Unlock At Home«. Funkcija je še v različici beta: včasih lahko zamuja ali se zmoti, zato preverite, ali je avto zaklenjen."
         }
       }
     }

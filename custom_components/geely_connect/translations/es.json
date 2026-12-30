@@ -94,7 +94,13 @@
           "full_exposure": "Crear una entidad para cada campo sin procesar (añade ~180 entidades de diagnóstico)",
           "battery_capacity_kwh": "Capacidad útil de la batería (kWh) - con 0, Range At Full Charge sigue usando la estimación del propio vehículo",
           "exterior_temp_offset": "Ajuste de la temperatura exterior (°C) - grados que se suman a Exterior Temperature, 0 de forma predeterminada",
-          "zeekr_enc_vin": "Token del vehículo para la nueva plataforma (x-vin) - avanzado. Normalmente se obtiene de forma automática durante la configuración; rellena este campo solo para reemplazarlo, o si la versión de tu aplicación de Geely aún no se conoce"
+          "zeekr_enc_vin": "Token del vehículo para la nueva plataforma (x-vin) - avanzado. Normalmente se obtiene de forma automática durante la configuración; rellena este campo solo para reemplazarlo, o si la versión de tu aplicación de Geely aún no se conoce",
+          "proximity_phones": "Teléfonos para Proximity Lock (beta)",
+          "proximity_bluetooth": "El coche entre los dispositivos Bluetooth del teléfono"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Opcional. El teléfono pierde esta conexión cuando te alejas del coche. Entonces Proximity Lock lo comprueba de inmediato y puede bloquear el coche antes. Esta conexión nunca desbloquea el coche.",
+          "proximity_phones": "Opcional. El coche se desbloquea cuando se acerca uno de estos teléfonos y se bloquea cuando se aleja el último. Al elegir un teléfono se añade el interruptor «Proximity Lock (beta)», que empieza apagado: no ocurre nada hasta que lo enciendas. Elige un teléfono con la aplicación de Home Assistant; la aplicación debe tener siempre permiso para la ubicación precisa. En Android funciona mejor con el modo de alta precisión de la aplicación activado. En casa el coche solo se bloquea, salvo que actives también «Proximity Unlock At Home». Esta función todavía es beta: alguna vez puede llegar tarde o equivocarse, así que asegúrate de que el coche esté bloqueado."
         }
       }
     }

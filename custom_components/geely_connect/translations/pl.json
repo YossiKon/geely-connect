@@ -94,7 +94,13 @@
           "full_exposure": "Pokaż każde surowe pole (dodaje ~180 encji diagnostycznych)",
           "battery_capacity_kwh": "Użyteczna pojemność baterii (kWh) - 0 oznacza, że Range At Full Charge pozostaje przy oszacowaniu samego auta",
           "exterior_temp_offset": "Korekta temperatury zewnętrznej (°C) - stopnie dodawane do Exterior Temperature, domyślnie 0",
-          "zeekr_enc_vin": "Token auta dla nowej platformy (x-vin) - zaawansowane. Zwykle jest wyznaczany automatycznie podczas konfiguracji; wpisz go tylko po to, aby zastąpić wyznaczony token, albo jeśli wersja Twojej aplikacji nie jest jeszcze znana"
+          "zeekr_enc_vin": "Token auta dla nowej platformy (x-vin) - zaawansowane. Zwykle jest wyznaczany automatycznie podczas konfiguracji; wpisz go tylko po to, aby zastąpić wyznaczony token, albo jeśli wersja Twojej aplikacji nie jest jeszcze znana",
+          "proximity_phones": "Telefony dla Proximity Lock (beta)",
+          "proximity_bluetooth": "Samochód na liście urządzeń Bluetooth telefonu"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Opcjonalnie. Telefon traci to połączenie, gdy oddalasz się od samochodu. Proximity Lock od razu to sprawdza i może wcześniej zablokować samochód. To połączenie nigdy nie powoduje odblokowania samochodu.",
+          "proximity_phones": "Opcjonalnie. Samochód odblokowuje się, gdy jeden z tych telefonów się zbliża, a blokuje, gdy oddala się ostatni. Wybranie telefonu dodaje przełącznik „Proximity Lock (beta)”, początkowo wyłączony: dopóki go nie włączysz, nic się nie dzieje. Wybierz telefon z aplikacją Home Assistant; aplikacja musi mieć zawsze zezwolenie na dokładną lokalizację. Na Androidzie działa najlepiej, gdy w aplikacji jest włączony tryb wysokiej dokładności. W domu samochód jest tylko blokowany, chyba że włączysz też „Proximity Unlock At Home”. To wciąż wersja beta: czasem może zadziałać z opóźnieniem lub się pomylić, więc upewnij się, że samochód jest zablokowany."
         }
       }
     }

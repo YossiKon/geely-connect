@@ -94,7 +94,13 @@
           "full_exposure": "Näytä kaikki raakakentät (lisää ~180 diagnostista entiteettiä)",
           "battery_capacity_kwh": "Akun käytettävissä oleva kapasiteetti (kWh) - kun arvo on 0, Range At Full Charge perustuu edelleen auton omaan arvioon",
           "exterior_temp_offset": "Ulkolämpötilan korjaus (°C) - asteet, jotka lisätään arvoon Exterior Temperature, oletus 0",
-          "zeekr_enc_vin": "Auton token uutta alustaa varten (x-vin) - edistyneille. Muodostetaan yleensä automaattisesti käyttöönotossa; täytä tämä vain, jos haluat korvata sen tai jos sovelluksesi versiota ei vielä tunneta"
+          "zeekr_enc_vin": "Auton token uutta alustaa varten (x-vin) - edistyneille. Muodostetaan yleensä automaattisesti käyttöönotossa; täytä tämä vain, jos haluat korvata sen tai jos sovelluksesi versiota ei vielä tunneta",
+          "proximity_phones": "Puhelimet Proximity Lock (beta) -toimintoa varten",
+          "proximity_bluetooth": "Auto puhelimen Bluetooth-laitteiden joukossa"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Valinnainen. Puhelin menettää tämän yhteyden, kun lähdet auton luota. Silloin Proximity Lock tarkistaa tilanteen heti ja voi lukita auton aiemmin. Tämä yhteys ei koskaan avaa auton lukitusta.",
+          "proximity_phones": "Valinnainen. Auton lukitus avataan, kun jokin näistä puhelimista tulee lähelle, ja auto lukitaan, kun viimeinen niistä loittonee. Puhelimen valinta lisää ”Proximity Lock (beta)” -kytkimen, joka on aluksi pois päältä: mitään ei tapahdu, ennen kuin kytket sen päälle. Valitse puhelin, jossa on Home Assistant -sovellus; sovelluksella on oltava aina lupa tarkkaan sijaintiin. Androidissa se toimii parhaiten, kun sovelluksen suuren tarkkuuden tila on päällä. Kotona auto vain lukitaan, ellet kytke päälle myös ”Proximity Unlock At Home” -kytkintä. Toiminto on vielä betavaiheessa: se voi joskus myöhästyä tai erehtyä, joten varmista, että auto on lukittu."
         }
       }
     }

@@ -94,7 +94,13 @@
           "full_exposure": "Minden nyers mező megjelenítése (~180 diagnosztikai entitást ad hozzá)",
           "battery_capacity_kwh": "Használható akkumulátorkapacitás (kWh) - 0 esetén a Range At Full Charge továbbra is az autó saját becslését követi",
           "exterior_temp_offset": "Külső hőmérséklet korrekciója (°C) - az Exterior Temperature értékéhez hozzáadott fokok, alapértelmezés szerint 0",
-          "zeekr_enc_vin": "Járműtoken az új platformhoz (x-vin) - haladóknak. Általában automatikusan létrejön a beállításkor; csak akkor töltse ki, ha felül szeretné bírálni, vagy ha az alkalmazásának verziója még nem ismert"
+          "zeekr_enc_vin": "Járműtoken az új platformhoz (x-vin) - haladóknak. Általában automatikusan létrejön a beállításkor; csak akkor töltse ki, ha felül szeretné bírálni, vagy ha az alkalmazásának verziója még nem ismert",
+          "proximity_phones": "Telefonok a Proximity Lock (beta) funkcióhoz",
+          "proximity_bluetooth": "Az autó a telefon Bluetooth-eszközei között"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Nem kötelező. A telefon elveszíti ezt a kapcsolatot, amikor Ön eltávolodik az autótól. A Proximity Lock ilyenkor azonnal ellenőriz, és hamarabb bezárhatja az autót. Ez a kapcsolat soha nem nyitja ki az autót.",
+          "proximity_phones": "Nem kötelező. Az autó kinyitja a zárait, amikor ezen telefonok egyike közeledik, és bezárja őket, amikor az utolsó eltávolodik. Telefon kiválasztásakor megjelenik a „Proximity Lock (beta)” kapcsoló, amely kezdetben ki van kapcsolva: amíg be nem kapcsolja, semmi nem történik. Olyan telefont válasszon, amelyen fent van a Home Assistant alkalmazás; az alkalmazásnak mindig hozzá kell férnie a pontos helyadatokhoz. Androidon akkor működik a legjobban, ha az alkalmazásban be van kapcsolva a nagy pontosságú mód. Otthon az autó csak bezárja a zárait, kivéve, ha a „Proximity Unlock At Home” kapcsolót is bekapcsolja. A funkció még béta: néha késhet vagy tévedhet, ezért kérjük, győződjön meg róla, hogy az autó be van zárva."
         }
       }
     }

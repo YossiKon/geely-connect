@@ -94,7 +94,13 @@
           "full_exposure": "Für jedes Rohdatenfeld eine Entität erstellen (fügt ~180 Diagnose-Entitäten hinzu)",
           "battery_capacity_kwh": "Nutzbare Batteriekapazität (kWh) - bei 0 beruht Range At Full Charge weiterhin auf der eigenen Schätzung des Autos",
           "exterior_temp_offset": "Korrektur der Außentemperatur (°C) - Grad, die zu Exterior Temperature addiert werden, standardmäßig 0",
-          "zeekr_enc_vin": "Fahrzeug-Token für die neue Plattform (x-vin) - erweiterte Einstellung. Wird normalerweise bei der Einrichtung automatisch ermittelt; trage es hier nur ein, um es zu überschreiben, oder wenn die Version deiner Geely-App noch nicht bekannt ist"
+          "zeekr_enc_vin": "Fahrzeug-Token für die neue Plattform (x-vin) - erweiterte Einstellung. Wird normalerweise bei der Einrichtung automatisch ermittelt; trage es hier nur ein, um es zu überschreiben, oder wenn die Version deiner Geely-App noch nicht bekannt ist",
+          "proximity_phones": "Telefone für Proximity Lock (beta)",
+          "proximity_bluetooth": "Das Auto unter den Bluetooth-Geräten des Telefons"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Optional. Das Telefon verliert diese Verbindung, wenn du das Auto verlässt. Proximity Lock prüft dann sofort und kann früher verriegeln. Diese Verbindung entriegelt das Auto nie.",
+          "proximity_phones": "Optional. Das Auto wird entriegelt, wenn eines dieser Telefone näher kommt, und verriegelt, wenn sich das letzte entfernt. Wenn du ein Telefon auswählst, kommt der Schalter „Proximity Lock (beta)“ hinzu, der zunächst aus ist: Solange du ihn nicht einschaltest, passiert nichts. Wähle ein Telefon mit der Home-Assistant-App; die App braucht jederzeit Zugriff auf den genauen Standort. Unter Android funktioniert es am besten, wenn in der App der Modus für hohe Genauigkeit eingeschaltet ist. Zu Hause wird das Auto nur verriegelt, außer du schaltest auch „Proximity Unlock At Home“ ein. Die Funktion ist noch in der Beta-Phase: Sie kann ab und zu zu spät kommen oder danebenliegen. Vergewissere dich also bitte, dass das Auto verriegelt ist."
         }
       }
     }

@@ -94,7 +94,13 @@
           "full_exposure": "Hiển thị mọi trường dữ liệu thô (thêm ~180 thực thể chẩn đoán)",
           "battery_capacity_kwh": "Dung lượng pin khả dụng (kWh) - với giá trị 0, Range At Full Charge vẫn theo ước tính của chính xe",
           "exterior_temp_offset": "Mức bù nhiệt độ ngoài xe (°C) - số độ được cộng vào Exterior Temperature, mặc định là 0",
-          "zeekr_enc_vin": "Token xe cho nền tảng mới (x-vin) - nâng cao. Thường được tạo tự động khi thiết lập; chỉ điền trường này khi cần thay token đó, hoặc nếu phiên bản ứng dụng Geely của bạn chưa được nhận biết"
+          "zeekr_enc_vin": "Token xe cho nền tảng mới (x-vin) - nâng cao. Thường được tạo tự động khi thiết lập; chỉ điền trường này khi cần thay token đó, hoặc nếu phiên bản ứng dụng Geely của bạn chưa được nhận biết",
+          "proximity_phones": "Điện thoại cho Proximity Lock (beta)",
+          "proximity_bluetooth": "Xe trong danh sách thiết bị Bluetooth của điện thoại"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Không bắt buộc. Điện thoại mất kết nối này khi bạn rời xe. Khi đó Proximity Lock kiểm tra ngay và có thể khóa xe sớm hơn. Kết nối này không bao giờ mở khóa xe.",
+          "proximity_phones": "Không bắt buộc. Xe mở khóa khi một trong các điện thoại này đến gần và khóa lại khi chiếc cuối cùng rời đi. Chọn điện thoại sẽ thêm công tắc “Proximity Lock (beta)”, ban đầu ở trạng thái tắt: không có gì xảy ra cho đến khi bạn bật nó. Hãy chọn điện thoại có cài ứng dụng Home Assistant; ứng dụng phải luôn được phép truy cập vị trí chính xác. Trên Android, tính năng này hoạt động tốt nhất khi bật chế độ độ chính xác cao của ứng dụng. Ở nhà, xe chỉ được khóa, trừ khi bạn cũng bật “Proximity Unlock At Home”. Tính năng này vẫn là bản beta: thỉnh thoảng có thể chậm hoặc nhầm, vì vậy hãy kiểm tra xem xe đã khóa chưa."
         }
       }
     }

@@ -94,7 +94,13 @@
           "full_exposure": "Vis alle rådatafelter (legger til ~180 diagnostiske entiteter)",
           "battery_capacity_kwh": "Brukbar batterikapasitet (kWh) - 0 beholder bilens eget anslag for Range At Full Charge",
           "exterior_temp_offset": "Korreksjon av utetemperaturen (°C) - grader som legges til Exterior Temperature, 0 som standard",
-          "zeekr_enc_vin": "Bilens token for den nye plattformen (x-vin) - avansert. Utledes vanligvis automatisk under oppsettet; fyll ut feltet bare for å overstyre tokenet, eller hvis appversjonen din ikke er kjent ennå"
+          "zeekr_enc_vin": "Bilens token for den nye plattformen (x-vin) - avansert. Utledes vanligvis automatisk under oppsettet; fyll ut feltet bare for å overstyre tokenet, eller hvis appversjonen din ikke er kjent ennå",
+          "proximity_phones": "Telefoner for Proximity Lock (beta)",
+          "proximity_bluetooth": "Bilen blant telefonens Bluetooth-enheter"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Valgfritt. Telefonen mister denne forbindelsen når du forlater bilen. Da sjekker Proximity Lock med en gang og kan låse tidligere. Denne forbindelsen låser aldri opp bilen.",
+          "proximity_phones": "Valgfritt. Bilen låses opp når en av disse telefonene nærmer seg, og låses når den siste fjerner seg. Når du velger en telefon, legges bryteren «Proximity Lock (beta)» til. Den er av til å begynne med: ingenting skjer før du slår den på. Velg en telefon med Home Assistant-appen; appen må alltid ha tilgang til nøyaktig posisjon. På Android fungerer det best når appens modus for høy nøyaktighet er slått på. Hjemme blir bilen bare låst, med mindre du også slår på «Proximity Unlock At Home». Funksjonen er fortsatt i beta: den kan av og til komme for sent eller ta feil, så sjekk at bilen er låst."
         }
       }
     }

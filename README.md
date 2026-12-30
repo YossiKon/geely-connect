@@ -67,7 +67,7 @@ a tank gets the fuel and engine ones on top.
 
 - [Installation](#-installation) · [Updating](#-updating)
 - [Dashboard cards](#%EF%B8%8F-dashboards--cards)
-- [Sensors](#-what-you-can-see-sensors) · [Controls](#%EF%B8%8F-what-you-can-do-controls)
+- [Sensors](#-what-you-can-see-sensors) · [Controls](#%EF%B8%8F-what-you-can-do-controls) · [Proximity Lock (beta)](#-proximity-lock-beta---a-phone-as-the-key-optional)
 - [Polling modes](#-efficient-adaptive-polling) · [Changing settings later](#%EF%B8%8F-changing-settings-later)
 - [Automations, dashboards & widgets](#-automations-dashboards--widgets)
 - [The Geely EM platform](#the-new-geely-em-zeekr-platform--a-different-experimental-model) · [Supported regions](#-supported-regions)
@@ -792,6 +792,95 @@ app able to turn it back on); `start` cannot re-arm a weekly schedule set in
 the app, and what `start` does to an armed weekly schedule has not been
 measured. Judge it by the app's Scheduled trip screen, never by the response.
 
+### 📱 Proximity Lock (beta) - a phone as the key (optional)
+
+The car can lock as your phone leaves it and unlock as the phone comes near, the
+way cars with a phone for a key do. It needs nothing but the phone and the car,
+and nobody gets it without asking for it.
+
+> **This is a beta.** It goes by where your phone says it is, and that can be tens
+> of metres off. So now and then it may be late, miss you, lock when you did not
+> expect it or, rarely, unlock when nobody came; then it is locked again after two
+> to ten minutes. Keep your key with you, have a look that the car is locked, and
+> [tell us](https://github.com/YossiKon/geely-connect/issues) how it went: every
+> report makes it better.
+
+1. **Configure** → *Phones for Proximity Lock*: choose one phone or more with
+   the Home Assistant app, and allow the app the precise location at all times.
+2. Turn on **Proximity Lock (beta)**, which starts off. While it is off nothing
+   is checked and nothing is sent.
+
+| Entity | What it sets |
+|---|---|
+| `switch` Proximity Lock (beta) | On or off |
+| `switch` Proximity Unlock At Home | Whether it unlocks the car at home, too. Off to begin with |
+| `number` Proximity Radius | How near is near: 5 to 500 m, 30 m to begin with |
+| `select` Proximity Lock Mode | Unlock and lock, Lock only, or Unlock only |
+| `time` Proximity Lock From, Until | The hours it works between, over midnight too. The same hour in both is all day |
+
+- **It locks** when the phone is surely outside the radius; with several phones,
+  when the last of them has left. While a door, the trunk or the hood is open, or
+  the car is still switched on, it waits, and tries again for about an hour.
+- **At home it only locks.** While the car stands in Home Assistant's *Home* zone
+  it is not unlocked, so that a phone in the house does not open the car in front
+  of it. *Proximity Unlock At Home* lifts that; a phone in the house may then open
+  the car now and then, at night too.
+- **Elsewhere it unlocks** once for each time you walk back from at least 50 m
+  beyond the radius: by two reports in a row from within it, or from within 20 m
+  if the radius is wider. The command goes out 10 m before that, as the car takes
+  some seconds. If nobody opens it, the car is locked again after two minutes, or
+  after ten with the phone still beside it. A phone that has stayed in one place
+  for five minutes, at work or with friends, does not open a car within some 150 m
+  of there: only one that went further away and comes back on foot does.
+- **A car left open is locked too**, once it has stood switched off, closed and
+  unlocked for ten minutes and no door was seen to open: a house within the
+  radius, or a phone that is off, gives no leaving to see. The ten minutes begin
+  when Home Assistant reads the car. In Super Eco that can be two hours later, and
+  in Manual it is not read just because it was opened.
+- **Only a parked car.** It is read before every command, and asked where it
+  stands when it has been parked, or used there. One on the road is left alone.
+- **When it cannot be locked,** a notification in Home Assistant says so, and why:
+  the lock failed, a door has stood open or the car has been switched on for half
+  an hour, the server does not answer, or the car was on the road when it was last
+  heard of and has said nothing since.
+
+**It is as good as what the phone reports.** A simulation with the limits of the
+two apps gave this; a real street can be worse:
+
+| The phone | Locks after you leave | Opens as you come back |
+|---|---|---|
+| Android, high accuracy mode on | In about a minute | Yes, as you reach it, from about 150 m away or more |
+| Android otherwise | In one to four minutes | Hardly ever |
+| iPhone | In one to three minutes | Hardly ever: use *Lock only* |
+
+- *High accuracy mode* is in the Android app under Settings → Companion app →
+  Manage sensors → Background location. It reports every few seconds, and costs
+  battery. Without it, turn on *Single accurate location* there, so that Home
+  Assistant can ask the phone where it is after you have parked.
+- *Bluetooth, on Android:* turn on the app's *Bluetooth connection* sensor, and
+  open **Configure** again once the phone is chosen and saved: it has one more
+  field then, for the car among the phone's Bluetooth devices. As the phone loses
+  that connection the car is looked at right away, and where no location is exact,
+  in a garage, it is locked two minutes later. While the phone is connected, the
+  ten minutes above are thirty. The connection never unlocks the car: a locked
+  Geely is asleep, and there is nothing to connect to before a door is opened.
+- *Bluetooth, on an iPhone:* the app has no such sensor. A personal automation of
+  the Shortcuts app can do its part: when the iPhone disconnects from the car, run
+  immediately, *Perform action* of Home Assistant with `button.press` on the car's
+  *Refresh Data*. Then the car is looked at as you leave it, and the phone asked.
+
+**Before you rely on it:** it has run in a simulation and on no car yet. Whoever
+holds the phone opens the car, as with any phone key; and without the phone, Home
+Assistant or Geely's server nothing opens it, so keep the key with you. It cannot
+know who sits in the car when the phone leaves, or after ten minutes with the
+doors closed. Locked in like that, whoever opens a door from inside can set off
+the alarm: turn it off, or to *Unlock only*, while somebody stays in the car. And
+it stays yours to see that the car is locked.
+
+Some Geely cars do all of this by themselves with the key fob in your pocket: look
+for *Proximity Sensor* in the car, under Vehicle Settings → Vehicle Controls →
+Doors and Windows.
+
 ---
 
 ## ⚡ Efficient, adaptive polling
@@ -836,6 +925,10 @@ Pair it with **Refresh Data** in an automation when you want fresh data on your
 own schedule.
 
 ### ✋ Manual mode - sync only when you ask
+
+*(With [Proximity Lock](#-proximity-lock-beta---a-phone-as-the-key-optional) on, the
+car is read in Manual as well: before every command, and when a chosen phone may
+have driven off with it, about once a minute until it is parked.)*
 
 Manual runs **no timer at all**: Home Assistant never contacts the car on its
 own, so the integration never signs the phone app out. A sync happens only when you press **Refresh Data**, when something
@@ -884,6 +977,9 @@ at any time - no reinstall, no restart:
 - **Exterior temperature offset** - degrees added to that one entity, 0 by
   default. Only worth setting if you have compared your own car against its own
   cluster; see [Outside temperature](#outside-temperature).
+- **Phones for Proximity Lock** - none by default. Choosing one adds a switch,
+  off to begin with, and its settings; see
+  [Proximity Lock](#-proximity-lock-beta---a-phone-as-the-key-optional).
 - **Full exposure** of every raw field - see [above](#-full-exposure-optional).
 
 ### Which entities appear
@@ -907,6 +1003,8 @@ at startup from your account's `powerType` and the car's own telemetry.
   ([#63](https://github.com/YossiKon/geely-connect/issues/63),
   [#72](https://github.com/YossiKon/geely-connect/issues/72)). On any other car
   these stay when the catalogue does not name them.
+- **Proximity Lock (beta)** and its five settings appear once a phone is chosen
+  for it under Configure, and go when none is.
 - **Plugged In (reported)** appears only on cars whose catalogue declares the
   E2's charging scheme ([#129](https://github.com/YossiKon/geely-connect/issues/129)).
 
@@ -1253,6 +1351,7 @@ Geely's captcha names an image host of GeeTest, the captcha's provider
 | **Stored secrets** | The mTLS private key is created `0600` from the first byte, inside a `0700` directory |
 | **Identifiers** | VIN and user ID must match a strict charset before they reach a filesystem path or a request line |
 | **Re-authentication** | Signing in as a different Geely account is refused rather than silently rebinding the entry |
+| **Proximity Lock (beta)** | Not there until its owner chooses a phone, and off then. It goes by the phone's place in Home Assistant, so whoever holds the phone, or can set that place, can open the car; who can set it there can press Unlock there as well. No place and no phone's name goes into the log or a diagnostics report, only distances from the car |
 
 **If Geely ever rotates a gateway's key**, you will see a `GeelyTLSPinError`
 naming the host and the key it presented. That is the pin doing its job: it

@@ -48,6 +48,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .api import GeelyControlError, redact
 
 from .const import (
+    CONF_PROXIMITY_PHONES,
     CLIMATE_SEAT_LEVELS,
     DOMAIN,
     RCE_DURATION_SECONDS,
@@ -108,6 +109,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add_entitie
         entities.append(GeelySeatLevel(
             hass, bundle, key, name, icon, mode, seat_name, sts_key, detail_key,
         ))
+    if entry.options.get(CONF_PROXIMITY_PHONES):
+        from .proximity_settings import GeelyProximityMode
+        entities.append(GeelyProximityMode(bundle))
     add_entities(entities)
 
 

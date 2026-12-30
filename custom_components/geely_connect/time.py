@@ -45,7 +45,7 @@ from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import GeelyControlError, redact, window_length
-from .const import DOMAIN
+from .const import CONF_PROXIMITY_PHONES, DOMAIN
 from .helpers import (api_serves, car_refused, charging_window, keep_window_end,
                       kept_window_end, note_schedule_write, note_window_sent,
                       note_slot_2_window_sent, quote_failure, read_slot_6,
@@ -76,6 +76,9 @@ def _fmt_hhmm(t: dtime) -> str:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add_entities: AddEntitiesCallback) -> None:
     bundle = hass.data[DOMAIN][entry.entry_id]
+    if entry.options.get(CONF_PROXIMITY_PHONES):
+        from .proximity_settings import GeelyProximityHour
+        add_entities([GeelyProximityHour(bundle, "from"), GeelyProximityHour(bundle, "until")])
     caps = bundle.get("capabilities") or {}
     verdict = bundle.get("propulsion")
     if verdict and not verdict.charges:

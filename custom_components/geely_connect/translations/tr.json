@@ -94,7 +94,13 @@
           "full_exposure": "Tüm ham alanları göster (~180 tanılama varlığı ekler)",
           "battery_capacity_kwh": "Kullanılabilir batarya kapasitesi (kWh) - 0 değerinde Range At Full Charge aracın kendi tahmininde kalır",
           "exterior_temp_offset": "Dış sıcaklık düzeltmesi (°C) - Exterior Temperature değerine eklenen derece, varsayılan 0",
-          "zeekr_enc_vin": "Yeni platform için araç belirteci (x-vin) - gelişmiş. Genellikle kurulumda otomatik olarak oluşturulur; bu alanı yalnızca onu değiştirmek için veya Geely uygulamanızın sürümü henüz tanınmıyorsa doldurun"
+          "zeekr_enc_vin": "Yeni platform için araç belirteci (x-vin) - gelişmiş. Genellikle kurulumda otomatik olarak oluşturulur; bu alanı yalnızca onu değiştirmek için veya Geely uygulamanızın sürümü henüz tanınmıyorsa doldurun",
+          "proximity_phones": "Proximity Lock (beta) için telefonlar",
+          "proximity_bluetooth": "Telefonun Bluetooth cihazları arasındaki araç"
+        },
+        "data_description": {
+          "proximity_bluetooth": "İsteğe bağlı. Araçtan uzaklaştığınızda telefon bu bağlantıyı kaybeder. Proximity Lock o zaman hemen kontrol eder ve aracı daha erken kilitleyebilir. Bu bağlantı aracın kilidini hiçbir zaman açmaz.",
+          "proximity_phones": "İsteğe bağlı. Bu telefonlardan biri yaklaştığında aracın kilidi açılır, sonuncusu uzaklaştığında araç kilitlenir. Bir telefon seçmek, başlangıçta kapalı olan “Proximity Lock (beta)” anahtarını ekler: siz açana kadar hiçbir şey olmaz. Home Assistant uygulaması yüklü bir telefon seçin; uygulamanın kesin konuma her zaman erişim izni olmalıdır. Android'de en iyi, uygulamanın yüksek doğruluk modu açıkken çalışır. Evde araç yalnızca kilitlenir; kilidinin evde de açılması için “Proximity Unlock At Home” anahtarını da açın. Bu özellik hâlâ beta: ara sıra gecikebilir veya hata yapabilir, bu yüzden lütfen aracın kilitli olduğundan emin olun."
         }
       }
     }

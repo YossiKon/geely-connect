@@ -94,7 +94,13 @@
           "full_exposure": "Crea un'entità per ogni campo grezzo (aggiunge ~180 entità diagnostiche)",
           "battery_capacity_kwh": "Capacità utilizzabile della batteria (kWh) - con 0, Range At Full Charge continua a usare la stima dell'auto stessa",
           "exterior_temp_offset": "Correzione della temperatura esterna (°C) - gradi aggiunti a Exterior Temperature, 0 per impostazione predefinita",
-          "zeekr_enc_vin": "Token del veicolo per la nuova piattaforma (x-vin) - avanzato. Di solito viene ricavato automaticamente durante la configurazione; compila questo campo solo per sostituirlo, o se la versione della tua app Geely non è ancora nota"
+          "zeekr_enc_vin": "Token del veicolo per la nuova piattaforma (x-vin) - avanzato. Di solito viene ricavato automaticamente durante la configurazione; compila questo campo solo per sostituirlo, o se la versione della tua app Geely non è ancora nota",
+          "proximity_phones": "Telefoni per Proximity Lock (beta)",
+          "proximity_bluetooth": "L'auto tra i dispositivi Bluetooth del telefono"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Facoltativo. Il telefono perde questa connessione quando ti allontani dall'auto. Proximity Lock allora controlla subito e può bloccare l'auto prima. Questa connessione non sblocca mai l'auto.",
+          "proximity_phones": "Facoltativo. L'auto si sblocca quando uno di questi telefoni si avvicina e si blocca quando l'ultimo si allontana. Scegliere un telefono aggiunge l'interruttore «Proximity Lock (beta)», all'inizio spento: non succede nulla finché non lo accendi. Scegli un telefono con l'app Home Assistant; l'app deve avere sempre l'autorizzazione alla posizione precisa. Su Android funziona al meglio con la modalità ad alta precisione dell'app attiva. A casa l'auto viene solo bloccata, a meno che tu non accenda anche «Proximity Unlock At Home». Questa funzione è ancora in beta: ogni tanto può arrivare in ritardo o sbagliare, quindi controlla che l'auto sia bloccata."
         }
       }
     }

@@ -43,6 +43,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
+    CONF_PROXIMITY_BLUETOOTH,
+    CONF_PROXIMITY_PHONES,
     DOMAIN,
     SERVICE_CHARGING_START_PARAMS,
     SERVICE_CHARGING_STOP_PARAMS,
@@ -238,6 +240,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, add_entitie
             caps.get("scheduled_charging.enabled", True)
             or caps.get("charging.enabled", True)):
         entities.append(GeelyScheduledChargingSwitch(hass, bundle))
+    phones = entry.options.get(CONF_PROXIMITY_PHONES)
+    if phones:
+        # Loaded here, and by no car whose owner did not ask for it.
+        from .proximity import GeelyProximityLock
+        from .proximity_settings import GeelyProximityAtHome
+        entities += [
+            GeelyProximityLock(hass, bundle, list(phones),
+                               entry.options.get(CONF_PROXIMITY_BLUETOOTH) or []),
+            GeelyProximityAtHome(bundle)]
     add_entities(entities)
 
 

@@ -94,7 +94,13 @@
           "full_exposure": "Tampilkan setiap bidang data mentah (menambahkan ~180 entitas diagnostik)",
           "battery_capacity_kwh": "Kapasitas baterai yang dapat digunakan (kWh) - dengan 0, Range At Full Charge tetap memakai perkiraan mobil itu sendiri",
           "exterior_temp_offset": "Koreksi suhu luar (°C) - derajat yang ditambahkan ke Exterior Temperature, default 0",
-          "zeekr_enc_vin": "Token mobil untuk platform baru (x-vin) - lanjutan. Biasanya dibuat otomatis saat penyiapan; isi kolom ini hanya untuk menggantinya, atau jika versi aplikasi Geely Anda belum dikenal"
+          "zeekr_enc_vin": "Token mobil untuk platform baru (x-vin) - lanjutan. Biasanya dibuat otomatis saat penyiapan; isi kolom ini hanya untuk menggantinya, atau jika versi aplikasi Geely Anda belum dikenal",
+          "proximity_phones": "Ponsel untuk Proximity Lock (beta)",
+          "proximity_bluetooth": "Mobil di antara perangkat Bluetooth ponsel"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Opsional. Ponsel kehilangan koneksi ini saat Anda meninggalkan mobil. Proximity Lock lalu langsung memeriksa dan dapat mengunci lebih cepat. Koneksi ini tidak pernah membuka kunci mobil.",
+          "proximity_phones": "Opsional. Mobil terbuka kuncinya saat salah satu ponsel ini mendekat dan terkunci saat yang terakhir menjauh. Memilih ponsel akan menambahkan sakelar “Proximity Lock (beta)”, yang awalnya mati: tidak ada yang terjadi sampai Anda menyalakannya. Pilih ponsel yang memakai aplikasi Home Assistant; aplikasi itu harus selalu diizinkan mengakses lokasi akurat. Di Android, fitur ini bekerja paling baik jika mode akurasi tinggi di aplikasi dinyalakan. Di rumah mobil hanya dikunci, kecuali Anda juga menyalakan “Proximity Unlock At Home”. Fitur ini masih beta: kadang bisa terlambat atau keliru, jadi pastikan mobil sudah terkunci."
         }
       }
     }

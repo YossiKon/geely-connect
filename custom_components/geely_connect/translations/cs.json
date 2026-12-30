@@ -94,7 +94,13 @@
           "full_exposure": "Zobrazit každé nezpracované pole (přidá ~180 diagnostických entit)",
           "battery_capacity_kwh": "Využitelná kapacita baterie (kWh) - 0 znamená, že Range At Full Charge zůstane na odhadu samotného auta",
           "exterior_temp_offset": "Korekce venkovní teploty (°C) - stupně přičtené k Exterior Temperature, výchozí hodnota 0",
-          "zeekr_enc_vin": "Token auta pro novou platformu (x-vin) - pokročilé. Obvykle se odvodí automaticky při nastavení; zadejte ho, jen pokud chcete odvozený token nahradit nebo pokud verze vaší aplikace ještě není známá"
+          "zeekr_enc_vin": "Token auta pro novou platformu (x-vin) - pokročilé. Obvykle se odvodí automaticky při nastavení; zadejte ho, jen pokud chcete odvozený token nahradit nebo pokud verze vaší aplikace ještě není známá",
+          "proximity_phones": "Telefony pro Proximity Lock (beta)",
+          "proximity_bluetooth": "Auto mezi zařízeními Bluetooth v telefonu"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Volitelné. Když od auta odejdete, telefon toto spojení ztratí. Proximity Lock to hned zkontroluje a může auto zamknout dříve. Toto spojení auto nikdy neodemkne.",
+          "proximity_phones": "Volitelné. Auto se odemkne, když se některý z těchto telefonů přiblíží, a zamkne, když se vzdálí poslední z nich. Výběrem telefonu přibude přepínač „Proximity Lock (beta)“, který je na začátku vypnutý: dokud ho nezapnete, nic se neděje. Vyberte telefon s aplikací Home Assistant; aplikace musí mít trvale povolenou přesnou polohu. V Androidu funguje nejlépe, když je v aplikaci zapnutý režim vysoké přesnosti. Doma se auto jen zamyká, pokud nezapnete také „Proximity Unlock At Home“. Funkce je zatím ve verzi beta: občas se může opozdit nebo splést, proto si prosím ověřte, že je auto zamčené."
         }
       }
     }

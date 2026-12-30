@@ -94,7 +94,13 @@
           "full_exposure": "Expor todos os campos brutos (adiciona ~180 entidades de diagnóstico)",
           "battery_capacity_kwh": "Capacidade útil da bateria (kWh) - 0 mantém Range At Full Charge na estimativa do próprio carro",
           "exterior_temp_offset": "Ajuste da temperatura externa (°C) - graus somados a Exterior Temperature, 0 por padrão",
-          "zeekr_enc_vin": "Token do veículo para a nova plataforma (x-vin) - avançado. Geralmente derivado automaticamente na configuração; defina isso apenas para substituí-lo ou se a versão (build) do seu aplicativo ainda não for suportada"
+          "zeekr_enc_vin": "Token do veículo para a nova plataforma (x-vin) - avançado. Geralmente derivado automaticamente na configuração; defina isso apenas para substituí-lo ou se a versão (build) do seu aplicativo ainda não for suportada",
+          "proximity_phones": "Telefones para o Proximity Lock (beta)",
+          "proximity_bluetooth": "O carro entre os dispositivos Bluetooth do telefone"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Opcional. O telefone perde essa conexão quando você se afasta do carro. O Proximity Lock então verifica na hora e pode travar mais cedo. Essa conexão nunca destrava o carro.",
+          "proximity_phones": "Opcional. O carro destrava quando um destes telefones se aproxima e trava quando o último se afasta. Escolher um telefone adiciona o interruptor \"Proximity Lock (beta)\", que começa desligado: nada acontece até você ligá-lo. Escolha um telefone com o aplicativo Home Assistant; o aplicativo precisa ter sempre permissão para a localização precisa. No Android, funciona melhor com o modo de alta precisão do aplicativo ativado. Em casa o carro só é travado, a menos que você também ligue \"Proximity Unlock At Home\". Ainda é uma versão beta: de vez em quando pode atrasar ou errar, então confira se o carro está travado."
         }
       }
     }

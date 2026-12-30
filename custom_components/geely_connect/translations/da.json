@@ -94,7 +94,13 @@
           "full_exposure": "Opret en entitet for hvert rådatafelt (tilføjer ~180 diagnostiske entiteter)",
           "battery_capacity_kwh": "Brugbar batterikapacitet (kWh) - ved 0 bruger Range At Full Charge fortsat bilens eget skøn",
           "exterior_temp_offset": "Korrektion af udetemperaturen (°C) - grader, der lægges til Exterior Temperature, 0 som standard",
-          "zeekr_enc_vin": "Køretøjstoken til den nye platform (x-vin) - avanceret. Udledes normalt automatisk ved opsætningen; udfyld kun feltet for at erstatte det, eller hvis versionen af din Geely-app endnu ikke er kendt"
+          "zeekr_enc_vin": "Køretøjstoken til den nye platform (x-vin) - avanceret. Udledes normalt automatisk ved opsætningen; udfyld kun feltet for at erstatte det, eller hvis versionen af din Geely-app endnu ikke er kendt",
+          "proximity_phones": "Telefoner til Proximity Lock (beta)",
+          "proximity_bluetooth": "Bilen blandt telefonens Bluetooth-enheder"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Valgfrit. Telefonen mister denne forbindelse, når du forlader bilen. Så tjekker Proximity Lock med det samme og kan låse tidligere. Denne forbindelse låser aldrig bilen op.",
+          "proximity_phones": "Valgfrit. Bilen låses op, når en af disse telefoner kommer tæt på, og låses, når den sidste fjerner sig. Når du vælger en telefon, tilføjes kontakten ”Proximity Lock (beta)”, som er slået fra til at begynde med: der sker intet, før du slår den til. Vælg en telefon med Home Assistant-appen; appen skal altid have adgang til den præcise placering. På Android virker det bedst, når appens tilstand med høj nøjagtighed er slået til. Derhjemme låses bilen kun, medmindre du også slår ”Proximity Unlock At Home” til. Funktionen er stadig i beta: den kan være forsinket eller tage fejl en gang imellem, så tjek, at bilen er låst."
         }
       }
     }

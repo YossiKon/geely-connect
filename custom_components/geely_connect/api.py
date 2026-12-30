@@ -171,6 +171,9 @@ _SECRET_KEYS: set = {
     # The new platform's HF JWT travels in an Authorization header. No path
     # folds headers into a log today; the hedge costs nothing.
     "authorization",
+    # The phones Proximity Lock goes by and the car's name among their
+    # Bluetooth devices, options of the entry: people's names, as a rule.
+    "proximityphones", "proximitybluetooth",
 }
 
 # "key" is ambiguous: it holds PEM material in provisioning responses, but the
@@ -1174,6 +1177,12 @@ class CommandTrail:
     # When request_position_refresh last asked the car for its position, on
     # time.monotonic()'s clock.
     _position_asked: float | None = None
+
+    def position_asked_ago(self) -> float | None:
+        """How many seconds ago the car was last asked for its position; None:
+        not since Home Assistant started."""
+        asked = self._position_asked
+        return None if asked is None else time.monotonic() - asked
 
     def _note_text(self, text: Any) -> str:
         """One line of error text, with this car's VIN shortened in it, in

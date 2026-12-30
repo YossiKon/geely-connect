@@ -60,6 +60,7 @@ from .const import (
     CONF_KEY_PATH,
     CONF_PLATFORM,
     CONF_POLL_MODE,
+    CONF_PROXIMITY_PHONES,
     CONF_REGION,
     CONF_USER_ID,
     CONF_VEHICLE_MODEL_CODE,
@@ -98,6 +99,7 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[str] = [
     "sensor", "binary_sensor", "device_tracker",
     "lock", "climate", "switch", "select", "cover", "button", "time",
+    "number",
 ]
 
 
@@ -376,7 +378,8 @@ def _purge_unserved_entities(hass: HomeAssistant, entry: ConfigEntry, api: Any,
     there by earlier versions from a status flag, would otherwise linger.
 
     The sunroof, the shade and the seats go by the flags that keep the
-    platforms from building them (capabilities.parse, #63)."""
+    platforms from building them (capabilities.parse, #63). Proximity Lock and
+    its settings are there while a phone is chosen for them."""
     gone: list[str] = []
     if not api_serves(api, "charge_server"):
         gone += ["_sw_scheduled_charging", "_time_scheduled_charging_start",
@@ -385,6 +388,9 @@ def _purge_unserved_entities(hass: HomeAssistant, entry: ConfigEntry, api: Any,
         gone += _TRIP_SENSORS
     if not api_can_send(api, SERVICE_PARKING_COMFORT):
         gone.append("_sw_parking_comfort")
+    if not entry.options.get(CONF_PROXIMITY_PHONES):
+        gone += ["_sw_proximity_lock", "_sw_proximity_at_home", "_num_proximity_radius",
+                 "_sel_proximity_mode", "_time_proximity_from", "_time_proximity_until"]
     for flag, ids in _NOT_FITTED.items():
         if (capabilities or {}).get(flag) is False:
             gone += ids

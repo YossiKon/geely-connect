@@ -94,7 +94,13 @@
           "full_exposure": "Prikaži svako neobrađeno polje (dodaje ~180 dijagnostičkih entiteta)",
           "battery_capacity_kwh": "Iskoristivi kapacitet baterije (kWh) - 0 znači da Range At Full Charge ostaje na procjeni samog vozila",
           "exterior_temp_offset": "Korekcija vanjske temperature (°C) - stupnjevi koji se dodaju na Exterior Temperature, zadano 0",
-          "zeekr_enc_vin": "Token vozila za novu platformu (x-vin) - napredno. Obično se automatski određuje pri postavljanju; unesite ga samo ako želite zamijeniti automatski određen token ili ako verzija vaše aplikacije još nije poznata"
+          "zeekr_enc_vin": "Token vozila za novu platformu (x-vin) - napredno. Obično se automatski određuje pri postavljanju; unesite ga samo ako želite zamijeniti automatski određen token ili ako verzija vaše aplikacije još nije poznata",
+          "proximity_phones": "Telefoni za Proximity Lock (beta)",
+          "proximity_bluetooth": "Automobil među Bluetooth uređajima telefona"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Neobavezno. Telefon gubi tu vezu kada se udaljite od automobila. Proximity Lock tada odmah provjerava i može zaključati ranije. Ta veza nikada ne otključava automobil.",
+          "proximity_phones": "Neobavezno. Automobil se otključava kada se jedan od ovih telefona približi, a zaključava kada se posljednji udalji. Odabirom telefona dodaje se prekidač „Proximity Lock (beta)”, koji je na početku isključen: ništa se ne događa dok ga ne uključite. Odaberite telefon s aplikacijom Home Assistant; aplikacija mora uvijek imati dopuštenje za preciznu lokaciju. Na Androidu najbolje radi kada je u aplikaciji uključen način rada visoke preciznosti. Kod kuće se automobil samo zaključava, osim ako ne uključite i „Proximity Unlock At Home”. Funkcija je još u beta fazi: ponekad može zakasniti ili pogriješiti, zato provjerite je li automobil zaključan."
         }
       }
     }

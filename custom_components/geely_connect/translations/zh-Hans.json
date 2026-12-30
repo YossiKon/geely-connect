@@ -94,7 +94,13 @@
           "full_exposure": "显示所有原始字段（增加 ~180 个诊断实体）",
           "battery_capacity_kwh": "可用电池容量（kWh） - 填 0 时，Range At Full Charge 沿用车辆自身的估算值",
           "exterior_temp_offset": "车外温度修正（°C） - 加到 Exterior Temperature 上的度数，默认为 0",
-          "zeekr_enc_vin": "新平台的车辆令牌（x-vin） - 高级。通常在设置时自动生成；仅当需要替换它，或者您的 Geely 应用版本尚未被识别时才填写"
+          "zeekr_enc_vin": "新平台的车辆令牌（x-vin） - 高级。通常在设置时自动生成；仅当需要替换它，或者您的 Geely 应用版本尚未被识别时才填写",
+          "proximity_phones": "用于 Proximity Lock (beta) 的手机",
+          "proximity_bluetooth": "手机蓝牙设备列表中的车辆"
+        },
+        "data_description": {
+          "proximity_bluetooth": "可选。您离开车辆时，手机会断开此连接。此时 Proximity Lock 会立即检查，并可更早上锁。此连接绝不会解锁车辆。",
+          "proximity_phones": "可选。这些手机中任意一部靠近时车辆解锁，最后一部离开时车辆上锁。选择手机后会添加“Proximity Lock (beta)”开关，初始为关闭：在您打开之前不会执行任何操作。请选择装有 Home Assistant 应用的手机；该应用必须始终获准访问精确位置。在 Android 上，开启该应用的高精度模式时效果最佳。在家时车辆只会上锁，除非您同时打开“Proximity Unlock At Home”。此功能仍是测试版（beta）：偶尔可能延迟或出错，请确认车辆已上锁。"
         }
       }
     }

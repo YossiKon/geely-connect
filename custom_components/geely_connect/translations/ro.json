@@ -94,7 +94,13 @@
           "full_exposure": "Expunerea tuturor câmpurilor brute (adaugă ~180 de entități de diagnosticare)",
           "battery_capacity_kwh": "Capacitatea utilizabilă a bateriei (kWh) - cu 0, Range At Full Charge rămâne la estimarea proprie a mașinii",
           "exterior_temp_offset": "Corecția temperaturii exterioare (°C) - grade adăugate la Exterior Temperature, implicit 0",
-          "zeekr_enc_vin": "Tokenul mașinii pentru noua platformă (x-vin) - avansat. De obicei este generat automat la configurare; completați câmpul numai pentru a-l înlocui sau dacă versiunea aplicației dumneavoastră nu este încă cunoscută"
+          "zeekr_enc_vin": "Tokenul mașinii pentru noua platformă (x-vin) - avansat. De obicei este generat automat la configurare; completați câmpul numai pentru a-l înlocui sau dacă versiunea aplicației dumneavoastră nu este încă cunoscută",
+          "proximity_phones": "Telefoane pentru Proximity Lock (beta)",
+          "proximity_bluetooth": "Mașina printre dispozitivele Bluetooth ale telefonului"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Opțional. Telefonul pierde această conexiune când vă îndepărtați de mașină. Atunci Proximity Lock verifică imediat și poate încuia mai devreme. Această conexiune nu descuie niciodată mașina.",
+          "proximity_phones": "Opțional. Mașina se descuie când unul dintre aceste telefoane se apropie și se încuie când ultimul se îndepărtează. Alegerea unui telefon adaugă comutatorul „Proximity Lock (beta)”, inițial oprit: nu se întâmplă nimic până nu îl porniți. Alegeți un telefon cu aplicația Home Assistant; aplicația trebuie să aibă întotdeauna permisiunea pentru locația exactă. Pe Android funcționează cel mai bine cu modul de precizie ridicată al aplicației pornit. Acasă mașina doar se încuie, cu excepția cazului în care porniți și „Proximity Unlock At Home”. Funcția este încă în beta: uneori poate întârzia sau greși, așa că verificați dacă mașina este încuiată."
         }
       }
     }

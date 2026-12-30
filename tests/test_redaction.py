@@ -314,7 +314,7 @@ _A_REPORT_MUST_HIDE = {
     "email", "user_id", "vin", "device_id", "device_idfa", "device_idfv",
     "cert_path", "key_path", "legacy_cert_paths", "cidpsso_token",
     "zeekr_access_token", "zeekr_refresh_token", "zeekr_hf_token",
-    "zeekr_password", "zeekr_enc_vin",
+    "zeekr_password", "zeekr_enc_vin", "proximity_phones", "proximity_bluetooth",
 }
 # The report's literal list also drops coordinates, which redact() has never
 # masked; they are left out of the comparison between the two.

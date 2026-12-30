@@ -94,7 +94,13 @@
           "full_exposure": "Voor elk onbewerkt veld een entiteit aanmaken (voegt ~180 diagnostische entiteiten toe)",
           "battery_capacity_kwh": "Bruikbare accucapaciteit (kWh) - bij 0 blijft Range At Full Charge de eigen schatting van de auto gebruiken",
           "exterior_temp_offset": "Correctie van de buitentemperatuur (°C) - aantal graden dat bij Exterior Temperature wordt opgeteld, standaard 0",
-          "zeekr_enc_vin": "Voertuigtoken voor het nieuwe platform (x-vin) - geavanceerd. Wordt meestal automatisch afgeleid tijdens de configuratie; vul dit alleen in om het te vervangen, of als de versie van je Geely-app nog niet bekend is"
+          "zeekr_enc_vin": "Voertuigtoken voor het nieuwe platform (x-vin) - geavanceerd. Wordt meestal automatisch afgeleid tijdens de configuratie; vul dit alleen in om het te vervangen, of als de versie van je Geely-app nog niet bekend is",
+          "proximity_phones": "Telefoons voor Proximity Lock (beta)",
+          "proximity_bluetooth": "De auto tussen de Bluetooth-apparaten van de telefoon"
+        },
+        "data_description": {
+          "proximity_bluetooth": "Optioneel. De telefoon verliest deze verbinding als je van de auto wegloopt. Proximity Lock controleert dan meteen en kan eerder vergrendelen. Deze verbinding ontgrendelt de auto nooit.",
+          "proximity_phones": "Optioneel. De auto wordt ontgrendeld als een van deze telefoons dichterbij komt en vergrendeld als de laatste weggaat. Als je een telefoon kiest, komt de schakelaar “Proximity Lock (beta)” erbij, die eerst uit staat: er gebeurt niets totdat je hem aanzet. Kies een telefoon met de Home Assistant-app; de app moet altijd toegang hebben tot de precieze locatie. Op Android werkt het het best als de modus voor hoge nauwkeurigheid in de app aanstaat. Thuis wordt de auto alleen vergrendeld, tenzij je ook “Proximity Unlock At Home” aanzet. Het is nog een bèta: af en toe kan het te laat zijn of misgaan, dus controleer of de auto vergrendeld is."
         }
       }
     }

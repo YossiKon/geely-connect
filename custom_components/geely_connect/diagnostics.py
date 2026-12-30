@@ -76,6 +76,8 @@ _REDACT = {
     # redact() masks them by normalised name, and this is the belt to that
     # pass's braces.
     "app_id", "app_secret",
+    # The phones Proximity Lock goes by: their names are people's, as a rule.
+    "proximity_phones", "proximity_bluetooth",
 }
 
 
@@ -214,6 +216,9 @@ async def async_get_config_entry_diagnostics(
         # anywhere else unless debug logging happened to be on beforehand.
         "recent_commands": _clean(list(
             getattr(bundle.get("api"), "command_trail", None) or [])),
+        # What Proximity Lock was asked for and what came of it, on a car whose
+        # owner chose a phone for it: distances, no place and no name.
+        "proximity": _clean(bundle["proximity"].report() if "proximity" in bundle else {}),
         # So that "I turned debug logging on and there was nothing" has an
         # answer other than guesswork.
         "logging": _logging(),

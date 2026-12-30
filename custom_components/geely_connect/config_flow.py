@@ -30,8 +30,11 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     CountrySelector,
     CountrySelectorConfig,
+    EntitySelector,
+    EntitySelectorConfig,
     SelectSelector,
     SelectSelectorConfig,
+    SelectSelectorMode,
 )
 
 from . import api as geely_api
@@ -77,6 +80,8 @@ from .const import (
     CONF_LEGACY_CERT_PATHS,
     CONF_POLL_MODE,
     CONF_PRESSURE_UNIT,
+    CONF_PROXIMITY_BLUETOOTH,
+    CONF_PROXIMITY_PHONES,
     CONF_USER_ID,
     CONF_VEHICLE_NICKNAME,
     CONF_VIN,
@@ -1320,6 +1325,14 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
         # an optional field: without it the entry behaves exactly as
         # before, reading status from the old platform.
         extra: dict[Any, Any] = {}
+        names = _bluetooth_names(self.hass, entry.options)
+        if names:
+            extra[vol.Optional(
+                CONF_PROXIMITY_BLUETOOTH,
+                description={"suggested_value":
+                             entry.options.get(CONF_PROXIMITY_BLUETOOTH) or []},
+            )] = SelectSelector(SelectSelectorConfig(
+                options=names, multiple=True, mode=SelectSelectorMode.DROPDOWN))
         if new_platform:
             # The owner's own override and nothing else, as a suggestion rather
             # than a default. A default is put back whenever the form leaves an
@@ -1366,9 +1379,32 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
                     CONF_EXTERIOR_TEMP_OFFSET,
                     default=float(current.get(CONF_EXTERIOR_TEMP_OFFSET) or 0),
                 ): vol.All(vol.Coerce(float), vol.Range(min=-30, max=30)),
+                # As a suggestion, so that a field the owner has emptied stays
+                # empty: the frontend can leave it out of its answer.
+                vol.Optional(
+                    CONF_PROXIMITY_PHONES,
+                    description={"suggested_value":
+                                 entry.options.get(CONF_PROXIMITY_PHONES) or []},
+                ): EntitySelector(EntitySelectorConfig(
+                    # A person has no speed, and can be two devices in two
+                    # places: the app's own word on one phone.
+                    filter={"integration": "mobile_app", "domain": "device_tracker"},
+                    multiple=True)),
                 **extra,
             }),
         )
+
+
+def _bluetooth_names(hass, options) -> list[str]:
+    """What the car can be called among the Bluetooth devices of the phones
+    chosen for Proximity Lock, and the name chosen before."""
+    phones = options.get(CONF_PROXIMITY_PHONES)
+    if not phones:
+        return []
+    from .proximity import bluetooth_names, bluetooth_sensors
+    return sorted({*(options.get(CONF_PROXIMITY_BLUETOOTH) or []), *(
+        name for sensor in bluetooth_sensors(hass, phones)
+        for name in bluetooth_names(hass.states.get(sensor), "paired_devices"))})
 
 
 def _apply_pressure_unit(hass, entry: config_entries.ConfigEntry, unit: str) -> None:
