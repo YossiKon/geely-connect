@@ -191,6 +191,53 @@ def test_every_entity_the_cards_look_for_is_one_that_is_made():
     assert not looked_up - made, sorted(looked_up - made)
 
 
+def _shown(node, made):
+    """The entities of a dashboard's cards that are on the screen, less the car.
+    A condition on an entity that does not exist reads `unavailable`. A graph
+    leaves a missing one out, so a graph's list does not count."""
+    if isinstance(node, list):
+        for item in node:
+            yield from _shown(item, made)
+    elif isinstance(node, dict):
+        for c in node.get("visibility", []):
+            assert c["condition"] == "numeric_state" or c.get("state_not") == "unavailable", c
+            if c["entity"].replace("my_geely_ex5_", "") not in made:
+                return
+        for key, value in node.items():
+            if key == "entity" and isinstance(value, str):
+                yield value.replace("my_geely_ex5_", "")
+            elif key == "entities" and not str(node.get("type")).endswith("graph"):
+                yield from _shown([e if isinstance(e, dict) else {"entity": e} for e in value], made)
+            elif key not in ("visibility", "entities"):
+                yield from _shown(value, made)
+
+
+def test_the_dashboards_hide_what_a_car_does_not_have():
+    """A tile of an entity that does not exist is a yellow "Entity not found".
+    The climate view had four of them, for the rear seats, on every car whose
+    readings owners have posted, and eleven on an EX2."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    import glob
+    import os
+    import yaml
+    no_roof = {"sunroof.enabled": False, "sunshade.enabled": False, "seat.vent.enabled": False}
+    new = {"entry": _new_platform_entry(), "api": _NewPlatformApi()}
+    cars = [_ids(), _ids(propulsion=_plug_in()), _ids(**new), _ids(**new, capabilities=no_roof),
+            _ids(capabilities={**_E2_CATALOGUE, **no_roof, "seat.heat.enabled": False,
+                               "parking_comfort.enabled": False})]
+    assert "sensor.fuel_range" in cars[1] and "switch.scheduled_charging" not in cars[2]
+    assert not cars[4] & {"switch.charging", "select.seat_heat_driver", "cover.sunroof", "switch.parking_comfort"}
+    paths = glob.glob(os.path.join(os.path.dirname(os.path.dirname(PKG)), "dashboards", "*.yaml"))
+    assert len(paths) == 2, paths
+    for path in paths:
+        with open(path, encoding="utf-8") as f:
+            views = yaml.safe_load(f.read())["views"]
+        for made in cars:
+            shown = set(_shown(views, made))
+            assert len(shown) > 25 and not shown - made, (os.path.basename(path), sorted(shown - made))
+
+
 # ------------------------------------------------- propulsion gating ---
 # STATUS above is a BEV payload: no fuelStatus, no engine fields. What a BEV
 # owner must never see is a row of fuel tiles that can only read `unavailable`.

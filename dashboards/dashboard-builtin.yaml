@@ -11,8 +11,11 @@
 #      → open it → ⋮ → Edit → ⋮ → Raw configuration editor →
 #      paste everything below → Save.
 #
-#  Any entity your car doesn't have shows as "unavailable" - just delete
-#  that card.
+#  What only some cars have hides itself on the others: heated and
+#  cooled seats, the sunroof and its shade, the charging switch and
+#  schedule. (On a car that has them they are gone too while Home
+#  Assistant has no data from it.) Any other tile that says "Entity not
+#  found" is for something your car does not have: just delete it.
 # =====================================================================
 title: Geely
 views:
@@ -69,6 +72,10 @@ views:
             entity: switch.my_geely_ex5_charging
             name: Charging
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: switch.my_geely_ex5_charging
+                state_not: unavailable
           - type: tile
             entity: sensor.my_geely_ex5_efficiency
             name: Efficiency
@@ -77,14 +84,26 @@ views:
             entity: switch.my_geely_ex5_scheduled_charging
             name: Scheduled charging
             grid_options: {columns: 4}
+            visibility:
+              - condition: state
+                entity: switch.my_geely_ex5_scheduled_charging
+                state_not: unavailable
           - type: tile
             entity: time.my_geely_ex5_scheduled_charging_start
             name: Start
             grid_options: {columns: 4}
+            visibility:
+              - condition: state
+                entity: time.my_geely_ex5_scheduled_charging_start
+                state_not: unavailable
           - type: tile
             entity: time.my_geely_ex5_scheduled_charging_end
             name: End
             grid_options: {columns: 4}
+            visibility:
+              - condition: state
+                entity: time.my_geely_ex5_scheduled_charging_end
+                state_not: unavailable
 
       # ============ Quick actions ============
       - type: grid
@@ -104,18 +123,21 @@ views:
             icon: mdi:car-search
             tap_action: {action: toggle}
             grid_options: {columns: 4}
+            hide_state: true
           - type: tile
             entity: button.my_geely_ex5_unlock_trunk
             name: Trunk
             icon: mdi:car-back
             tap_action: {action: toggle}
             grid_options: {columns: 4}
+            hide_state: true
           - type: tile
             entity: button.my_geely_ex5_refresh_data
             name: Refresh
             icon: mdi:refresh
             tap_action: {action: toggle}
             grid_options: {columns: 4}
+            hide_state: true
 
       # ============ Climate ============
       - type: grid
@@ -150,24 +172,40 @@ views:
             features:
               - type: select-options
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: select.my_geely_ex5_seat_heat_driver
+                state_not: unavailable
           - type: tile
             entity: select.my_geely_ex5_seat_heat_passenger
             name: Seat heat - passenger
             features:
               - type: select-options
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: select.my_geely_ex5_seat_heat_passenger
+                state_not: unavailable
           - type: tile
             entity: select.my_geely_ex5_seat_vent_driver
             name: Seat vent - driver
             features:
               - type: select-options
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: select.my_geely_ex5_seat_vent_driver
+                state_not: unavailable
           - type: tile
             entity: select.my_geely_ex5_seat_vent_passenger
             name: Seat vent - passenger
             features:
               - type: select-options
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: select.my_geely_ex5_seat_vent_passenger
+                state_not: unavailable
 
       # ============ Location ============
       - type: grid
@@ -223,12 +261,20 @@ views:
             features:
               - type: cover-open-close
             grid_options: {columns: 4}
+            visibility:
+              - condition: state
+                entity: cover.my_geely_ex5_sunroof
+                state_not: unavailable
           - type: tile
             entity: cover.my_geely_ex5_sunshade
             name: Sunshade
             features:
               - type: cover-open-close
             grid_options: {columns: 4}
+            visibility:
+              - condition: state
+                entity: cover.my_geely_ex5_sunshade
+                state_not: unavailable
 
       # ============ Tires ============
       - type: grid
@@ -259,13 +305,13 @@ views:
 
       # ============ Fuel & engine (hybrid / PHEV only) ============
       #  Hides itself on a battery-electric car: the visibility condition tests
-      #  an entity that only exists when the car has a tank, and a condition on
-      #  a missing entity is false. Nothing to delete by hand on an EX5.
+      #  an entity that only exists when the car has a tank, and a missing one
+      #  counts as unavailable. Nothing to delete by hand on an EX5.
       - type: grid
         visibility:
-          - condition: numeric_state
-            entity: sensor.my_geely_ex5_fuel_level
-            above: -1
+          - condition: state
+            entity: sensor.my_geely_ex5_fuel_range
+            state_not: unavailable
         cards:
           - type: heading
             heading: Fuel & engine

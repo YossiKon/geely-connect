@@ -18,8 +18,11 @@
 #    car: an id like sensor.my_geely_ex5_battery means the suffix is
 #    my_geely_ex5.
 #
-#  Entities your car does not report show as "unavailable" - just
-#  delete that tile.
+#  What only some cars have hides itself on the others: heated and
+#  cooled seats, the sunroof and its shade, parking comfort, the charging
+#  switch and schedule. (On a car that has them they are gone too while
+#  Home Assistant has no data from it.) Any other tile that says "Entity
+#  not found" is for something your car does not have: just delete it.
 # =====================================================================
 views:
 
@@ -43,9 +46,9 @@ views:
         entity: sensor.my_geely_ex5_combined_range
         color: purple
         visibility:
-          - condition: numeric_state
-            entity: sensor.my_geely_ex5_fuel_level
-            above: -1
+          - condition: state
+            entity: sensor.my_geely_ex5_fuel_range
+            state_not: unavailable
       - type: entity
         entity: binary_sensor.my_geely_ex5_connected
       - type: entity
@@ -63,7 +66,7 @@ views:
           - type: markdown
             text_only: true
             content: |-
-              {%- set b = states('sensor.my_geely_ex5_battery') %}
+              {%- set b = states('sensor.my_geely_ex5_battery', rounded=True) %}
               {%- set r = states('sensor.my_geely_ex5_electric_range', rounded=True, with_unit=True) if has_value('sensor.my_geely_ex5_electric_range') else '--' %}
               {%- set plug = states('sensor.my_geely_ex5_charger_connection') %}
               {%- set lu = states('sensor.my_geely_ex5_last_updated') %}
@@ -116,13 +119,13 @@ views:
       # ---------------- Fuel (hybrid / PHEV only) ----------------
       #  This whole section hides itself on a battery-electric car: the
       #  visibility condition tests an entity that only exists when the car
-      #  has a tank, and a condition on a missing entity is false. So there is
+      #  has a tank, and a missing one counts as unavailable. So there is
       #  nothing to delete by hand on an EX5 - leave it in place.
       - type: grid
         visibility:
-          - condition: numeric_state
-            entity: sensor.my_geely_ex5_fuel_level
-            above: -1
+          - condition: state
+            entity: sensor.my_geely_ex5_fuel_range
+            state_not: unavailable
         cards:
           - type: heading
             heading: Fuel
@@ -139,6 +142,10 @@ views:
               yellow: 15
               red: 0
             grid_options: {columns: 6, rows: 3}
+            visibility:
+              - condition: numeric_state
+                entity: sensor.my_geely_ex5_fuel_level_percent
+                above: -1
           - type: tile
             entity: sensor.my_geely_ex5_fuel_level
             name: In tank
@@ -191,6 +198,10 @@ views:
             name: Charging
             icon: mdi:battery-charging
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: switch.my_geely_ex5_charging
+                state_not: unavailable
 
       # ---------------- Quick actions ----------------
       - type: grid
@@ -205,23 +216,30 @@ views:
             icon: mdi:car-search
             tap_action: {action: toggle}
             grid_options: {columns: 4}
+            hide_state: true
           - type: tile
             entity: button.my_geely_ex5_unlock_trunk
             name: Trunk
             icon: mdi:car-back
             tap_action: {action: toggle}
             grid_options: {columns: 4}
+            hide_state: true
           - type: tile
             entity: button.my_geely_ex5_refresh_data
             name: Refresh
             icon: mdi:refresh
             tap_action: {action: toggle}
             grid_options: {columns: 4}
+            hide_state: true
           - type: tile
             entity: switch.my_geely_ex5_parking_comfort
             name: Parking comfort
             icon: mdi:seat-recline-extra
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: switch.my_geely_ex5_parking_comfort
+                state_not: unavailable
           - type: tile
             entity: switch.my_geely_ex5_g_clean
             name: G-Clean
@@ -385,12 +403,20 @@ views:
             name: Charging
             icon: mdi:battery-charging
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: switch.my_geely_ex5_charging
+                state_not: unavailable
           - type: tile
             entity: binary_sensor.my_geely_ex5_charger_plug
             name: Cable
             icon: mdi:power-plug-outline
             grid_options: {columns: 6}
           - type: heading
+            visibility:
+              - condition: state
+                entity: switch.my_geely_ex5_scheduled_charging
+                state_not: unavailable
             heading: Scheduled charging
             heading_style: subtitle
           - type: tile
@@ -398,16 +424,28 @@ views:
             name: Schedule
             icon: mdi:calendar-clock
             grid_options: {columns: 12}
+            visibility:
+              - condition: state
+                entity: switch.my_geely_ex5_scheduled_charging
+                state_not: unavailable
           - type: tile
             entity: time.my_geely_ex5_scheduled_charging_start
             name: Start
             icon: mdi:clock-start
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: time.my_geely_ex5_scheduled_charging_start
+                state_not: unavailable
           - type: tile
             entity: time.my_geely_ex5_scheduled_charging_end
             name: End
             icon: mdi:clock-end
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: time.my_geely_ex5_scheduled_charging_end
+                state_not: unavailable
 
       # ---------------- Efficiency ----------------
       - type: grid
@@ -559,9 +597,17 @@ views:
             name: Parking comfort
             icon: mdi:seat-recline-extra
             grid_options: {columns: 12}
+            visibility:
+              - condition: state
+                entity: switch.my_geely_ex5_parking_comfort
+                state_not: unavailable
 
       # ---------------- Seat heating ----------------
       - type: grid
+        visibility:
+          - condition: state
+            entity: select.my_geely_ex5_seat_heat_driver
+            state_not: unavailable
         cards:
           - type: heading
             heading: Seat heating
@@ -579,21 +625,37 @@ views:
             features:
               - type: select-options
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: select.my_geely_ex5_seat_heat_passenger
+                state_not: unavailable
           - type: tile
             entity: select.my_geely_ex5_seat_heat_rear_left
             name: Rear left
             features:
               - type: select-options
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: select.my_geely_ex5_seat_heat_rear_left
+                state_not: unavailable
           - type: tile
             entity: select.my_geely_ex5_seat_heat_rear_right
             name: Rear right
             features:
               - type: select-options
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: select.my_geely_ex5_seat_heat_rear_right
+                state_not: unavailable
 
       # ---------------- Seat ventilation ----------------
       - type: grid
+        visibility:
+          - condition: state
+            entity: select.my_geely_ex5_seat_vent_driver
+            state_not: unavailable
         cards:
           - type: heading
             heading: Seat ventilation
@@ -611,18 +673,30 @@ views:
             features:
               - type: select-options
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: select.my_geely_ex5_seat_vent_passenger
+                state_not: unavailable
           - type: tile
             entity: select.my_geely_ex5_seat_vent_rear_left
             name: Rear left
             features:
               - type: select-options
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: select.my_geely_ex5_seat_vent_rear_left
+                state_not: unavailable
           - type: tile
             entity: select.my_geely_ex5_seat_vent_rear_right
             name: Rear right
             features:
               - type: select-options
             grid_options: {columns: 6}
+            visibility:
+              - condition: state
+                entity: select.my_geely_ex5_seat_vent_rear_right
+                state_not: unavailable
 
       # ---------------- Airing out ----------------
       - type: grid
@@ -648,12 +722,20 @@ views:
             features:
               - type: cover-open-close
             grid_options: {columns: 4}
+            visibility:
+              - condition: state
+                entity: cover.my_geely_ex5_sunroof
+                state_not: unavailable
           - type: tile
             entity: cover.my_geely_ex5_sunshade
             name: Sunshade
             features:
               - type: cover-open-close
             grid_options: {columns: 4}
+            visibility:
+              - condition: state
+                entity: cover.my_geely_ex5_sunshade
+                state_not: unavailable
 
   # ===================================================================
   #  VIEW 4 - TRIP & HEALTH
@@ -719,9 +801,9 @@ views:
       #  Hides itself on a battery-electric car - see the note in Overview.
       - type: grid
         visibility:
-          - condition: numeric_state
-            entity: sensor.my_geely_ex5_fuel_level
-            above: -1
+          - condition: state
+            entity: sensor.my_geely_ex5_fuel_range
+            state_not: unavailable
         cards:
           - type: heading
             heading: Electric vs petrol
@@ -773,9 +855,9 @@ views:
       #  Hides itself on a battery-electric car - see the note in Overview.
       - type: grid
         visibility:
-          - condition: numeric_state
-            entity: sensor.my_geely_ex5_fuel_level
-            above: -1
+          - condition: state
+            entity: sensor.my_geely_ex5_fuel_range
+            state_not: unavailable
         cards:
           - type: heading
             heading: Engine
@@ -801,6 +883,10 @@ views:
               yellow: 20
               red: 0
             grid_options: {columns: 6, rows: 3}
+            visibility:
+              - condition: numeric_state
+                entity: sensor.my_geely_ex5_engine_oil_health
+                above: -1
           - type: tile
             entity: sensor.my_geely_ex5_engine_hours_to_service
             name: Hours to service
@@ -825,6 +911,11 @@ views:
               yellow: 40
               red: 0
             grid_options: {columns: 6, rows: 3}
+            # Not on a car that sends no figure for it (an EX2).
+            visibility:
+              - condition: numeric_state
+                entity: sensor.my_geely_ex5_12v_battery
+                above: -1
           - type: tile
             entity: sensor.my_geely_ex5_12v_voltage
             name: 12V voltage
@@ -862,6 +953,7 @@ views:
             icon: mdi:refresh
             tap_action: {action: toggle}
             grid_options: {columns: 12}
+            hide_state: true
 
       # ---------------- Tires ----------------
       - type: grid

@@ -969,9 +969,10 @@ configuration editor → paste → Save** (not "Add card").
 - **`dashboards/dashboard-builtin.yaml`** - a complete multi-section dashboard
   using only built-in cards.
 
-Any entity your car doesn't report shows as "unavailable" - just delete that
-tile. The fuel, engine and petrol-versus-battery sections hide themselves on a
-battery-only car.
+What only some cars have hides itself on the others: the fuel, engine and
+petrol-versus-battery sections, heated and cooled seats, the sunroof and its
+shade, parking comfort, and the charging switch and schedule. Any other tile that
+says "Entity not found" is for something your car does not have - just delete it.
 
 ### 📱 Home-screen widgets - [`android-widgets/`](android-widgets/)
 
@@ -998,7 +999,7 @@ automation:
       - service: notify.mobile_app_xxxx
         data:
           title: "🔋 Geely"
-          message: "Charging done - battery at {{ states('sensor.my_geely_ex5_battery') }}%."
+          message: "Charging done - battery at {{ states('sensor.my_geely_ex5_battery', rounded=True) }}%."
 ```
 
 **Warm up the car on weekday mornings**
@@ -1074,7 +1075,7 @@ automation:
       - service: notify.mobile_app_xxxx
         data:
           title: "🔋 Geely"
-          message: "Battery low ({{ states('sensor.my_geely_ex5_battery') }}%). Time to charge."
+          message: "Battery low ({{ states('sensor.my_geely_ex5_battery', rounded=True) }}%). Time to charge."
 ```
 
 Tip: press **Refresh Data** (or call `button.press` on
