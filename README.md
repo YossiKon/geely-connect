@@ -101,7 +101,8 @@ To set it up:
    unless its first question is on the screen already.
 2. Pick the platform (the existing Geely backend unless your account uses the
    new Geely EM app), enter your email, choose **country / tire-pressure unit /
-   polling mode**, then enter the 6-digit code sent to your inbox. A **Geely EM**
+   polling mode** (the country starts as the one Home Assistant is set to, where
+   the list has it), then enter the 6-digit code sent to your inbox. A **Geely EM**
    entry asks for your Geely account password instead of a code, and stores it
    unless you untick that option; to have it encrypted, add a
    `geely_password_key` to `secrets.yaml` before this step (see

@@ -302,6 +302,15 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             *(held() if callable(held) else ()),
         )))
 
+    def _first_country(self) -> str:
+        """The country a form begins with before anybody chose one: the one
+        Home Assistant is set to, where the list has it. An entry that holds
+        none runs as the default, so its re-authentication begins there."""
+        home = getattr(self.hass.config, "country", None)
+        if self._reauth_entry is None and home in COUNTRY_CHOICES:
+            return home
+        return DEFAULT_COUNTRY_CODE
+
     # ---- Step 0: which backend? ----
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> FlowResult:
@@ -410,7 +419,7 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_EMAIL, default=defaults.get(CONF_EMAIL, "")): str,
                 vol.Required(
                     CONF_COUNTRY_CODE,
-                    default=defaults.get(CONF_COUNTRY_CODE) or DEFAULT_COUNTRY_CODE,
+                    default=defaults.get(CONF_COUNTRY_CODE) or self._first_country(),
                 ): vol.In(COUNTRY_CHOICES),
                 vol.Required(CONF_PRESSURE_UNIT, default=self._pressure_unit): vol.In(PRESSURE_UNITS),
                 vol.Required(CONF_POLL_MODE, default=self._poll_mode): vol.In(POLL_MODES),
@@ -979,7 +988,7 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                              default=defaults.get(CONF_STORE_PASSWORD, True)): bool,
                 vol.Required(
                     CONF_COUNTRY_CODE,
-                    default=defaults.get(CONF_COUNTRY_CODE) or DEFAULT_COUNTRY_CODE,
+                    default=defaults.get(CONF_COUNTRY_CODE) or self._first_country(),
                 ): vol.In(COUNTRY_CHOICES),
                 vol.Required(CONF_PRESSURE_UNIT, default=defaults.get(CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT)): vol.In(PRESSURE_UNITS),
                 vol.Required(CONF_POLL_MODE, default=defaults.get(CONF_POLL_MODE, DEFAULT_POLL_MODE)): vol.In(POLL_MODES),

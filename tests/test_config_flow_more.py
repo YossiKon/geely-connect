@@ -236,6 +236,26 @@ def test_the_new_platform_s_form_begins_with_what_the_first_one_was_told():
     assert {k: got[k] for k in said} == {**held, "email": EMAIL}, got
 
 
+def test_both_forms_begin_with_home_assistant_s_own_country():
+    """GB stood there for everyone, in a list of forty-odd, and in the reports
+    owners have posted it is on cars of the APAC and the American area too."""
+    def begins(home, step, entry=None):
+        cf, flow = _flow()
+        flow.hass.config.country = home
+        flow._reauth_entry = entry
+        res = asyncio.run(getattr(flow, step)())
+        return {str(k): k.default() for k in res["data_schema"].schema if callable(k.default)}["country_code"]
+
+    none_held = _Entry()
+    assert "country_code" not in none_held.data
+    held = _Entry()
+    held.data["country_code"] = "DE"
+    for step in ("async_step_user", "async_step_zeekr_login"):
+        assert begins("AU", step) == "AU", step
+        assert begins(None, step) == begins("ZZ", step) == "GB", step
+        assert begins("AU", step, held) == "DE" and begins("AU", step, none_held) == "GB", step
+
+
 # ------------------------------------------------------------- code step ---
 
 def test_the_code_form_renders_before_any_input():
