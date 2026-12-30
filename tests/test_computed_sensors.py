@@ -258,7 +258,12 @@ def test_a_reading_that_is_no_finite_number_costs_no_more_than_itself():
                 assert sensor._is_charging(coord.data) is (path[-1] not in says_so), (path, odd)
             host[path[-1]] = kept
         read["last_trip"]._was_running = read["trip_in_progress"]._was_running = None
-        assert {k: e.native_value for k, e in read.items()} == whole
+        again = {key: e.native_value for key, e in read.items()}
+        # Charge Complete is counted from now, to the minute, and the minute can
+        # turn between the two readings.
+        later = again.pop("charge_complete") - whole.pop("charge_complete")
+        assert 0 <= later.total_seconds() <= 120, later
+        assert again == whole
     climate = {"winPosDriver": "Infinity", "winPosPassenger": "8", "winPosDriverRear": 10 ** 400}
     assert load("helpers").windows_position(
         {"vehicleStatus": {"additionalVehicleStatus": {"climateStatus": climate}}}) == 8
