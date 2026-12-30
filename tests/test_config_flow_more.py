@@ -197,6 +197,45 @@ def test_the_reauth_entry_point_loads_the_entry_and_prefills_the_form():
     assert defaults.get("country_code") == "DE"
 
 
+def test_the_new_platform_s_form_begins_with_what_the_first_one_was_told():
+    """Both ask for the address, the country, the unit and the polling. The
+    second had its own defaults there: the address was to be typed again, and
+    a country, a unit and a mode chosen a moment ago were back at theirs."""
+    said = {"email": EMAIL, "country_code": "AU", "pressure_unit": "kPa", "poll_mode": "eco"}
+
+    def given(res):
+        assert res["type"] == "form" and res["step_id"] == "zeekr_login", res
+        return {str(k): k.default() for k in res["data_schema"].schema if callable(k.default)}
+
+    cf, flow = _flow()
+    got = given(asyncio.run(flow.async_step_user({**said, "platform": "zeekr"})))
+    assert {k: got[k] for k in said} == said and "password" not in got, got
+
+    # After an error, what the second one was told.
+    def unreachable(*a):
+        raise OSError("no route")
+
+    again = {**said, "email": "new@example.com", "country_code": "NZ"}
+    with patch.object(cf, "_zeekr_login_password", unreachable):
+        res = asyncio.run(flow.async_step_zeekr_login({**again, "password": "x"}))
+    assert res["errors"] == {"base": "network_unreachable"} and {k: given(res)[k] for k in said} == again, res
+
+    # In a re-authentication the entry's own address, the only one taken there,
+    # and its unit and mode; the country as the first form left it.
+    cf, flow = _flow()
+    flow._reauth_entry = _Entry()
+    held = {"country_code": "GB", "pressure_unit": "bar", "poll_mode": "live"}
+    flow._reauth_entry.data.update(held)
+    got = given(asyncio.run(flow.async_step_user({**said, "email": "new@example.com", "platform": "zeekr"})))
+    assert {k: got[k] for k in said} == {**held, "email": EMAIL, "country_code": "AU"}, got
+    # Reconfigure asks for the platform alone: everything there is the entry's.
+    cf, flow = _flow()
+    flow._reauth_entry = _Entry()
+    flow._reauth_entry.data.update(held)
+    got = given(asyncio.run(flow.async_step_platform({"platform": "zeekr"})))
+    assert {k: got[k] for k in said} == {**held, "email": EMAIL}, got
+
+
 # ------------------------------------------------------------- code step ---
 
 def test_the_code_form_renders_before_any_input():

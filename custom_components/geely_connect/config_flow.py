@@ -242,6 +242,9 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._country_code: str = ""
         self._pressure_unit: str = DEFAULT_PRESSURE_UNIT
         self._poll_mode: str = DEFAULT_POLL_MODE
+        # The first form as it was submitted with the new platform picked:
+        # that platform's own form asks for the same and more.
+        self._first_form: dict[str, Any] = {}
         self._cidpsso_token: str | None = None
         self._user_id: str | None = None
         # The one-time code the last login sent, and the VINs the account's
@@ -309,6 +312,7 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         platform can route to the zeekr flow without leaving setup.
         """
         if user_input is not None and user_input.get(CONF_PLATFORM) == PLATFORM_ZEEKR:
+            self._first_form = user_input
             return await self.async_step_zeekr_login()
         return await self.async_step_legacy(user_input)
 
@@ -936,10 +940,16 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 quote_failure(_LOGGER, self, e, "zeekr login")
                 errors["base"] = "network_unreachable"
 
-        defaults: dict[str, Any] = {}
+        # The address, the country, the unit and the mode the first form was
+        # told. They were asked for again, and a country chosen a moment ago
+        # was back at its default without a word.
+        defaults: dict[str, Any] = dict(self._first_form)
         if self._reauth_entry is not None:
             defaults[CONF_EMAIL] = self._reauth_entry.data.get(CONF_EMAIL, "")
-            defaults[CONF_COUNTRY_CODE] = self._reauth_entry.data.get(CONF_COUNTRY_CODE, "")
+            # Prefilled with the entry's, the first form's is that or what its
+            # owner made of it.
+            defaults[CONF_COUNTRY_CODE] = (defaults.get(CONF_COUNTRY_CODE)
+                                           or self._reauth_entry.data.get(CONF_COUNTRY_CODE, ""))
             defaults[CONF_PRESSURE_UNIT] = self._reauth_entry.data.get(
                 CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT)
             defaults[CONF_POLL_MODE] = self._reauth_entry.data.get(
