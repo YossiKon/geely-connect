@@ -19,6 +19,7 @@
           "poll_mode": "Modo de actualización de datos"
         },
         "data_description": {
+          "country_code": "¿Tu país no está en la lista? Elige «Reino Unido» (GB): con el backend existente de Geely, la región del propio vehículo se obtiene al iniciar sesión.",
           "poll_mode": "El modo de actualización de datos determina con qué frecuencia se contacta con el vehículo. Geely permite una sola sesión por cuenta, así que cada actualización cierra por un momento la sesión de la aplicación de Geely en el teléfono - elige «Manual» si eso te molesta."
         }
       },

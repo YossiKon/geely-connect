@@ -19,6 +19,7 @@
           "poll_mode": "Modus voor het ophalen van gegevens"
         },
         "data_description": {
+          "country_code": "Staat je land niet in de lijst? Kies “Verenigd Koninkrijk” (GB): bij de bestaande Geely-backend wordt de regio van de auto zelf bij het inloggen bepaald.",
           "poll_mode": "De modus voor het ophalen van gegevens bepaalt hoe vaak de auto wordt benaderd. Geely staat maar één sessie per account toe, dus telkens als er gegevens worden opgehaald, wordt de Geely-app op je telefoon even uitgelogd - kies “Handmatig” als dat je stoort."
         }
       },

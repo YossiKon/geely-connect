@@ -19,6 +19,7 @@
           "poll_mode": "Lekérdezési mód"
         },
         "data_description": {
+          "country_code": "Nem szerepel az országa a listában? Válassza az „Egyesült Királyság” (GB) lehetőséget: a meglévő Geely-szervernél az autó saját régiója a bejelentkezéskor derül ki.",
           "poll_mode": "A lekérdezési mód határozza meg, milyen gyakran történik kapcsolatfelvétel az autóval. A Geely fiókonként csak egy munkamenetet engedélyez, ezért minden lekérdezés rövid időre kijelentkezteti önt a telefonján lévő Geely alkalmazásból - ha ez zavarja, válassza a „Kézi” módot."
         }
       },

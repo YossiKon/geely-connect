@@ -19,6 +19,7 @@
           "poll_mode": "Chế độ lấy dữ liệu"
         },
         "data_description": {
+          "country_code": "Quốc gia của bạn không có trong danh sách? Hãy chọn “Vương quốc Anh” (GB): với máy chủ Geely hiện có, vùng của chính chiếc xe được xác định khi đăng nhập.",
           "poll_mode": "Chế độ lấy dữ liệu quyết định tần suất kết nối với xe. Geely chỉ cho phép một phiên đăng nhập cho mỗi tài khoản, nên mỗi lần lấy dữ liệu sẽ khiến ứng dụng Geely trên điện thoại bị đăng xuất trong chốc lát - hãy chọn “Thủ công” nếu điều đó làm phiền bạn."
         }
       },

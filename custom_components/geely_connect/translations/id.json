@@ -19,6 +19,7 @@
           "poll_mode": "Mode pengambilan data"
         },
         "data_description": {
+          "country_code": "Negara Anda tidak ada dalam daftar? Pilih “Inggris Raya” (GB): pada server Geely yang sudah ada, wilayah mobil itu sendiri diperoleh saat masuk ke akun.",
           "poll_mode": "Mode pengambilan data menentukan seberapa sering mobil dihubungi. Geely hanya mengizinkan satu sesi per akun, sehingga setiap pengambilan data membuat aplikasi Geely di ponsel keluar dari akun untuk sesaat - pilih “Manual” jika hal itu mengganggu Anda."
         }
       },

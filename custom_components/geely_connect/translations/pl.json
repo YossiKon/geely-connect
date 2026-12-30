@@ -19,6 +19,7 @@
           "poll_mode": "Tryb odświeżania danych"
         },
         "data_description": {
+          "country_code": "Twojego kraju nie ma na liście? Wybierz „Wielka Brytania” (GB): na dotychczasowej platformie Geely region samego auta jest ustalany przy logowaniu.",
           "poll_mode": "Tryb odświeżania danych decyduje o tym, jak często integracja łączy się z autem. Geely dopuszcza tylko jedną sesję na konto, więc każde odświeżenie danych na chwilę wylogowuje aplikację na telefonie - jeśli Ci to przeszkadza, wybierz tryb „Ręczny”."
         }
       },

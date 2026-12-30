@@ -221,6 +221,15 @@ def test_geely_em_s_engine_states_are_shown_as_words():
             words.values()).lower(), (name, words)
 
 
+def test_a_country_that_is_not_on_the_list_is_answered_under_the_field():
+    """An owner in Chile looked for it in both forms and asked (#128). A page in
+    a language the setup has no words for shows this text in English beside
+    a list in its own, so the country is given by its code as well."""
+    for name, table in _tables().items():
+        text = table["config.step.user.data_description.country_code"]
+        assert re.search(r"[(\uff08]GB[)\uff09]", text), (name, text)
+
+
 def test_an_error_reads_from_the_right_in_hebrew_and_arabic():
     """From 2026.10 Home Assistant gives an alert the direction of its title,
     and a form's error has none: laid out from the left, a sentence that ends

@@ -19,6 +19,7 @@
           "poll_mode": "Način osveževanja podatkov"
         },
         "data_description": {
+          "country_code": "Vaše države ni na seznamu? Izberite »Združeno kraljestvo« (GB): na obstoječi platformi Geely se regija samega vozila ugotovi ob prijavi.",
           "poll_mode": "Način osveževanja podatkov določa, kako pogosto se integracija povezuje z vozilom. Geely dovoljuje samo eno sejo na račun, zato vsaka osvežitev podatkov za kratek čas odjavi aplikacijo v telefonu - če vas to moti, izberite način »Ročni«."
         }
       },

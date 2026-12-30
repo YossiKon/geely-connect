@@ -19,6 +19,7 @@
           "poll_mode": "Mod de actualizare a datelor"
         },
         "data_description": {
+          "country_code": "Țara dumneavoastră nu este în listă? Alegeți „Regatul Unit” (GB): cu serverul Geely existent, regiunea mașinii înseși se află la conectare.",
           "poll_mode": "Modul de actualizare a datelor stabilește cât de des este contactată mașina. Geely permite o singură sesiune pentru fiecare cont, așa că fiecare actualizare vă deconectează pentru scurt timp din aplicația Geely de pe telefon - alegeți „Manual” dacă acest lucru vă deranjează."
         }
       },

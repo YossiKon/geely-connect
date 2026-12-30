@@ -19,6 +19,7 @@
           "poll_mode": "Tietojen päivitystapa"
         },
         "data_description": {
+          "country_code": "Eikö maasi ole luettelossa? Valitse ”Iso-Britannia” (GB): nykyisellä Geely-palvelimella auton oma alue saadaan kirjautumisen yhteydessä.",
           "poll_mode": "Tietojen päivitystapa määrää, kuinka usein autoon otetaan yhteyttä. Geely sallii vain yhden istunnon tiliä kohden, joten jokainen tietojen päivitys kirjaa sinut hetkeksi ulos puhelimesi Geely-sovelluksesta - valitse ”Manuaalinen”, jos se häiritsee sinua."
         }
       },

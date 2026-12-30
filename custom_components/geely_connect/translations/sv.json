@@ -19,6 +19,7 @@
           "poll_mode": "Läge för datahämtning"
         },
         "data_description": {
+          "country_code": "Finns inte ditt land i listan? Välj ”Storbritannien” (GB): Med den befintliga Geely-backenden följer bilens egen region med inloggningen.",
           "poll_mode": "Läget för datahämtning avgör hur ofta bilen kontaktas. Geely tillåter bara en session per konto, så varje datahämtning loggar ut Geely-appen på telefonen en kort stund - välj ”Manuellt” om det stör dig."
         }
       },
