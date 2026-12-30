@@ -101,8 +101,12 @@ To set it up:
    unless its first question is on the screen already.
 2. Pick the platform (the existing Geely backend unless your account uses the
    new Geely EM app), enter your email, choose **country / tire-pressure unit /
-   polling mode** (the country starts as the one Home Assistant is set to, where
-   the list has it), then enter the 6-digit code sent to your inbox. A **Geely EM**
+   polling mode**, then enter the 6-digit code sent to your inbox. The country
+   starts as the one Home Assistant is set to, where the list has it. On the
+   existing backend an owner whose country is not there can pick United Kingdom,
+   as in South Africa and Chile: the car's own region comes with the sign-in,
+   and [Supported regions](#-supported-regions) says where the setup may still
+   stop. A **Geely EM**
    entry asks for your Geely account password instead of a code, and stores it
    unless you untick that option; to have it encrypted, add a
    `geely_password_key` to `secrets.yaml` before this step (see
@@ -1196,7 +1200,7 @@ section above](#the-new-geely-em-zeekr-platform--a-different-experimental-model)
 | **NA** (US, CA, MX - and Brazilian accounts, which resolve here) | `api.ecloudus.com` | ✅ supported |
 | **APAC** (AU, NZ, JP, KR, SG, TH…) | `api.ecloudkr.com` | ✅ supported |
 | **UAE** (vehicle record names `AE`) | `tsp-geely-api-uae.xcloudsvc.com` | ⚠️ with your own app keys in a local file, reported working on one EX5, commands such as locking, unlocking and climate control included (#105, [setup](docs/LOCAL-REGION-KEYS.md)) |
-| **SA** | `tsp-geely-api-sa.xcloudsvc.com` | ❌ credentials not public |
+| **SA** (not South Africa, Brazil, Colombia or Chile, whose cars set up) | `tsp-geely-api-sa.xcloudsvc.com` | ❌ credentials not public |
 
 The area belongs to the **vehicle**, not to the country you pick at setup, so it
 is read from the login response and stored on the config entry. Login, the email
