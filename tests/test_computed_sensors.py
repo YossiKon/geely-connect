@@ -154,7 +154,11 @@ def test_a_zero_consumption_can_be_shown_per_kilowatt_hour():
     """Home Assistant offers mi/kWh and km/kWh for these sensors (#37), and
     before 2026.11 it divides by the reading to show one: at 0 the entity's
     update raised and it kept its last state. Before 2026.5 every entity after
-    it kept its own as well."""
+    it kept its own as well. Before 2025.3 it offers neither."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    if load("sensor")._ENERGY_DISTANCE is None:
+        skip("this Home Assistant has no units for energy by distance")
     for unit in ("mi/kWh", "km/kWh"):
         for key, field in (("avg_consumption", "averPowerConsumption"),
                            ("power_consumption_trip", "averTraPowerConsumption")):
