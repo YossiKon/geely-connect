@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from asyncio import Lock as _AsyncLock
 import functools
 import logging
 import os
@@ -57,6 +58,10 @@ from .const import (
     CONF_DEVICE_IDFV,
     CONF_EMAIL,
     CONF_FULL_EXPOSURE,
+    CONF_IMAP_ENTRY_ID,
+    CONF_IMAP_FILTER,
+    CONF_IMAP_OTP_REGEX,
+    CONF_IMAP_REAUTH_RETRIES,
     CONF_KEY_PATH,
     CONF_PLATFORM,
     CONF_POLL_MODE,
@@ -91,6 +96,7 @@ from .helpers import (api_can_send, api_reads_charge_server, api_serves,
                       vehicle_metadata, schedule_refresh, speed_is_stale,
                       schedule_read_due, schedule_read_missed,
                       schedule_read_result, SUCCESS_CODES)
+from .imap_reauth import async_login_via_imap, entry_imap_config
 # Under another name: a platform module becomes an attribute of this package
 # when Home Assistant loads it, and `number` is a platform's name (#72).
 from .helpers import number as finite_number
@@ -900,6 +906,72 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         assert last_exc is not None
         raise last_exc
 
+    reauth_lock = _AsyncLock()
+
+    async def _try_auto_reauth(failed_token: str | None) -> bool:
+        """Renew the legacy cidpsso token via HA's IMAP integration, if configured."""
+        if entry.data.get(CONF_PLATFORM, DEFAULT_PLATFORM) == PLATFORM_ZEEKR:
+            return False
+        cfg = entry_imap_config(entry)
+        imap_entry_id = cfg[CONF_IMAP_ENTRY_ID]
+        if not imap_entry_id:
+            return False
+        async with reauth_lock:
+            if entry.data.get(CONF_PLATFORM, DEFAULT_PLATFORM) == PLATFORM_ZEEKR:
+                return False
+            if getattr(api, "cidpsso_token", None) != failed_token:
+                return True
+            email = entry.data.get(CONF_EMAIL)
+            if not email:
+                return False
+            country_code = entry.data.get(CONF_COUNTRY_CODE, DEFAULT_COUNTRY_CODE)
+            idfa = entry.data.get(CONF_DEVICE_IDFA)
+            idfv = entry.data.get(CONF_DEVICE_IDFV)
+            if not idfa or not idfv:
+                idfa, idfv = geely_api.make_install_fingerprint()
+            try:
+                new_token, new_user_id = await async_login_via_imap(
+                    hass,
+                    email=email,
+                    country_code=country_code,
+                    idfa=idfa,
+                    idfv=idfv,
+                    imap_entry_id=imap_entry_id,
+                    otp_filter=cfg[CONF_IMAP_FILTER],
+                    otp_regex=cfg[CONF_IMAP_OTP_REGEX],
+                    retries=cfg[CONF_IMAP_REAUTH_RETRIES],
+                )
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning(
+                    "IMAP auto-reauth failed (%s): %s",
+                    type(err).__name__, api.without_secrets(err),
+                )
+                return False
+
+            if entry.data.get(CONF_PLATFORM, DEFAULT_PLATFORM) == PLATFORM_ZEEKR:
+                return False
+            api.adopt_cidpsso_token(new_token, new_user_id)
+            new_data = dict(entry.data)
+            new_data[CONF_CIDPSSO_TOKEN] = new_token
+            new_data[CONF_USER_ID] = new_user_id
+            new_data[CONF_DEVICE_IDFA] = idfa
+            new_data[CONF_DEVICE_IDFV] = idfv
+            bucket = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+            if isinstance(bucket, dict):
+                bucket["_skip_reload_once"] = True
+            hass.config_entries.async_update_entry(entry, data=new_data)
+            _LOGGER.info("IMAP auto-reauth succeeded; session token updated")
+            return True
+
+    async def _call_with_auth(func, *args, attempts=3, delay=2.0):
+        """Run an API call with transient retry and automatic IMAP re-auth."""
+        try:
+            return await _call_with_retry(func, *args, attempts=attempts, delay=delay)
+        except GeelyAuthError:
+            if await _try_auto_reauth(getattr(api, "cidpsso_token", None)):
+                return await _call_with_retry(func, *args, attempts=attempts, delay=delay)
+            raise
+
     # Retain general entity availability for two failed polls. Contact outcome
     # and age are independent of this grace, including at Eco's long interval.
     _FAILURE_TOLERANCE = 2
@@ -929,7 +1001,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def _wake() -> None:
         """Ask the car for a new position."""
         try:
-            await _call_with_retry(api.request_position_refresh)
+            await _call_with_auth(api.request_position_refresh)
         except GeelyAuthError as e:
             raise ConfigEntryAuthFailed(api.without_secrets(e)) from e
         except GeelyTLSPinError as e:
@@ -1034,7 +1106,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         # Primary status - the one call we always make.
         try:
-            resp = await _call_with_retry(api.vehicle_status)
+            resp = await _call_with_auth(api.vehicle_status)
         except GeelyAuthError as e:
             raise ConfigEntryAuthFailed(api.without_secrets(e)) from e
         except Exception as e:  # noqa: BLE001
@@ -1173,7 +1245,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                              and schedule_read_due(coordinator, monotonic())):
             if secondary_due and serves_state:
                 try:
-                    state_resp = await _call_with_retry(api.vehicle_status_state)
+                    state_resp = await _call_with_auth(api.vehicle_status_state)
                     if state_resp.get("code") in _SUCCESS_CODES and isinstance(state_resp.get("data"), dict):
                         data["_state"] = state_resp["data"]
                         state_read = True
@@ -1362,6 +1434,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # counter says; a switch whose state is in the vehicle-state block
         # sets poll_state["state_until"] so the polls after its press read it.
         "poll_state":    poll_state,
+        "auto_reauth":   _try_auto_reauth,
     }
     _purge_unserved_entities(hass, entry, api, capabilities)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -1500,20 +1573,28 @@ def _register_debug_service(hass: HomeAssistant) -> None:
         the client's without_secrets(), since one raised outside it was never
         scrubbed.
         """
-        try:
-            return await hass.async_add_executor_job(fn)
-        except GeelyControlError as e:
-            raise car_refused(e.message, e.code) from e
-        except GeelyAuthError as e:
-            entry = hass.config_entries.async_get_entry(entry_id)
-            if entry:
-                entry.async_start_reauth(hass)
-            raise HomeAssistantError(
-                f"Geely session expired: {api.without_secrets(e)}") from None
-        except Exception as e:
-            # `from None`, as for UpdateFailed: the chain would print the raw
-            # text in the traceback Home Assistant logs at debug.
-            raise HomeAssistantError(f"{label} failed: {api.without_secrets(e)}") from None
+        for attempt in range(2):
+            try:
+                return await hass.async_add_executor_job(fn)
+            except GeelyControlError as e:
+                raise car_refused(e.message, e.code) from e
+            except GeelyAuthError as e:
+                if attempt == 0:
+                    bundle = (hass.data.get(DOMAIN) or {}).get(entry_id) or {}
+                    auto_reauth = bundle.get("auto_reauth")
+                    if callable(auto_reauth) and await auto_reauth(
+                        getattr(api, "cidpsso_token", None)
+                    ):
+                        continue
+                entry = hass.config_entries.async_get_entry(entry_id)
+                if entry:
+                    entry.async_start_reauth(hass)
+                raise HomeAssistantError(
+                    f"Geely session expired: {api.without_secrets(e)}") from None
+            except Exception as e:
+                # `from None`, as for UpdateFailed: the chain would print the raw
+                # text in the traceback Home Assistant logs at debug.
+                raise HomeAssistantError(f"{label} failed: {api.without_secrets(e)}") from None
 
     def _read_back(bundle: dict) -> None:
         """Poll straight after a probe, twice.

@@ -16,7 +16,8 @@
           "email": "Adres e-mail",
           "country_code": "Kraj",
           "pressure_unit": "Jednostka ciśnienia w oponach",
-          "poll_mode": "Tryb odświeżania danych"
+          "poll_mode": "Tryb odświeżania danych",
+          "imap_entry_id": "Konto IMAP do automatycznego pobierania kodu (opcjonalnie)"
         },
         "data_description": {
           "country_code": "Twojego kraju nie ma na liście? Wybierz „Wielka Brytania” (GB): na dotychczasowej platformie Geely region samego auta jest ustalany przy logowaniu.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Logowanie się powiodło, ale na tym koncie nie znaleziono żadnych aut. Otwórz nową aplikację Geely na telefonie i upewnij się, że Twoje auto jest w niej powiązane, a potem spróbuj ponownie.",
       "not_on_this_backend": "Kod został przyjęty, ale Twojego auta nie ma na liście dotychczasowej platformy Geely. Zamknij ten formularz i zacznij od nowa. Jeśli nowa aplikacja Geely pokazuje Twoje auto, tym razem wybierz „Platforma nowej aplikacji Geely EM”. Jeśli go nie pokazuje, najpierw powiąż auto ze swoim kontem w tej aplikacji.",
       "unknown": "Coś poszło nie tak. Sprawdź logi.",
-      "eu_app_keys_required": "Brakuje kluczy europejskiej aplikacji albo są one nieprawidłowe. Umieść własny plik geely_eu_app_keys.json w katalogu konfiguracji systemu Home Assistant, a potem spróbuj ponownie. Zobacz docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Brakuje kluczy europejskiej aplikacji albo są one nieprawidłowe. Umieść własny plik geely_eu_app_keys.json w katalogu konfiguracji systemu Home Assistant, a potem spróbuj ponownie. Zobacz docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "Automatyczne pobieranie kodu przez IMAP przekroczyło limit czasu lub kod został odrzucony. Wklej 6-cyfrowy kod ręcznie."
     },
     "abort": {
       "already_configured": "To auto Geely jest już skonfigurowane.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Użyteczna pojemność baterii (kWh) - 0 oznacza, że Range At Full Charge pozostaje przy oszacowaniu samego auta",
           "exterior_temp_offset": "Korekta temperatury zewnętrznej (°C) - stopnie dodawane do Exterior Temperature, domyślnie 0",
           "zeekr_enc_vin": "Token auta dla nowej platformy (x-vin) - zaawansowane. Zwykle jest wyznaczany automatycznie podczas konfiguracji; wpisz go tylko po to, aby zastąpić wyznaczony token, albo jeśli wersja Twojej aplikacji nie jest jeszcze znana",
-          "beta_features": "Funkcje beta przed wszystkimi innymi (na własne ryzyko)"
+          "beta_features": "Funkcje beta przed wszystkimi innymi (na własne ryzyko)",
+          "imap_entry_id": "Konto IMAP do automatycznego ponownego uwierzytelniania (opcjonalnie)",
+          "imap_reauth_retries": "Liczba automatycznych prób uwierzytelnienia przez IMAP przed ręcznym monitem",
+          "imap_filter": "Słowo kluczowe filtra e-mail IMAP (szukane w nadawcy, temacie lub treści; zostaw puste dla wszystkich wiadomości w folderze)",
+          "imap_otp_regex": "Wyrażenie regularne do wyodrębnienia kodu (zostaw puste dla domyślnego kodu 6-cyfrowego)"
         },
         "data_description": {
           "beta_features": "Dla tych, którzy chcą mieć nowe funkcje wcześniej. Są jeszcze testowane i mogą zawierać błędy i usterki. Dopóki to pole nie jest zaznaczone, nic z nich się nie pojawia."
@@ -121,6 +127,9 @@
           "proximity_phones": "Opcjonalnie. Samochód odblokowuje się, gdy jeden z tych telefonów się zbliża, a blokuje, gdy oddala się ostatni. Wybranie telefonu dodaje przełącznik „Proximity Lock (beta)”, początkowo wyłączony: dopóki go nie włączysz, nic się nie dzieje. Wybierz telefon z aplikacją Home Assistant; aplikacja musi mieć zawsze zezwolenie na dokładną lokalizację. Na Androidzie działa najlepiej, gdy w aplikacji jest włączony tryb wysokiej dokładności. W domu samochód jest tylko blokowany, chyba że włączysz też „Proximity Unlock At Home”. To wciąż wersja beta: czasem może zadziałać z opóźnieniem lub się pomylić, więc upewnij się, że samochód jest zablokowany."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Nieprawidłowe wyrażenie regularne."
     }
   },
   "selector": {

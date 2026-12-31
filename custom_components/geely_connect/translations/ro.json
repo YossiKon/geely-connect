@@ -16,7 +16,8 @@
           "email": "E-mail",
           "country_code": "Țară",
           "pressure_unit": "Unitate de măsură a presiunii în anvelope",
-          "poll_mode": "Mod de actualizare a datelor"
+          "poll_mode": "Mod de actualizare a datelor",
+          "imap_entry_id": "Cont IMAP pentru preluarea automată a codului (opțional)"
         },
         "data_description": {
           "country_code": "Țara dumneavoastră nu este în listă? Alegeți „Regatul Unit” (GB): cu serverul Geely existent, regiunea mașinii înseși se află la conectare.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Conectarea a reușit, dar nu s-a găsit nicio mașină în acest cont. Deschideți noua aplicație Geely pe telefon și asigurați-vă că mașina este asociată acolo cu contul dumneavoastră, apoi încercați din nou.",
       "not_on_this_backend": "Codul a fost acceptat, dar mașina dumneavoastră nu se află în lista serverului Geely existent. Închideți acest formular și începeți din nou. Dacă noua aplicație Geely vă arată mașina, alegeți de această dată „Platforma noii aplicații Geely EM”. Dacă nu o arată, asociați-o mai întâi cu contul dumneavoastră în acea aplicație.",
       "unknown": "Ceva nu a mers bine. Verificați jurnalele.",
-      "eu_app_keys_required": "Cheile aplicației europene lipsesc sau nu sunt valide. Puneți propriul fișier geely_eu_app_keys.json în directorul de configurare al Home Assistant, apoi încercați din nou. Consultați docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Cheile aplicației europene lipsesc sau nu sunt valide. Puneți propriul fișier geely_eu_app_keys.json în directorul de configurare al Home Assistant, apoi încercați din nou. Consultați docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "Preluarea automată a codului prin IMAP a expirat sau codul a fost respins. Lipește codul din 6 cifre manual."
     },
     "abort": {
       "already_configured": "Această mașină Geely este deja configurată.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Capacitatea utilizabilă a bateriei (kWh) - cu 0, Range At Full Charge rămâne la estimarea proprie a mașinii",
           "exterior_temp_offset": "Corecția temperaturii exterioare (°C) - grade adăugate la Exterior Temperature, implicit 0",
           "zeekr_enc_vin": "Tokenul mașinii pentru noua platformă (x-vin) - avansat. De obicei este generat automat la configurare; completați câmpul numai pentru a-l înlocui sau dacă versiunea aplicației dumneavoastră nu este încă cunoscută",
-          "beta_features": "Funcții beta înaintea tuturor (pe propriul risc)"
+          "beta_features": "Funcții beta înaintea tuturor (pe propriul risc)",
+          "imap_entry_id": "Cont IMAP pentru reautentificare automată (opțional)",
+          "imap_reauth_retries": "Încercări automate de reautentificare IMAP înainte de solicitarea manuală",
+          "imap_filter": "Cuvânt cheie pentru filtrul IMAP (căutat în expeditor, subiect sau corp; lasă gol pentru toate mesajele din folder)",
+          "imap_otp_regex": "Expresie regulată pentru extragerea codului (lasă gol pentru codul implicit din 6 cifre)"
         },
         "data_description": {
           "beta_features": "Pentru cei care vor noile funcții mai devreme. Sunt încă în teste și pot avea erori și defecțiuni. Cât timp această casetă nu este bifată, nu apare nimic din ele."
@@ -121,6 +127,9 @@
           "proximity_phones": "Opțional. Mașina se descuie când unul dintre aceste telefoane se apropie și se încuie când ultimul se îndepărtează. Alegerea unui telefon adaugă comutatorul „Proximity Lock (beta)”, inițial oprit: nu se întâmplă nimic până nu îl porniți. Alegeți un telefon cu aplicația Home Assistant; aplicația trebuie să aibă întotdeauna permisiunea pentru locația exactă. Pe Android funcționează cel mai bine cu modul de precizie ridicată al aplicației pornit. Acasă mașina doar se încuie, cu excepția cazului în care porniți și „Proximity Unlock At Home”. Funcția este încă în beta: uneori poate întârzia sau greși, așa că verificați dacă mașina este încuiată."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Expresie regulată nevalidă."
     }
   },
   "selector": {

@@ -16,7 +16,8 @@
           "email": "E-mail",
           "country_code": "Land",
           "pressure_unit": "Eenheid voor bandenspanning",
-          "poll_mode": "Modus voor het ophalen van gegevens"
+          "poll_mode": "Modus voor het ophalen van gegevens",
+          "imap_entry_id": "IMAP-account voor automatisch ophalen van code (optioneel)"
         },
         "data_description": {
           "country_code": "Staat je land niet in de lijst? Kies “Verenigd Koninkrijk” (GB): bij de bestaande Geely-backend wordt de regio van de auto zelf bij het inloggen bepaald.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Het inloggen is gelukt, maar er zijn geen auto’s gevonden in dit account. Open de nieuwe Geely-app op je telefoon, zorg dat je auto daar is gekoppeld en probeer het daarna opnieuw.",
       "not_on_this_backend": "De code is geaccepteerd, maar je auto staat niet in de lijst van de bestaande Geely-backend. Sluit dit formulier en begin opnieuw. Als de nieuwe Geely-app je auto toont, kies dan deze keer “Platform van de nieuwe Geely EM-app”. Zo niet, koppel de auto dan eerst in die app aan je account.",
       "unknown": "Er is iets misgegaan. Controleer de logboeken.",
-      "eu_app_keys_required": "De sleutels van de Europese app ontbreken of zijn ongeldig. Zet je eigen bestand geely_eu_app_keys.json in de configuratiemap van Home Assistant en probeer het daarna opnieuw. Zie docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "De sleutels van de Europese app ontbreken of zijn ongeldig. Zet je eigen bestand geely_eu_app_keys.json in de configuratiemap van Home Assistant en probeer het daarna opnieuw. Zie docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "Het automatisch ophalen van de code via IMAP is verlopen of de code is geweigerd. Plak de 6-cijferige code handmatig."
     },
     "abort": {
       "already_configured": "Deze Geely is al geconfigureerd.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Bruikbare accucapaciteit (kWh) - bij 0 blijft Range At Full Charge de eigen schatting van de auto gebruiken",
           "exterior_temp_offset": "Correctie van de buitentemperatuur (°C) - aantal graden dat bij Exterior Temperature wordt opgeteld, standaard 0",
           "zeekr_enc_vin": "Voertuigtoken voor het nieuwe platform (x-vin) - geavanceerd. Wordt meestal automatisch afgeleid tijdens de configuratie; vul dit alleen in om het te vervangen, of als de versie van je Geely-app nog niet bekend is",
-          "beta_features": "Bètafuncties, eerder dan iedereen (op eigen risico)"
+          "beta_features": "Bètafuncties, eerder dan iedereen (op eigen risico)",
+          "imap_entry_id": "IMAP-account voor automatisch opnieuw aanmelden (optioneel)",
+          "imap_reauth_retries": "Automatische IMAP-pogingen voordat handmatig om de code wordt gevraagd",
+          "imap_filter": "IMAP-e-mailfilterwoord (gezocht in afzender, onderwerp of tekst; laat leeg voor alle berichten in de map)",
+          "imap_otp_regex": "Regex om de code te extraheren (laat leeg voor de standaard 6-cijferige code)"
         },
         "data_description": {
           "beta_features": "Voor wie nieuwe functies vroeg wil hebben. Ze worden nog getest en kunnen fouten en storingen hebben. Zolang dit vakje niet is aangevinkt, is er niets van te zien."
@@ -121,6 +127,9 @@
           "proximity_phones": "Optioneel. De auto wordt ontgrendeld als een van deze telefoons dichterbij komt en vergrendeld als de laatste weggaat. Als je een telefoon kiest, komt de schakelaar “Proximity Lock (beta)” erbij, die eerst uit staat: er gebeurt niets totdat je hem aanzet. Kies een telefoon met de Home Assistant-app; de app moet altijd toegang hebben tot de precieze locatie. Op Android werkt het het best als de modus voor hoge nauwkeurigheid in de app aanstaat. Thuis wordt de auto alleen vergrendeld, tenzij je ook “Proximity Unlock At Home” aanzet. Het is nog een bèta: af en toe kan het te laat zijn of misgaan, dus controleer of de auto vergrendeld is."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Ongeldige reguliere expressie."
     }
   },
   "selector": {

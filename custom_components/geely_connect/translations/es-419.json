@@ -16,7 +16,8 @@
           "email": "Correo electrónico",
           "country_code": "País",
           "pressure_unit": "Unidad de presión de los neumáticos",
-          "poll_mode": "Modo de actualización de datos"
+          "poll_mode": "Modo de actualización de datos",
+          "imap_entry_id": "Cuenta IMAP para obtener el código automáticamente (opcional)"
         },
         "data_description": {
           "country_code": "¿Tu país no está en la lista? Elige «Reino Unido» (GB): con el backend existente de Geely, la región del propio vehículo se obtiene al iniciar sesión.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Se inició sesión correctamente, pero no se encontró ningún vehículo en esta cuenta. Abre la nueva aplicación de Geely en tu teléfono, asegúrate de que tu vehículo esté vinculado allí y vuelve a intentarlo.",
       "not_on_this_backend": "El código se ha aceptado, pero tu vehículo no está en la lista del backend existente de Geely. Cierra este formulario y empieza de nuevo. Si la nueva aplicación de Geely muestra tu vehículo, elige esta vez «Plataforma de la nueva aplicación Geely EM». Si no lo muestra, vincúlalo primero a tu cuenta en esa aplicación.",
       "unknown": "Algo salió mal. Consulta los registros.",
-      "eu_app_keys_required": "Las claves de la aplicación europea faltan o no son válidas. Coloca tu propio archivo geely_eu_app_keys.json en el directorio de configuración de Home Assistant y vuelve a intentarlo. Consulta docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Las claves de la aplicación europea faltan o no son válidas. Coloca tu propio archivo geely_eu_app_keys.json en el directorio de configuración de Home Assistant y vuelve a intentarlo. Consulta docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "Se agotó el tiempo de espera al obtener el código por IMAP o el código fue rechazado. Pega el código de 6 dígitos manualmente."
     },
     "abort": {
       "already_configured": "Este vehículo Geely ya está configurado.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Capacidad útil de la batería (kWh) - con 0, Range At Full Charge sigue usando la estimación del propio vehículo",
           "exterior_temp_offset": "Ajuste de la temperatura exterior (°C) - grados que se suman a Exterior Temperature, 0 de forma predeterminada",
           "zeekr_enc_vin": "Token del vehículo para la nueva plataforma (x-vin) - avanzado. Normalmente se obtiene de forma automática durante la configuración; rellena este campo solo para reemplazarlo, o si la versión de tu aplicación de Geely aún no se conoce",
-          "beta_features": "Funciones beta antes que nadie (bajo tu propia responsabilidad)"
+          "beta_features": "Funciones beta antes que nadie (bajo tu propia responsabilidad)",
+          "imap_entry_id": "Cuenta IMAP para la reautenticación automática (opcional)",
+          "imap_reauth_retries": "Intentos automáticos de reautenticación por IMAP antes de pedirlo manualmente",
+          "imap_filter": "Palabra clave de filtro IMAP (se busca en remitente, asunto o cuerpo; déjalo vacío para aceptar todos los mensajes de la carpeta)",
+          "imap_otp_regex": "Expresión regular para extraer el código (déjalo vacío para el código de 6 dígitos por defecto)"
         },
         "data_description": {
           "beta_features": "Para quien quiera las funciones nuevas cuanto antes. Todavía se están probando y pueden tener errores y fallos. Mientras esta casilla no esté marcada, no aparece nada de ellas."
@@ -121,6 +127,9 @@
           "proximity_phones": "Opcional. El coche se desbloquea cuando se acerca uno de estos teléfonos y se bloquea cuando se aleja el último. Al elegir un teléfono se añade el interruptor «Proximity Lock (beta)», que empieza apagado: no ocurre nada hasta que lo enciendas. Elige un teléfono con la aplicación de Home Assistant; la aplicación debe tener siempre permiso para la ubicación precisa. En Android funciona mejor con el modo de alta precisión de la aplicación activado. En casa el coche solo se bloquea, salvo que actives también «Proximity Unlock At Home». Esta función todavía es beta: alguna vez puede llegar tarde o equivocarse, así que asegúrate de que el coche esté bloqueado."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Expresión regular no válida."
     }
   },
   "selector": {

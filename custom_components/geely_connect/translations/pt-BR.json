@@ -16,7 +16,8 @@
           "email": "E-mail",
           "country_code": "País",
           "pressure_unit": "Unidade de pressão dos pneus",
-          "poll_mode": "Modo de atualização (Polling)"
+          "poll_mode": "Modo de atualização (Polling)",
+          "imap_entry_id": "Conta IMAP para obtenção automática do código (opcional)"
         },
         "data_description": {
           "country_code": "Seu país não está na lista? Escolha \"Reino Unido\" (GB): na plataforma existente da Geely, a região do próprio carro é obtida no login.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Login efetuado com sucesso, mas nenhum veículo foi encontrado nesta conta. Abra o novo aplicativo da Geely no seu celular e certifique-se de que seu veículo está vinculado, depois tente novamente.",
       "not_on_this_backend": "O código foi aceito, mas o seu veículo não está na lista da plataforma existente da Geely. Feche este formulário e comece de novo. Se o veículo aparece no novo aplicativo da Geely, escolha desta vez \"Plataforma do novo aplicativo Geely EM\". Se não aparece, primeiro vincule-o à sua conta nesse aplicativo.",
       "unknown": "Algo deu errado. Verifique os logs.",
-      "eu_app_keys_required": "As chaves do aplicativo europeu estão ausentes ou inválidas. Coloque seu próprio arquivo geely_eu_app_keys.json no diretório de configuração do Home Assistant e tente novamente. Consulte docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "As chaves do aplicativo europeu estão ausentes ou inválidas. Coloque seu próprio arquivo geely_eu_app_keys.json no diretório de configuração do Home Assistant e tente novamente. Consulte docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "A obtenção automática do código via IMAP expirou ou o código foi recusado. Cole o código de 6 dígitos manualmente."
     },
     "abort": {
       "already_configured": "Este veículo da Geely já está configurado.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Capacidade útil da bateria (kWh) - 0 mantém Range At Full Charge na estimativa do próprio carro",
           "exterior_temp_offset": "Ajuste da temperatura externa (°C) - graus somados a Exterior Temperature, 0 por padrão",
           "zeekr_enc_vin": "Token do veículo para a nova plataforma (x-vin) - avançado. Geralmente derivado automaticamente na configuração; defina isso apenas para substituí-lo ou se a versão (build) do seu aplicativo ainda não for suportada",
-          "beta_features": "Recursos beta antes de todo mundo (por sua conta e risco)"
+          "beta_features": "Recursos beta antes de todo mundo (por sua conta e risco)",
+          "imap_entry_id": "Conta IMAP para reautenticação automática (opcional)",
+          "imap_reauth_retries": "Tentativas automáticas de reautenticação via IMAP antes de solicitar manualmente",
+          "imap_filter": "Palavra-chave de filtro de e-mail IMAP (buscada no remetente, assunto ou corpo; deixe em branco para todas as mensagens)",
+          "imap_otp_regex": "Expressão regular para extrair o código (deixe em branco para o padrão de 6 dígitos)"
         },
         "data_description": {
           "beta_features": "Para quem quer os novos recursos mais cedo. Eles ainda estão em teste e podem ter erros e falhas. Enquanto esta caixa não estiver marcada, nada deles aparece."
@@ -121,6 +127,9 @@
           "proximity_phones": "Opcional. O carro destrava quando um destes telefones se aproxima e trava quando o último se afasta. Escolher um telefone adiciona o interruptor \"Proximity Lock (beta)\", que começa desligado: nada acontece até você ligá-lo. Escolha um telefone com o aplicativo Home Assistant; o aplicativo precisa ter sempre permissão para a localização precisa. No Android, funciona melhor com o modo de alta precisão do aplicativo ativado. Em casa o carro só é travado, a menos que você também ligue \"Proximity Unlock At Home\". Ainda é uma versão beta: de vez em quando pode atrasar ou errar, então confira se o carro está travado."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Expressão regular inválida."
     }
   },
   "selector": {

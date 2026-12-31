@@ -310,12 +310,14 @@ _A_REPORT_MAY_SHOW = {
     "pressure_unit", "poll_mode", "full_exposure",
     "battery_capacity_kwh", "exterior_temp_offset",
     "beta_features", "proximity_since",       # a yes, and when it was
+    "imap_entry_id", "imap_reauth_retries", "imap_otp_regex",
 }
 _A_REPORT_MUST_HIDE = {
     "email", "user_id", "vin", "device_id", "device_idfa", "device_idfv",
     "cert_path", "key_path", "legacy_cert_paths", "cidpsso_token",
     "zeekr_access_token", "zeekr_refresh_token", "zeekr_hf_token",
     "zeekr_password", "zeekr_enc_vin", "proximity_phones", "proximity_bluetooth",
+    "imap_filter",            # may contain a sender email address
 }
 # The report's literal list also drops coordinates, which redact() has never
 # masked; they are left out of the comparison between the two.

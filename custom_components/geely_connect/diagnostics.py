@@ -78,6 +78,8 @@ _REDACT = {
     "app_id", "app_secret",
     # The phones Proximity Lock goes by: their names are people's, as a rule.
     "proximity_phones", "proximity_bluetooth",
+    # An owner's IMAP filter keyword, which may hold a sender email address.
+    "imap_filter",
 }
 
 

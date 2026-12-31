@@ -16,7 +16,8 @@
           "email": "E-Mail",
           "country_code": "Land",
           "pressure_unit": "Maßeinheit für den Reifendruck",
-          "poll_mode": "Abfragemodus"
+          "poll_mode": "Abfragemodus",
+          "imap_entry_id": "IMAP-Konto für automatischen Code-Abruf (optional)"
         },
         "data_description": {
           "country_code": "Dein Land steht nicht in der Liste? Wähle „Vereinigtes Königreich“ (GB): Beim bestehenden Geely-Backend ergibt sich die Region des Autos selbst aus der Anmeldung.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Die Anmeldung war erfolgreich, aber in diesem Konto wurden keine Fahrzeuge gefunden. Öffne die neue Geely-App auf deinem Smartphone, vergewissere dich, dass dein Fahrzeug dort verknüpft ist, und versuche es dann erneut.",
       "not_on_this_backend": "Der Code wurde akzeptiert, aber dein Fahrzeug steht nicht in der Liste des bestehenden Geely-Backends. Schließe dieses Formular und beginne von vorn. Wenn die neue Geely-App dein Fahrzeug anzeigt, wähle dieses Mal „Plattform der neuen Geely EM-App“. Wenn nicht, verknüpfe es zuerst in dieser App mit deinem Konto.",
       "unknown": "Etwas ist schiefgelaufen. Überprüfe die Protokolle.",
-      "eu_app_keys_required": "Die Schlüssel der europäischen App fehlen oder sind ungültig. Lege deine eigene Datei geely_eu_app_keys.json im Konfigurationsverzeichnis von Home Assistant ab und versuche es dann erneut. Siehe docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Die Schlüssel der europäischen App fehlen oder sind ungültig. Lege deine eigene Datei geely_eu_app_keys.json im Konfigurationsverzeichnis von Home Assistant ab und versuche es dann erneut. Siehe docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "Der automatische Code-Abruf über IMAP ist abgelaufen oder der Code wurde abgelehnt. Füge den 6-stelligen Code manuell ein."
     },
     "abort": {
       "already_configured": "Dieses Geely-Fahrzeug ist bereits eingerichtet.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Nutzbare Batteriekapazität (kWh) - bei 0 beruht Range At Full Charge weiterhin auf der eigenen Schätzung des Autos",
           "exterior_temp_offset": "Korrektur der Außentemperatur (°C) - Grad, die zu Exterior Temperature addiert werden, standardmäßig 0",
           "zeekr_enc_vin": "Fahrzeug-Token für die neue Plattform (x-vin) - erweiterte Einstellung. Wird normalerweise bei der Einrichtung automatisch ermittelt; trage es hier nur ein, um es zu überschreiben, oder wenn die Version deiner Geely-App noch nicht bekannt ist",
-          "beta_features": "Beta-Funktionen vor allen anderen (auf eigenes Risiko)"
+          "beta_features": "Beta-Funktionen vor allen anderen (auf eigenes Risiko)",
+          "imap_entry_id": "IMAP-Konto für automatische erneute Anmeldung (optional)",
+          "imap_reauth_retries": "Automatische IMAP-Wiederholungsversuche vor manueller Aufforderung",
+          "imap_filter": "IMAP-E-Mail-Filterbegriff (sucht in Absender, Betreff oder Text; leer lassen für alle Nachrichten im Ordner)",
+          "imap_otp_regex": "Regex zum Extrahieren des Codes (leer lassen für den standardmäßigen 6-stelligen Code)"
         },
         "data_description": {
           "beta_features": "Für alle, die neue Funktionen früh haben möchten. Sie werden noch getestet und können Fehler und Störungen haben. Solange dieses Kästchen nicht angekreuzt ist, ist nichts davon da."
@@ -121,6 +127,9 @@
           "proximity_phones": "Optional. Das Auto wird entriegelt, wenn eines dieser Telefone näher kommt, und verriegelt, wenn sich das letzte entfernt. Wenn du ein Telefon auswählst, kommt der Schalter „Proximity Lock (beta)“ hinzu, der zunächst aus ist: Solange du ihn nicht einschaltest, passiert nichts. Wähle ein Telefon mit der Home-Assistant-App; die App braucht jederzeit Zugriff auf den genauen Standort. Unter Android funktioniert es am besten, wenn in der App der Modus für hohe Genauigkeit eingeschaltet ist. Zu Hause wird das Auto nur verriegelt, außer du schaltest auch „Proximity Unlock At Home“ ein. Die Funktion ist noch in der Beta-Phase: Sie kann ab und zu zu spät kommen oder danebenliegen. Vergewissere dich also bitte, dass das Auto verriegelt ist."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Ungültiger regulärer Ausdruck."
     }
   },
   "selector": {

@@ -16,7 +16,8 @@
           "email": "E-mail",
           "country_code": "Zemlja",
           "pressure_unit": "Jedinica tlaka u gumama",
-          "poll_mode": "Način osvježavanja podataka"
+          "poll_mode": "Način osvježavanja podataka",
+          "imap_entry_id": "IMAP račun za automatsko dohvaćanje koda (neobavezno)"
         },
         "data_description": {
           "country_code": "Vaše zemlje nema na popisu? Odaberite „Ujedinjeno Kraljevstvo” (GB): na postojećoj platformi Geely regija samog vozila dobiva se pri prijavi.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Prijava je uspjela, ali na ovom računu nije pronađeno nijedno vozilo. Otvorite novu aplikaciju Geely na telefonu i uvjerite se da je vaše vozilo u njoj povezano, a zatim pokušajte ponovno.",
       "not_on_this_backend": "Kôd je prihvaćen, ali vašeg vozila nema na popisu postojeće platforme Geely. Zatvorite ovaj obrazac i počnite ispočetka. Ako nova aplikacija Geely prikazuje vaše vozilo, ovaj put odaberite „Platforma nove aplikacije Geely EM”. Ako ga ne prikazuje, najprije u toj aplikaciji povežite vozilo sa svojim računom.",
       "unknown": "Nešto je pošlo po krivu. Provjerite dnevnike.",
-      "eu_app_keys_required": "Ključevi europske aplikacije nedostaju ili nisu valjani. Stavite vlastitu datoteku geely_eu_app_keys.json u konfiguracijski direktorij sustava Home Assistant, a zatim pokušajte ponovno. Pogledajte docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Ključevi europske aplikacije nedostaju ili nisu valjani. Stavite vlastitu datoteku geely_eu_app_keys.json u konfiguracijski direktorij sustava Home Assistant, a zatim pokušajte ponovno. Pogledajte docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "Automatsko dohvaćanje koda putem IMAP-a je isteklo ili je kod odbijen. Zalijepite 6-znamenkasti kod ručno."
     },
     "abort": {
       "already_configured": "Ovo vozilo Geely već je konfigurirano.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Iskoristivi kapacitet baterije (kWh) - 0 znači da Range At Full Charge ostaje na procjeni samog vozila",
           "exterior_temp_offset": "Korekcija vanjske temperature (°C) - stupnjevi koji se dodaju na Exterior Temperature, zadano 0",
           "zeekr_enc_vin": "Token vozila za novu platformu (x-vin) - napredno. Obično se automatski određuje pri postavljanju; unesite ga samo ako želite zamijeniti automatski određen token ili ako verzija vaše aplikacije još nije poznata",
-          "beta_features": "Beta značajke prije svih ostalih (na vlastitu odgovornost)"
+          "beta_features": "Beta značajke prije svih ostalih (na vlastitu odgovornost)",
+          "imap_entry_id": "IMAP račun za automatsku ponovnu provjeru autentičnosti (neobavezno)",
+          "imap_reauth_retries": "Broj automatskih IMAP pokušaja ponovne prijave prije ručnog upita",
+          "imap_filter": "Ključna riječ filtra IMAP e-pošte (traži se u pošiljatelju, predmetu ili tekstu; ostavite prazno za sve poruke u mapi)",
+          "imap_otp_regex": "Regularni izraz za izdvajanje koda (ostavite prazno za zadani 6-znamenkasti kod)"
         },
         "data_description": {
           "beta_features": "Za one koji nove značajke žele ranije. Još se testiraju i mogu imati pogreške i kvarove. Dok ovaj okvir nije označen, ništa od njih se ne prikazuje."
@@ -121,6 +127,9 @@
           "proximity_phones": "Neobavezno. Automobil se otključava kada se jedan od ovih telefona približi, a zaključava kada se posljednji udalji. Odabirom telefona dodaje se prekidač „Proximity Lock (beta)”, koji je na početku isključen: ništa se ne događa dok ga ne uključite. Odaberite telefon s aplikacijom Home Assistant; aplikacija mora uvijek imati dopuštenje za preciznu lokaciju. Na Androidu najbolje radi kada je u aplikaciji uključen način rada visoke preciznosti. Kod kuće se automobil samo zaključava, osim ako ne uključite i „Proximity Unlock At Home”. Funkcija je još u beta fazi: ponekad može zakasniti ili pogriješiti, zato provjerite je li automobil zaključan."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Nevažeći regularni izraz."
     }
   },
   "selector": {

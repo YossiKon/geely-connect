@@ -16,7 +16,8 @@
           "email": "Email",
           "country_code": "Country",
           "pressure_unit": "Tire pressure unit",
-          "poll_mode": "Polling mode"
+          "poll_mode": "Polling mode",
+          "imap_entry_id": "IMAP account for automatic code retrieval (optional)"
         },
         "data_description": {
           "country_code": "Not on the list? Pick United Kingdom (GB): with the existing Geely backend the car's own region comes with the sign-in.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Login succeeded but no vehicles were found on this account. Open the new Geely app on your phone and make sure your vehicle is linked there, then try again.",
       "not_on_this_backend": "The code was accepted, but your vehicle is not in the existing Geely backend's list. Close this form and start again. If the new Geely app shows your vehicle, pick \"New Geely EM app platform\" this time. If it does not, link it to your account in that app first.",
       "unknown": "Something went wrong. Check the logs.",
-      "eu_app_keys_required": "European app keys are missing or invalid. Put your own geely_eu_app_keys.json in the Home Assistant configuration directory, then try again. See docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "European app keys are missing or invalid. Put your own geely_eu_app_keys.json in the Home Assistant configuration directory, then try again. See docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "Automatic code retrieval via IMAP timed out or the code was rejected. Paste the 6-digit code manually."
     },
     "abort": {
       "already_configured": "This Geely vehicle is already set up.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Usable battery capacity (kWh) - 0 keeps Range At Full Charge on the car's own estimate",
           "exterior_temp_offset": "Exterior temperature offset (°C) - degrees added to Exterior Temperature, 0 by default",
           "zeekr_enc_vin": "Vehicle token for the new platform (x-vin) - advanced. Usually derived automatically at setup; set this only to override it, or if your app build is not yet known",
-          "beta_features": "Beta features, before everybody else (at your own risk)"
+          "beta_features": "Beta features, before everybody else (at your own risk)",
+          "imap_entry_id": "IMAP account for automatic re-authentication (optional)",
+          "imap_reauth_retries": "Automatic IMAP re-authentication retries before prompting manually",
+          "imap_filter": "IMAP email filter keyword (matched against sender, subject or body; leave blank to match all messages in the IMAP folder)",
+          "imap_otp_regex": "OTP extraction regex (leave blank for default 6-digit code)"
         },
         "data_description": {
           "beta_features": "For those who want new features early. They are still being tested and can have errors and faults. While this box is not ticked, nothing of them is there."
@@ -121,6 +127,9 @@
           "proximity_phones": "Optional. The car unlocks as one of these phones comes near and locks as the last one leaves. Choosing a phone adds the “Proximity Lock (beta)” switch, which starts off: nothing happens until you turn it on. Choose a phone with the Home Assistant app; the app needs permission for its precise location at all times. On Android it works best with the app's high accuracy mode on. At home the car is only locked, unless you also turn on “Proximity Unlock At Home”. This is still a beta: now and then it can be late or get it wrong, so please make sure the car is locked."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Invalid regular expression."
     }
   },
   "selector": {
