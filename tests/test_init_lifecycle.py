@@ -736,6 +736,26 @@ def test_a_session_renewed_outside_a_poll_is_kept_too():
 _KEPT = {"access_token": "jwt-1", "refresh_token": "rt-1", "session_user_id": "uid-1"}
 
 
+def test_what_is_set_during_a_setup_is_applied_once_it_is_through():
+    """There is no listener for it yet, and the first read can take a while with a
+    server that is slow: the old polling mode stayed until the next reload, and so
+    would a beta feature that was unticked because the car does not answer."""
+    for change in (None, {"poll_mode": "manual"}):
+        m, hass, entry = _mod(), _Hass(), _entry()
+        hass.config_entries.async_schedule_reload = hass.config_entries.reloaded.append
+
+        def tweak(api):
+            read = api.vehicle_status
+
+            def status():
+                if change:
+                    entry.options = types.MappingProxyType(change)
+                return read()
+            api.vehicle_status = status
+        ok, *_ = _setup(m, hass=hass, entry=entry, api_tweak=tweak)
+        assert ok is True and hass.config_entries.reloaded == (["e1"] if change else []), change
+
+
 def test_commands_wait_for_each_other_only_where_the_owner_asked_for_it():
     m = _mod()
     for options, asked in (({}, False), ({"beta_features": True}, False), ({"commands_in_turn": True}, False),

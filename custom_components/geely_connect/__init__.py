@@ -695,6 +695,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _refresh_device_name(hass, entry)
     _keep_phones_by_id(hass, entry)
     _forget_session(hass, entry)
+    began_with = dict(entry.options)
 
     d = entry.data
     series_code = (
@@ -1448,6 +1449,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Reload when the options flow changes the polling mode / pressure unit /
     # language, so the new choice takes effect without a restart.
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    if dict(entry.options) != began_with:
+        # Set while this setup was under way, before there was a listener for it.
+        hass.config_entries.async_schedule_reload(entry.entry_id)
     # A session kept while the platforms were set up marked its write for a
     # listener that was not there yet: the owner's next change would be skipped.
     hass.data[DOMAIN][entry.entry_id].pop("_skip_reload_once", None)
