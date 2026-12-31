@@ -516,14 +516,90 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._cidpsso_token, self._user_id, self._spent_code = token, user_id, code
         return {}
 
-    async def async_step_code(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        if user_input is None and time.monotonic() >= self._code_until:
+    async def _after_legacy_login(
+        self, *, held: bool
+    ) -> tuple[FlowResult | None, dict[str, str]]:
+        """Discover vehicles after legacy login and complete or return errors."""
+        # Fetch vehicles, drop ones already configured. Only keep
+        # entries whose VIN passes strict validation (SECURITY:
+        # the VIN reaches the filesystem and the raw request line).
+        try:
+            all_v_raw = await self.hass.async_add_executor_job(
+                lambda: geely_api.list_vehicles(
+                    self._cidpsso_token, self._user_id,
+                    self._country_code,
+                    idfa=self._idfa, idfv=self._idfv,
+                    empty_level=logging.WARNING,
+                )
+            )
+            all_v = [v for v in (all_v_raw or []) if _valid_vin(v.get("vin"))]
+            self._vins = [v["vin"] for v in all_v]
+            # Counts, not records (VIN). Before this the empty
+            # case set its error with no log at all, so an
+            # owner with DEBUG on had nothing to go on (#32).
+            _LOGGER.debug(
+                "vehicle discovery: %d record(s) returned, "
+                "%d with a valid VIN",
+                len(all_v_raw or []), len(all_v))
+            if all_v_raw and not all_v:
+                _LOGGER.error("all vehicles had malformed VINs; aborting")
+        except geely_api.GeelyAuthError as e:
+            # A session held since an earlier submit has run out, and
+            # the code has to be sent again. One opened a moment ago
+            # has not: its account may be one that moved (below).
+            quote_failure(_LOGGER, self, e, "list_vehicles")
+            self._spent_code = None
+            return None, {"base": "no_answer" if held else "not_on_this_backend"}
+        except Exception as e:  # noqa: BLE001 - logged, shown as a key
+            quote_failure(_LOGGER, self, e, "list_vehicles")
+            return None, {"base": "no_answer"}
+
+        # A garage without the car can be an account that moved to
+        # the new Geely app: it signs in here still, and its car
+        # is on the other backend (#53, #112). The form says which
+        # platform to pick then.
+        #
+        # Reauth: update THIS entry's token, don't filter
+        # the entry's own VIN out (otherwise we'd see
+        # "all_configured" and the token never refreshes).
+        if all_v_raw and not all_v:
+            return None, {"base": "unknown"}       # said in the log above
+        if self._reauth_entry is not None:
+            target_vin = self._reauth_entry.data.get(CONF_VIN)
+            matching = next(
+                (v for v in all_v if v.get("vin") == target_vin),
+                None,
+            )
+            if matching is None:
+                return None, {"base": "not_on_this_backend"}
+            return await self._finish_with_vehicle(matching), {}
+
+        existing = _already_configured_vins(self.hass)
+        self._vehicles = [
+            v for v in all_v
+            if v.get("vin") and v.get("vin") not in existing
+        ]
+        if not self._vehicles and not all_v:
+            return None, {"base": "not_on_this_backend"}
+        if not self._vehicles:
+            return self.async_abort(reason="all_configured"), {}
+        if len(self._vehicles) == 1:
+            return await self._finish_with_vehicle(self._vehicles[0]), {}
+        return await self.async_step_pick_vehicle(), {}
+
+    async def async_step_code(
+        self,
+        user_input: dict[str, Any] | None = None,
+        *,
+        code_errors: dict[str, str] | None = None,
+    ) -> FlowResult:
+        if user_input is None and not code_errors and time.monotonic() >= self._code_until:
             # Home Assistant keeps a re-authentication when its form is
             # closed, and opens it again at the step it stood at. The code
             # was refused, or is old, or its form said to pick the other
             # platform: this step has no way to another code, nor to that.
             return await self.async_step_legacy()
-        errors: dict[str, str] = {}
+        errors: dict[str, str] = dict(code_errors or {})
         if user_input is not None:
             code = _plain_code(user_input["code"])
             # A code opens one session. Where the sign-in went through and
@@ -533,79 +609,15 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if not held:
                 errors = await self._sign_in(code)
             if not errors:
-                # Fetch vehicles, drop ones already configured. Only keep
-                # entries whose VIN passes strict validation (SECURITY:
-                # the VIN reaches the filesystem and the raw request line).
-                try:
-                    all_v_raw = await self.hass.async_add_executor_job(
-                        lambda: geely_api.list_vehicles(
-                            self._cidpsso_token, self._user_id,
-                            self._country_code,
-                            idfa=self._idfa, idfv=self._idfv,
-                            empty_level=logging.WARNING,
-                        )
-                    )
-                    all_v = [v for v in (all_v_raw or []) if _valid_vin(v.get("vin"))]
-                    self._vins = [v["vin"] for v in all_v]
-                    # Counts, not records (VIN). Before this the empty
-                    # case set its error with no log at all, so an
-                    # owner with DEBUG on had nothing to go on (#32).
-                    _LOGGER.debug(
-                        "vehicle discovery: %d record(s) returned, "
-                        "%d with a valid VIN",
-                        len(all_v_raw or []), len(all_v))
-                    if all_v_raw and not all_v:
-                        _LOGGER.error("all vehicles had malformed VINs; aborting")
-                except geely_api.GeelyAuthError as e:
-                    # A session held since an earlier submit has run out, and
-                    # the code has to be sent again. One opened a moment ago
-                    # has not: its account may be one that moved (below).
-                    quote_failure(_LOGGER, self, e, "list_vehicles")
-                    self._spent_code = None
-                    errors["base"] = "no_answer" if held else "not_on_this_backend"
-                except Exception as e:  # noqa: BLE001 - logged, shown as a key
-                    quote_failure(_LOGGER, self, e, "list_vehicles")
-                    errors["base"] = "no_answer"
-                else:
-                    # A garage without the car can be an account that moved to
-                    # the new Geely app: it signs in here still, and its car
-                    # is on the other backend (#53, #112). The form says which
-                    # platform to pick then.
-                    #
-                    # Reauth: update THIS entry's token, don't filter
-                    # the entry's own VIN out (otherwise we'd see
-                    # "all_configured" and the token never refreshes).
-                    if all_v_raw and not all_v:
-                        errors["base"] = "unknown"       # said in the log above
-                    elif self._reauth_entry is not None:
-                        target_vin = self._reauth_entry.data.get(CONF_VIN)
-                        matching = next(
-                            (v for v in all_v if v.get("vin") == target_vin),
-                            None,
-                        )
-                        if matching is None:
-                            errors["base"] = "not_on_this_backend"
-                        else:
-                            return await self._finish_with_vehicle(matching)
-                    else:
-                        existing = _already_configured_vins(self.hass)
-                        self._vehicles = [
-                            v for v in all_v
-                            if v.get("vin") and v.get("vin") not in existing
-                        ]
-                        if not self._vehicles and not all_v:
-                            errors["base"] = "not_on_this_backend"
-                        elif not self._vehicles:
-                            return self.async_abort(reason="all_configured")
-                        elif len(self._vehicles) == 1:
-                            return await self._finish_with_vehicle(self._vehicles[0])
-                        else:
-                            return await self.async_step_pick_vehicle()
+                res, post_errors = await self._after_legacy_login(held=held)
+                if res is not None:
+                    return res
+                errors = post_errors
 
         # Home Assistant empties the field when a form comes back with an
         # error. A code nobody refused is put back, for the next try.
-        again = code if errors and "code" not in errors else None
-        if errors:
+        again = code if user_input is not None and errors and "code" not in errors else None
+        if errors and not code_errors:
             # Closed now and opened again, the flow starts over - but where
             # the same code is to be submitted once more, which is waited for
             # as a new one is.
