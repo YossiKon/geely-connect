@@ -213,6 +213,14 @@ with HACS → **Geely Connect** → ⋮ → **Update information**, or ⋮ → *
 data** on the HACS main page. Updates arrive as tagged releases: a fix that has
 landed on `main` reaches you with the next release.
 
+### Trying a branch
+
+When you are asked in an issue to try a branch of this repository, there are no
+files to copy: Developer tools → Actions → **Update: Install update**
+(`update.install`), the update entity of Geely Connect as the target, the name of
+the branch as the *Version*, and a restart. The name of a release there, such as
+`v1.72.1`, takes you back. The Marketplace and HACS both do this.
+
 ---
 
 ## 🖥️ Dashboards & cards
