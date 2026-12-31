@@ -1,6 +1,9 @@
 {
   "domain": "geely_connect",
   "name": "Geely Connect",
+  "after_dependencies": [
+    "imap"
+  ],
   "categories": [
     "vehicles_transport.cars_evs"
   ],

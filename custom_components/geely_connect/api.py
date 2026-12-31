@@ -201,6 +201,8 @@ _IDENTIFYING_KEYS: set = {
     # VIN under. A record quoted whole may be another car in the same garage,
     # whose VIN no value pass knows.
     "vehiclevin", "vincode", "tboxvin",
+    # An owner's IMAP filter keyword, which may hold a sender email address.
+    "imapfilter",
 }
 
 
@@ -1606,6 +1608,16 @@ class GeelyApi(CommandTrail):
                 # here than to format None into an Authorization header.
                 raise GeelyAuthError("JWT refresh produced no token")
             return self._jwt
+
+    def adopt_cidpsso_token(self, token: str, user_id: str | None = None) -> None:
+        """Replace the long-lived cidpsso token in place and clear any cached JWT."""
+        with self._jwt_lock:
+            self.cidpsso_token = token
+            if user_id:
+                self.user_id = user_id
+            self._jwt = None
+            self._jwt_uid = None
+            self._jwt_exp = 0
 
     def _headers_with_jwt(self) -> dict:
         return {

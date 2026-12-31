@@ -164,6 +164,23 @@ CONF_PROXIMITY_PHONES = "proximity_phones"
 # The car's name among their Bluetooth devices, where one of them tells.
 CONF_PROXIMITY_BLUETOOTH = "proximity_bluetooth"
 
+# Optional automatic OTP re-authentication via Home Assistant's built-in IMAP
+# integration (legacy backend only). Stores only the HA IMAP config entry id and
+# matching preferences; email credentials live exclusively in the IMAP entry.
+CONF_IMAP_ENTRY_ID       = "imap_entry_id"
+CONF_IMAP_REAUTH_RETRIES = "imap_reauth_retries"
+CONF_IMAP_FILTER         = "imap_filter"
+CONF_IMAP_OTP_REGEX      = "imap_otp_regex"
+
+IMAP_ENTRY_NONE             = ""
+DEFAULT_IMAP_REAUTH_RETRIES = 3
+MIN_IMAP_REAUTH_RETRIES     = 1
+MAX_IMAP_REAUTH_RETRIES     = 10
+DEFAULT_IMAP_FILTER         = "geely"
+DEFAULT_IMAP_OTP_REGEX      = r"(?<!\d)(\d{6})(?!\d)"
+DEFAULT_IMAP_OTP_TIMEOUT    = 120
+DEFAULT_IMAP_RETRY_DELAY    = 15
+
 # Polling profiles. The Geely backend allows one session per account, so each
 # poll briefly logs the phone app out - the mode lets the user trade freshness
 # for fewer interruptions. All values are seconds / cycle-counts.
