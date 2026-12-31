@@ -152,7 +152,7 @@ def test_readme_warmup_documented_units_reach_native_22_celsius():
     async def check(hass):
         config = loader.parse_yaml(snippet)["automation"][0]
         if hass.config.units.temperature_unit == "°F":
-            config["action"][0]["data"]["temperature"] = fahrenheit
+            config["actions"][0]["data"]["temperature"] = fahrenheit
         await _run_temperature_actions(hass, config, 22)
 
     for unit in ("°C", "°F"):

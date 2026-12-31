@@ -13,13 +13,14 @@ It talks directly to Geely's own cloud, the same servers the official app uses,
 and adds a hardened transport, full data exposure, efficient polling and a set
 of dashboard cards on top.
 
-**Tested by owners on** the **Geely EX5** (Europe, Australia and Brazil), the
-**EX2** (Australia on the [new Geely EM
-platform](#the-new-geely-em-zeekr-platform--a-different-experimental-model),
-South Africa, where it is sold as the **E2**, and Colombia) and the **Starray
-PHEV** (Australia). The integration is capability-driven, so other Geely models
-should work too: only the entities your car reports are created, and a car with
-a tank gets the fuel and engine ones on top.
+**Tested by owners on** the **Geely EX5** (Europe, the UAE, Australia and
+Brazil), the **EX2** (Colombia, and Australia on the
+[new Geely EM platform](#the-new-geely-em-zeekr-platform--a-different-experimental-model)),
+which is the **E2** elsewhere (South Africa, and on that platform Germany, Spain
+and, as the E2 Max+, France), the **EX2 Max** (Brazil and Chile) and the
+**Starray PHEV** (Australia). The integration is capability-driven, so other
+Geely models should work too: only the entities your car reports are created, and
+a car with a tank gets the fuel and engine ones on top.
 
 > **What the app cannot do remotely, this cannot either.** Every command goes
 > through the same cloud the official app talks to, so the app is the ceiling.
@@ -54,6 +55,9 @@ a tank gets the fuel and engine ones on top.
 - 🚗 **Cards that know the car** - they stand down while you drive, space
   commands out because the car drops one that arrives while it is busy, and link
   to the car in Google Maps, Waze, Apple Maps or HERE WeGo.
+- 📱 **Your phone as the key (beta)** - [Proximity Lock](#-proximity-lock-beta---a-phone-as-the-key-optional)
+  locks the car as your phone leaves it, and can unlock it as you walk back.
+  Only for those who ask for [beta features](#-beta-features).
 - 🗣️ **Translated** - the setup and the cards in thirty languages; they
   follow Home Assistant's language.
 - 🩺 **A diagnostics report worth reading** - poll health, the last 25 commands
@@ -831,6 +835,8 @@ and nobody gets it without asking for it.
 | `select` Proximity Lock Mode | Unlock and lock, Lock only, or Unlock only |
 | `time` Proximity Lock From, Until | The hours it works between, over midnight too. The same hour in both is all day |
 
+![Proximity Lock and its settings in Home Assistant](docs/images/proximity-lock.png)
+
 - **It locks** when the phone is surely outside the radius, or outside of 20 m if
   the radius is smaller; with several phones, when the last of them has left. While
   a door, the trunk or the hood is open, or the car is still switched on, it waits,
@@ -1122,19 +1128,19 @@ open, any warning, and data age, in one widget.
 ### ✍️ Copy-paste examples
 
 Replace `my_geely_ex5` with your suffix and `notify.mobile_app_xxxx` with your
-phone's notify service.
+phone's notify action.
 
 **Notify when charging finishes**
 ```yaml
 automation:
   - alias: Geely - charging complete
-    trigger:
-      - platform: state
+    triggers:
+      - trigger: state
         entity_id: sensor.my_geely_ex5_charger_connection
         from: "Charging"
         to: "Plugged in"
-    action:
-      - service: notify.mobile_app_xxxx
+    actions:
+      - action: notify.mobile_app_xxxx
         data:
           title: "🔋 Geely"
           message: "Charging done - battery at {{ states('sensor.my_geely_ex5_battery', rounded=True) }}%."
@@ -1148,37 +1154,46 @@ example targets 22°C: keep `22` for Celsius, or change it to `71.6` for Fahrenh
 ```yaml
 automation:
   - alias: Geely - pre-heat before work
-    trigger:
-      - platform: time
+    triggers:
+      - trigger: time
         at: "07:20:00"
-    condition:
+    conditions:
       - condition: time
         weekday: [mon, tue, wed, thu, fri]
       - condition: state
         entity_id: device_tracker.my_geely_ex5_location
         state: home
-    action:
+    actions:
       # One command: setting the temperature also starts the climate. A second
       # one sent straight after it is refused while the car handles the first.
-      - service: climate.set_temperature
+      - action: climate.set_temperature
         target: { entity_id: climate.my_geely_ex5_climate }
         data: { temperature: 22 }
 ```
 
 **Auto-lock when you leave home**
+
+For a car that stays at home unlocked. [Proximity Lock](#-proximity-lock-beta---a-phone-as-the-key-optional)
+goes by your distance from the car instead, wherever it is parked.
+
 ```yaml
 automation:
   - alias: Geely - lock on leaving home
-    trigger:
-      - platform: state
-        entity_id: device_tracker.my_geely_ex5_location
+    triggers:
+      - trigger: state
+        entity_id: person.your_name
         from: home
-    condition:
+    actions:
+      # What was last read can be half an hour old, and you may be driving off.
+      - action: button.press
+        target: { entity_id: button.my_geely_ex5_refresh_data }
+      - condition: state
+        entity_id: sensor.my_geely_ex5_engine_state
+        state: ["Off", "engine-off"]
       - condition: state
         entity_id: lock.my_geely_ex5_doors
         state: unlocked
-    action:
-      - service: lock.lock
+      - action: lock.lock
         target: { entity_id: lock.my_geely_ex5_doors }
 ```
 
@@ -1186,16 +1201,16 @@ automation:
 ```yaml
 automation:
   - alias: Geely - left open
-    trigger:
-      - platform: state
+    triggers:
+      - trigger: state
         entity_id:
           - binary_sensor.my_geely_ex5_door_driver
           - binary_sensor.my_geely_ex5_trunk
           - binary_sensor.my_geely_ex5_hood
         to: "on"
         for: { minutes: 3 }
-    action:
-      - service: notify.mobile_app_xxxx
+    actions:
+      - action: notify.mobile_app_xxxx
         data:
           title: "⚠️ Geely"
           message: "{{ trigger.to_state.attributes.friendly_name }} has been open for 3 minutes."
@@ -1205,12 +1220,12 @@ automation:
 ```yaml
 automation:
   - alias: Geely - low battery
-    trigger:
-      - platform: numeric_state
+    triggers:
+      - trigger: numeric_state
         entity_id: sensor.my_geely_ex5_battery
         below: 20
-    action:
-      - service: notify.mobile_app_xxxx
+    actions:
+      - action: notify.mobile_app_xxxx
         data:
           title: "🔋 Geely"
           message: "Battery low ({{ states('sensor.my_geely_ex5_battery', rounded=True) }}%). Time to charge."
@@ -1429,6 +1444,7 @@ version, your custom components and this integration's manifest. Under `data`:
 |---|---|
 | `polling` | Why the data is as old as it is: poll cycle, how many polls in a row saw nothing change, the interval the adaptive logic settled on, and the last error |
 | `recent_commands` | The last 25 remote commands: what was sent, what came back, and how far apart. **This is what shows a command the car refused because it was still busy**, and `position_asked_s_before` whether the integration itself had just asked it for its position |
+| `proximity` | With a phone chosen for [Proximity Lock](#-proximity-lock-beta---a-phone-as-the-key-optional): how it is set, what was asked for and what came of it, how often the phone speaks, and what it said around the last ten times it came to the car or left it - when, how many metres from it, how exact, how fast, and what was made of that |
 | `logging` | Whether debug logging is actually on |
 | `capabilities` / `capabilities_raw` | The feature flags this trim advertises, and the catalogue exactly as the server sent it - "does this car support X at all, or is it only missing from the integration?" |
 | `capabilities_new_raw` | On a Geely EM entry read through its vehicle token, the new gateway's catalogue rows before translation ([#63](https://github.com/YossiKon/geely-connect/issues/63)) |
@@ -1436,6 +1452,7 @@ version, your custom components and this integration's manifest. Under `data`:
 | `vehicle_token` | On a Geely EM entry: whether a vehicle token is set and in use - never the token itself. `car_refused` is true when the new gateway turned the car away (`079001`) |
 | `status` | The full vehicle payload behind every sensor |
 | `charge_server` | The car's schedule slots, read live when you download |
+| `charge_soc` | What the server says of the charge limit and the discharge floor, read live too, on the EU backend ([#107](https://github.com/YossiKon/geely-connect/issues/107)) |
 | `cards` | Whether the dashboard cards are being served, and from where |
 
 **What is removed:** tokens, certificates, the captcha secret and the mTLS key
@@ -1446,7 +1463,8 @@ that none of it survives (`tests/test_diagnostics.py`, `tests/test_redaction.py`
 
 **What stays, so you know what you are sharing:** which commands you sent and when, your polling mode, your car's
 feature list, its current state (tire pressures, battery level and so on), and
-any charging or comfort schedule times the car holds.
+any charging or comfort schedule times the car holds. With Proximity Lock on,
+also when a phone came to the car or left it, and how far from it that phone was.
 
 ### 2. Turn on debug logging when the timing matters
 
@@ -1506,9 +1524,11 @@ program, not something the request asks for.
 
 ### One session per account
 
-When Home Assistant logs in, the phone app is signed out, and vice versa. If it
-happens, Home Assistant shows a **Reconfigure** prompt: request a fresh code and
-re-authenticate. Tip: run the first setup on a network you trust.
+When Home Assistant signs in, the phone app is signed out, and the other way
+round. Home Assistant signs in again by itself for as long as Geely takes the
+sign-in it has stored. When that is over, it shows a **Reconfigure** prompt:
+request a fresh code and sign in again. Tip: run the first setup on a network you
+trust.
 
 ### Temperature: the car stops reporting when it sleeps
 
@@ -1615,12 +1635,14 @@ Everything built on top of it is original work under MIT (see `LICENSE`):
 - **Multi-region support** - EU, North-American and APAC backends with
   per-vehicle region detection, the UAE with owner-supplied app keys, and a
   clear error for regions with no public credentials
-- **Adaptive polling** - Eco / Normal / Live profiles with idle back-off and
-  quiet hours, which matters because Geely allows one session per account
+- **Adaptive polling** - Super Eco / Eco / Normal / Live profiles with idle
+  back-off and quiet hours, and Manual, which matters because Geely allows one
+  session per account
+- **Proximity Lock** - a phone as the car's key, by its place in Home Assistant
 - **Computed sensors** - efficiency, trip distance and charge-completion time,
   none of which the car reports directly, and range-at-full-charge
 - **Setup and upkeep** - options flow, config-entry migrations, diagnostics,
-  tyre-pressure unit choice, and seven translations
+  tyre-pressure unit choice, and the setup and the cards in thirty languages
 - **Ready-made dashboards** - cards, views, blueprints, automations and
   home-screen widgets
 
