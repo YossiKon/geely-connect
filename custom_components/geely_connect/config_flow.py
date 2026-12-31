@@ -44,6 +44,10 @@ from .const import (
     CONF_BETA_FEATURES,
     CONF_EXTERIOR_TEMP_OFFSET,
     CONF_FULL_EXPOSURE,
+    CONF_IMAP_ENTRY_ID,
+    CONF_IMAP_FILTER,
+    CONF_IMAP_OTP_REGEX,
+    CONF_IMAP_REAUTH_RETRIES,
     CONF_PLATFORM,
     CONF_REGION,
     CONF_ZEEKR_ACCESS_TOKEN,
@@ -53,7 +57,12 @@ from .const import (
     CONF_ZEEKR_PASSWORD,
     CONF_ZEEKR_REFRESH_TOKEN,
     CONF_ZEEKR_REGION,
+    DEFAULT_IMAP_FILTER,
+    DEFAULT_IMAP_OTP_REGEX,
     DEFAULT_ZEEKR_REGION,
+    IMAP_ENTRY_NONE,
+    MAX_IMAP_REAUTH_RETRIES,
+    MIN_IMAP_REAUTH_RETRIES,
     ZEEKR_REGION_EU,
     ZEEKR_REGIONS,
     CONF_STORE_PASSWORD,
@@ -97,6 +106,16 @@ from .helpers import (
     password_encrypt,
     quote_failure,
     vehicle_metadata,
+)
+from .imap_reauth import (
+    ImapCaptchaUnreachableError,
+    ImapConfigMissingError,
+    ImapReauthError,
+    ImapSendError,
+    async_login_via_imap,
+    entry_imap_config,
+    imap_entry_choices,
+    validate_otp_regex,
 )
 from .region_keys import LocalRegionKeysError, load_region_backend
 from .zeekr_regions import (
@@ -305,6 +324,9 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # Set when this flow is a re-auth. We update the existing entry's
         # token instead of creating a new one in that case.
         self._reauth_entry: config_entries.ConfigEntry | None = None
+        # Optional HA IMAP entry used to retrieve OTP emails automatically.
+        self._imap_entry_id: str = IMAP_ENTRY_NONE
+        self._imap_touched: bool = False
 
     def without_secrets(self, text: Any) -> str:
         """`text` with what this flow sent or was handed taken out
@@ -390,11 +412,16 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_legacy(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         errors: dict[str, str] = {}
+        reauth_imap = (entry_imap_config(self._reauth_entry)
+                       if self._reauth_entry is not None else {})
         if user_input is not None:
             self._email = user_input[CONF_EMAIL].strip()
             self._country_code = user_input[CONF_COUNTRY_CODE].strip().upper()
             self._pressure_unit = user_input.get(CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT)
             self._poll_mode = user_input.get(CONF_POLL_MODE, DEFAULT_POLL_MODE)
+            if CONF_IMAP_ENTRY_ID in user_input:
+                self._imap_entry_id = str(user_input[CONF_IMAP_ENTRY_ID] or "").strip()
+                self._imap_touched = True
             if self._reauth_account_mismatch():
                 # Before a captcha is solved and a code sent for an account
                 # that would be turned away with the code in hand. The form
@@ -411,37 +438,71 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self._idfv = self._reauth_entry.data.get(CONF_DEVICE_IDFV)
             if not self._idfa or not self._idfv:
                 self._idfa, self._idfv = geely_api.make_install_fingerprint()
-            try:
-                resp = await self.hass.async_add_executor_job(
-                    lambda: geely_api.cidpsso_send_otp(
-                        self._email, self._country_code,
-                        idfa=self._idfa, idfv=self._idfv,
+            if self._imap_entry_id:
+                try:
+                    token, user_id = await async_login_via_imap(
+                        self.hass,
+                        email=self._email,
+                        country_code=self._country_code,
+                        idfa=self._idfa,
+                        idfv=self._idfv,
+                        imap_entry_id=self._imap_entry_id,
+                        otp_filter=reauth_imap.get(CONF_IMAP_FILTER, DEFAULT_IMAP_FILTER),
+                        otp_regex=reauth_imap.get(CONF_IMAP_OTP_REGEX, DEFAULT_IMAP_OTP_REGEX),
+                        retries=1,
                     )
-                )
-            except geely_api.GeelyCaptchaUnreachableError as e:
-                # Issue #5: a generic "try again in a minute" on a
-                # network-level failure sent users into a useless retry loop.
-                # No traceback, here or below: it printed the error whole.
-                # The class, the hops and the scrubbed words are what a
-                # report needs (quote_failure).
-                quote_failure(_LOGGER, self, e, "send-otp")
-                errors["base"] = "captcha_unreachable"
-            except Exception as e:  # noqa: BLE001 - logged, shown as a key
-                quote_failure(_LOGGER, self, e, "send-otp")
-                errors["base"] = "send_code_failed"
-            else:
-                # As cidpsso_send_otp() tells them apart: a gateway's own
-                # error in JSON has no code, and nothing was sent.
-                if not resp.get("success") and resp.get("code") != 10000000:
-                    _LOGGER.warning("OTP send response: %s",
-                                    self.without_secrets(geely_api.redact(resp)))
+                except (geely_api.GeelyCaptchaUnreachableError, ImapCaptchaUnreachableError) as e:
+                    quote_failure(_LOGGER, self, e, "send-otp")
+                    errors["base"] = "captcha_unreachable"
+                except (ImapSendError, ImapConfigMissingError) as e:
+                    quote_failure(_LOGGER, self, e, "send-otp")
                     errors["base"] = "send_code_failed"
-                else:
-                    # A new code, perhaps to another address: the session an
-                    # earlier one opened is not this one's.
+                except ImapReauthError as e:
+                    quote_failure(_LOGGER, self, e, "imap-reauth")
                     self._spent_code = None
                     self._code_until = time.monotonic() + _CODE_WAIT
-                    return await self.async_step_code()
+                    return await self.async_step_code(code_errors={"base": "imap_code_timeout"})
+                else:
+                    self._cidpsso_token = token
+                    self._user_id = user_id
+                    self._spent_code = None
+                    self._code_until = time.monotonic() + _CODE_WAIT
+                    res, post_errors = await self._after_legacy_login(held=False)
+                    if res is not None:
+                        return res
+                    return await self.async_step_code(code_errors=post_errors)
+            else:
+                try:
+                    resp = await self.hass.async_add_executor_job(
+                        lambda: geely_api.cidpsso_send_otp(
+                            self._email, self._country_code,
+                            idfa=self._idfa, idfv=self._idfv,
+                        )
+                    )
+                except geely_api.GeelyCaptchaUnreachableError as e:
+                    # Issue #5: a generic "try again in a minute" on a
+                    # network-level failure sent users into a useless retry loop.
+                    # No traceback, here or below: it printed the error whole.
+                    # The class, the hops and the scrubbed words are what a
+                    # report needs (quote_failure).
+                    quote_failure(_LOGGER, self, e, "send-otp")
+                    errors["base"] = "captcha_unreachable"
+                except Exception as e:  # noqa: BLE001 - logged, shown as a key
+                    quote_failure(_LOGGER, self, e, "send-otp")
+                    errors["base"] = "send_code_failed"
+                else:
+                    # As cidpsso_send_otp() tells them apart: a gateway's own
+                    # error in JSON has no code, and nothing was sent.
+                    if not resp.get("success") and resp.get("code") != 10000000:
+                        _LOGGER.warning("OTP send response: %s",
+                                        self.without_secrets(geely_api.redact(resp)))
+                        errors["base"] = "send_code_failed"
+                    else:
+                        # A new code, perhaps to another address: the session an
+                        # earlier one opened is not this one's.
+                        self._spent_code = None
+                        self._code_until = time.monotonic() + _CODE_WAIT
+                        return await self.async_step_code()
 
         # Pre-fill the form. Home Assistant does not carry submitted values
         # across an error re-render, and the captcha solver behind the OTP send
@@ -455,18 +516,26 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if self._reauth_entry is not None:
             defaults.setdefault(CONF_EMAIL, self._reauth_entry.data.get(CONF_EMAIL, ""))
             defaults.setdefault(CONF_COUNTRY_CODE, self._reauth_entry.data.get(CONF_COUNTRY_CODE, ""))
+        current_imap = (
+            self._imap_entry_id if self._imap_touched
+            else reauth_imap.get(CONF_IMAP_ENTRY_ID, IMAP_ENTRY_NONE)
+        )
+        imap_choices = imap_entry_choices(self.hass, current_id=current_imap)
+        schema_fields: dict[Any, Any] = {
+            vol.Required(CONF_PLATFORM, default=DEFAULT_PLATFORM):
+                _choice(CONF_PLATFORM, PLATFORMS),
+            vol.Required(CONF_EMAIL, default=defaults.get(CONF_EMAIL, "")): str,
+            vol.Required(
+                CONF_COUNTRY_CODE,
+                default=defaults.get(CONF_COUNTRY_CODE) or self._first_country(),
+            ): _country(),
+            **self._at_setup(self._pressure_unit, self._poll_mode),
+        }
+        if imap_choices:
+            schema_fields[vol.Optional(CONF_IMAP_ENTRY_ID, default=current_imap)] = vol.In(imap_choices)
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema({
-                vol.Required(CONF_PLATFORM, default=DEFAULT_PLATFORM):
-                    _choice(CONF_PLATFORM, PLATFORMS),
-                vol.Required(CONF_EMAIL, default=defaults.get(CONF_EMAIL, "")): str,
-                vol.Required(
-                    CONF_COUNTRY_CODE,
-                    default=defaults.get(CONF_COUNTRY_CODE) or self._first_country(),
-                ): _country(),
-                **self._at_setup(self._pressure_unit, self._poll_mode),
-            }),
+            data_schema=vol.Schema(schema_fields),
             errors=errors,
         )
 
@@ -799,6 +868,8 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             new_data[CONF_USER_ID] = self._user_id
             new_data[CONF_DEVICE_IDFA] = self._idfa
             new_data[CONF_DEVICE_IDFV] = self._idfv
+            if self._imap_touched:
+                new_data[CONF_IMAP_ENTRY_ID] = self._imap_entry_id
             # An entry returning from the new platform arrives without the
             # legacy half - the zeekr branch below drops it - and a refreshed
             # token cannot set up an entry that has no device id, no region and
@@ -823,10 +894,16 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     return self.async_abort(reason=e.reason)
             update: dict[str, Any] = {"data": new_data}
             options = dict(getattr(self._reauth_entry, "options", None) or {})
+            options_changed = False
             if CONF_ZEEKR_ENC_VIN in options:
                 # The vehicle token is a capability secret of the platform the
                 # entry is leaving; the option must not outlive the move.
                 options.pop(CONF_ZEEKR_ENC_VIN)
+                options_changed = True
+            if self._imap_touched and CONF_IMAP_ENTRY_ID in options:
+                options[CONF_IMAP_ENTRY_ID] = self._imap_entry_id
+                options_changed = True
+            if options_changed:
                 update["options"] = options
             self.hass.config_entries.async_update_entry(self._reauth_entry, **update)
             await self.hass.config_entries.async_reload(self._reauth_entry.entry_id)
@@ -849,22 +926,25 @@ class GeelyIntlConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         # can fall through to the model code. The VIN's last four characters
         # only: Home Assistant's own log lines name an entry by its title.
         title = f"{metadata[CONF_VEHICLE_NICKNAME] or 'Geely'} ({vin[-4:]})"
+        entry_data = {
+            CONF_EMAIL:              self._email,
+            CONF_COUNTRY_CODE:       self._country_code,
+            CONF_CIDPSSO_TOKEN:      self._cidpsso_token,
+            CONF_USER_ID:            self._user_id,
+            CONF_VIN:                vin,
+            # region, device id and the mTLS cert paths
+            **legacy,
+            CONF_DEVICE_IDFA:        self._idfa,
+            CONF_DEVICE_IDFV:        self._idfv,
+            **metadata,
+            CONF_PRESSURE_UNIT:      self._pressure_unit,
+            CONF_POLL_MODE:          self._poll_mode,
+        }
+        if self._imap_entry_id:
+            entry_data[CONF_IMAP_ENTRY_ID] = self._imap_entry_id
         return self.async_create_entry(
             title=title,
-            data={
-                CONF_EMAIL:              self._email,
-                CONF_COUNTRY_CODE:       self._country_code,
-                CONF_CIDPSSO_TOKEN:      self._cidpsso_token,
-                CONF_USER_ID:            self._user_id,
-                CONF_VIN:                vin,
-                # region, device id and the mTLS cert paths
-                **legacy,
-                CONF_DEVICE_IDFA:        self._idfa,
-                CONF_DEVICE_IDFV:        self._idfv,
-                **metadata,
-                CONF_PRESSURE_UNIT:      self._pressure_unit,
-                CONF_POLL_MODE:          self._poll_mode,
-            },
+            data=entry_data,
         )
 
     # ---- Zeekr platform (new Geely EM app backend) ---------------------------
@@ -1319,6 +1399,12 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
         current = {**entry.data, **entry.options}
 
         new_platform = current.get(CONF_PLATFORM, DEFAULT_PLATFORM) == PLATFORM_ZEEKR
+        imap_cfg = entry_imap_config(entry)
+        imap_choices = (
+            {} if new_platform
+            else imap_entry_choices(self.hass, current_id=imap_cfg[CONF_IMAP_ENTRY_ID])
+        )
+        errors: dict[str, str] = {}
         if user_input is not None:
             # A token pasted from a wrapped line carries the break, or a space
             # where the break was, and copied text can carry a mark that does
@@ -1328,13 +1414,22 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
             if new_platform:
                 user_input[CONF_ZEEKR_ENC_VIN] = clean_x_vin(
                     user_input.get(CONF_ZEEKR_ENC_VIN))
-            self._told = user_input
-            if not user_input.get(CONF_BETA_FEATURES):
-                return self._save()
-            if entry.options.get(CONF_BETA_FEATURES):
-                return await self.async_step_beta()
-            return await self.async_step_beta_ask()
+            elif imap_choices:
+                user_input[CONF_IMAP_ENTRY_ID] = str(
+                    user_input.get(CONF_IMAP_ENTRY_ID) or "").strip()
+                user_input.setdefault(CONF_IMAP_FILTER, "")
+                user_input.setdefault(CONF_IMAP_OTP_REGEX, "")
+                if not validate_otp_regex(user_input[CONF_IMAP_OTP_REGEX]):
+                    errors[CONF_IMAP_OTP_REGEX] = "invalid_regex"
+            if not errors:
+                self._told = user_input
+                if not user_input.get(CONF_BETA_FEATURES):
+                    return self._save()
+                if entry.options.get(CONF_BETA_FEATURES):
+                    return await self.async_step_beta()
+                return await self.async_step_beta_ask()
 
+        shown = {**current, **(user_input or {})}
         # New-platform vehicles are addressed by an opaque per-vehicle
         # token rather than the plain VIN, and it cannot be derived from
         # anything stored here. Offered only where it applies, and only as
@@ -1352,21 +1447,59 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
                 description={"suggested_value":
                              entry.options.get(CONF_ZEEKR_ENC_VIN) or ""},
             )] = str
+        elif imap_choices:
+            shown_imap_id = (
+                user_input.get(CONF_IMAP_ENTRY_ID, imap_cfg[CONF_IMAP_ENTRY_ID])
+                if user_input is not None else imap_cfg[CONF_IMAP_ENTRY_ID]
+            )
+            shown_retries = (
+                user_input.get(CONF_IMAP_REAUTH_RETRIES, imap_cfg[CONF_IMAP_REAUTH_RETRIES])
+                if user_input is not None else imap_cfg[CONF_IMAP_REAUTH_RETRIES]
+            )
+            shown_filter = (
+                user_input.get(CONF_IMAP_FILTER, "")
+                if user_input is not None else imap_cfg[CONF_IMAP_FILTER]
+            )
+            if user_input is not None:
+                shown_regex = user_input.get(CONF_IMAP_OTP_REGEX, "")
+            elif CONF_IMAP_OTP_REGEX in entry.options:
+                shown_regex = entry.options[CONF_IMAP_OTP_REGEX]
+            else:
+                shown_regex = entry.data.get(CONF_IMAP_OTP_REGEX, "")
+            extra[vol.Optional(
+                CONF_IMAP_ENTRY_ID,
+                default=shown_imap_id,
+            )] = vol.In(imap_choices)
+            extra[vol.Optional(
+                CONF_IMAP_REAUTH_RETRIES,
+                default=int(shown_retries),
+            )] = vol.All(
+                vol.Coerce(int),
+                vol.Range(min=MIN_IMAP_REAUTH_RETRIES, max=MAX_IMAP_REAUTH_RETRIES),
+            )
+            extra[vol.Optional(
+                CONF_IMAP_FILTER,
+                description={"suggested_value": shown_filter},
+            )] = str
+            extra[vol.Optional(
+                CONF_IMAP_OTP_REGEX,
+                description={"suggested_value": shown_regex},
+            )] = str
 
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema({
                 vol.Required(
                     CONF_POLL_MODE,
-                    default=current.get(CONF_POLL_MODE, DEFAULT_POLL_MODE),
+                    default=shown.get(CONF_POLL_MODE, DEFAULT_POLL_MODE),
                 ): _choice(CONF_POLL_MODE, POLL_PROFILES),
                 vol.Required(
                     CONF_PRESSURE_UNIT,
-                    default=current.get(CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT),
+                    default=shown.get(CONF_PRESSURE_UNIT, DEFAULT_PRESSURE_UNIT),
                 ): vol.In(PRESSURE_UNITS),
                 vol.Required(
                     CONF_FULL_EXPOSURE,
-                    default=current.get(CONF_FULL_EXPOSURE, False),
+                    default=shown.get(CONF_FULL_EXPOSURE, False),
                 ): bool,
                 # Usable pack size in kWh. 0 leaves Range At Full Charge
                 # extrapolating the car's own estimate; a real figure makes it
@@ -1376,7 +1509,7 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
                 # moves again with the trim's wheels and weight.
                 vol.Optional(
                     CONF_BATTERY_KWH,
-                    default=float(current.get(CONF_BATTERY_KWH) or 0),
+                    default=float(shown.get(CONF_BATTERY_KWH) or 0),
                 ): vol.All(vol.Coerce(float), vol.Range(min=0, max=250)),
                 # Degrees to add to Exterior Temperature, for an owner who has
                 # measured their own car against its cluster. 0 for everyone
@@ -1385,17 +1518,22 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
                 # parked for hours, read ten the other way.
                 vol.Optional(
                     CONF_EXTERIOR_TEMP_OFFSET,
-                    default=float(current.get(CONF_EXTERIOR_TEMP_OFFSET) or 0),
+                    default=float(shown.get(CONF_EXTERIOR_TEMP_OFFSET) or 0),
                 ): vol.All(vol.Coerce(float), vol.Range(min=-30, max=30)),
                 **extra,
                 # Ticked already for who chose a phone in v1.72.0, which had no
                 # such box: they are asked as well, as the form is next saved.
                 vol.Required(
                     CONF_BETA_FEATURES,
-                    default=bool(entry.options.get(
-                        CONF_BETA_FEATURES, entry.options.get(CONF_PROXIMITY_PHONES))),
+                    default=bool(
+                        user_input[CONF_BETA_FEATURES]
+                        if user_input is not None and CONF_BETA_FEATURES in user_input
+                        else entry.options.get(
+                            CONF_BETA_FEATURES, entry.options.get(CONF_PROXIMITY_PHONES))
+                    ),
                 ): bool,
             }),
+            errors=errors,
         )
 
     async def async_step_beta_ask(

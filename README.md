@@ -72,7 +72,7 @@ a car with a tank gets the fuel and engine ones on top.
 - [Installation](#-installation) · [Updating](#-updating)
 - [Dashboard cards](#%EF%B8%8F-dashboards--cards)
 - [Sensors](#-what-you-can-see-sensors) · [Controls](#%EF%B8%8F-what-you-can-do-controls) · [Proximity Lock (beta)](#-proximity-lock-beta---a-phone-as-the-key-optional)
-- [Polling modes](#-efficient-adaptive-polling) · [Changing settings later](#%EF%B8%8F-changing-settings-later) · [Beta features](#-beta-features)
+- [Polling modes](#-efficient-adaptive-polling) · [Changing settings later](#%EF%B8%8F-changing-settings-later) · [Beta features](#-beta-features) · [Automatic IMAP re-auth](#-automatic-imap-re-authentication-optional)
 - [Automations, dashboards & widgets](#-automations-dashboards--widgets)
 - [The Geely EM platform](#the-new-geely-em-zeekr-platform--a-different-experimental-model) · [Supported regions](#-supported-regions)
 - [Security](#-security) · [Troubleshooting & debugging](#-troubleshooting--debugging)
@@ -1005,6 +1005,7 @@ at any time - no reinstall, no restart:
   default. Only worth setting if you have compared your own car against its own
   cluster; see [Outside temperature](#outside-temperature).
 - **Full exposure** of every raw field - see [above](#-full-exposure-optional).
+- **Automatic IMAP re-authentication** (original backend) - optional; see [below](#-automatic-imap-re-authentication-optional).
 - **Beta features (at your own risk)** - off by default; see [below](#-beta-features).
 
 ### 🧪 Beta features
@@ -1022,6 +1023,73 @@ and with what those were set to: ticked again, they begin anew, switched off.
 
 In it now: [Proximity Lock](#-proximity-lock-beta---a-phone-as-the-key-optional), which locks the car as your phone leaves it and
 unlocks it as the phone comes near.
+
+### 📧 Automatic IMAP re-authentication (optional)
+
+> **Who this is for:** Only the **original Geely backend** (6-digit email OTP).
+> **Geely EM** uses your email and password and does not need this. Geely
+> Connect stores **no email credentials** — it only listens to `imap_content`
+> events emitted by Home Assistant's built-in
+> [IMAP integration](https://www.home-assistant.io/integrations/imap/).
+
+When your Geely session expires or is revoked, Geely Connect can request a new
+6-digit login code, read it from the arriving email, adopt the new token in
+place (without reloading the integration), and retry the failed poll or command.
+After the configured number of failed attempts, it falls back to Home
+Assistant's normal manual re-authentication prompt.
+
+#### Step 1 — Prepare an inbox or forwarding rule (optional, recommended)
+
+- Either watch the inbox that already receives Geely's login codes, **or** set
+  up a mail rule to forward Geely OTP emails to a dedicated mailbox, folder, or
+  label (for example `geely`).
+- Keep incoming OTP emails **unread** in the watched folder so Home Assistant's
+  IMAP integration detects them as new mail.
+
+#### Step 2 — Configure Home Assistant's built-in IMAP integration
+
+1. Go to **Settings → Devices & Services → Add Integration → IMAP**.
+2. Enter your IMAP server, username, and password (for Gmail, Outlook, or
+   iCloud, use a dedicated **App Password**).
+3. Set **Folder** to `INBOX` or your dedicated folder/label (e.g. `geely`).
+4. Leave **IMAP push** and `imap_content` events enabled (the defaults).
+5. Check **Max message size**: Home Assistant's default `2048` bytes is usually
+   enough for standard Geely OTP emails. Increase it to **`4096`** if forwarded
+   emails include long headers or HTML markup that could truncate the code.
+
+#### Step 3 — Enable it in Geely Connect
+
+- **During setup or re-authentication:** Pick your Home Assistant IMAP entry
+  under **IMAP account for automatic OTP**. (This dropdown only appears when at
+  least one IMAP entry is configured in Home Assistant.) Geely Connect will
+  request the code, wait for the email, and finish signing in automatically —
+  falling back to the manual 6-digit code screen if it times out.
+- **Later, under Settings → Devices & Services → Geely Connect → Configure:**
+  - **IMAP account for automatic OTP:** Choose an IMAP entry to enable, or
+    *Disabled* to turn auto-reauth off.
+  - **Automatic re-authentication retries:** How many attempts to try before
+    falling back to manual re-authentication (`1`–`10`, default `3`).
+  - **IMAP message keyword filter:** Case-insensitive text that must appear in
+    the sender, subject, body, or forwarding headers (default `geely`). Clear
+    this field if your IMAP entry already watches a dedicated folder.
+  - **Custom OTP regular expression:** Optional override for matching the code.
+    Leave blank to use `(?<!\d)(\d{6})(?!\d)` (the first standalone 6-digit
+    number after stripping HTML, CSS, and script blocks).
+
+#### Good to know & troubleshooting
+
+- **One session per account:** Opening the official Geely mobile app
+  invalidates Home Assistant's session. With auto-reauth enabled, Home
+  Assistant will reclaim the session on its next poll (which signs the mobile
+  app back out). Pair it with *Eco* or *Super Eco* polling if you use the
+  official app regularly.
+- **If auto-reauth times out:** Open **Developer Tools → Events**, subscribe
+  to `imap_content`, and request a new login code. Confirm the event fires for
+  the selected IMAP entry, contains your keyword filter (if set), and includes
+  the 6-digit code within your configured `max_message_size`.
+- **Privacy:** Geely Connect stores no email passwords. OTP codes, email
+  addresses, senders, subjects, and message bodies are never written to logs,
+  and `imap_filter` is redacted in diagnostics reports.
 
 ### Which entities appear
 
