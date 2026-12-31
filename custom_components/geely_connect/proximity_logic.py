@@ -86,6 +86,10 @@ _ON_THE_ROAD_S, _NO_NEWS_S, _MOVED_ON_S, _HURRY_MS = 60, 1800, 300, 3
 # Android takes one such question a minute, and an iPhone hears two or three an
 # hour for certain.
 _STEP_MS, _ASKS, _ASK_S = 1.4, 4, (120, 240)
+# What a phone said around a way to the car or from it is kept for the diagnostics
+# report: so many of its words up to there, so many with those after it, none from
+# more seconds away than these, and of so many ways.
+_BEFORE, _IN_ALL, _AROUND_S, _WAYS = 12, 20, 300, 10
 
 
 class Fix(NamedTuple):
@@ -162,6 +166,15 @@ class Phone:
         # When it was last asked, how often since it can have left, and in all.
         self.asked_at: datetime | None = None
         self.tries = self.asked = 0
+        # For the diagnostics report: what was made of its last word, how many it
+        # said and how many of them that it moves, and the seconds between one
+        # place and the next while its owner is about.
+        self.view = ""
+        self.words = self.moving = 0
+        self.gaps: deque[float] = deque(maxlen=30)
+
+    def usual_gap(self) -> int | None:
+        return round(sorted(self.gaps)[len(self.gaps) // 2]) if self.gaps else None
 
 
 class Stand:
@@ -363,14 +376,19 @@ class Proximity:
             phone.rode_at = at
         phone.quiet = None if phone.fix is not None and fix[:2] == phone.fix[:2] else quiet
         phone.fix, phone.at = fix, at
+        phone.words += 1
+        if phone.quiet and phone.quiet <= _AROUND_S and gone <= _WALK_MS[1] * phone.quiet:
+            phone.gaps.append(phone.quiet)       # on foot, not at night or on the road
         if self.stand is not None and phone.got_out is None:
             phone.got_out = fix
         if (fix.speed or 0) >= _WALK_MS[0]:
             phone.steps.append(at)
+            phone.moving += 1
         if phone.stay is None or not phone.stay.goes_on(fix):
             phone.stay = Stay(fix, at)
         if phone.spot is None or metres_between(fix, phone.spot) - fix.accuracy > _FAR_M:
             phone.spot, phone.moved_at = fix, at
+        phone.view = "the car is not found"
         if self.place is not None:
             self._compare(phone)
 
@@ -401,7 +419,7 @@ class Proximity:
         """Compare a phone's last report with where the car stands."""
         where = self._where(phone)
         if where is None:
-            phone.back = 0
+            phone.back, phone.view = 0, "in between"
             return
         if phone.near is None:
             # The first certain word since the car stands here only says where
@@ -412,31 +430,48 @@ class Proximity:
             phone.out = 0
             if phone.unlinked_at is not None and _since(phone.unlinked_at, phone.at) >= _STAYED_S:
                 phone.unlinked_at = None         # it was the car that went to sleep
-            if phone.near or not self._opens_for(phone):
+            why = None if phone.near else self._stays_shut(phone)
+            phone.view = f"near, but {why}" if why else "near"
+            if phone.near or why:
                 phone.near, phone.back = True, 0
                 phone.far.clear()
             elif (phone.fix.speed or 0) > _WALK_MS[1]:
-                phone.back = 0
-            elif phone.quiet is not None and self._lately(phone, phone.steps, _STEPS_FOR):
+                phone.back, phone.view = 0, "near, but too fast"
+            elif phone.quiet is None:
+                phone.view = "near, but the same again"
+            elif self._lately(phone, phone.steps, _STEPS_FOR):
                 phone.back += 1
+                phone.view = f"near, {phone.back} of {_REPORTS}"
+            else:
+                phone.view = "near, but no walk"
             return
         phone.back = 0
         if phone.quiet is None:
+            phone.view = "away, the same again"
             return
         if phone.near and self.locks:
             seldom = phone.quiet > _OFTEN_S and phone.fix.accuracy <= _GOOD_M
             phone.out += _REPORTS if seldom else 1
+            phone.view = f"leaves, {phone.out} of {_REPORTS}"
             return
-        phone.near = False
+        phone.near, phone.view = False, "away"
         if metres_between(phone.fix, self.place) - phone.fix.accuracy > self.radius + _FAR_M:
             phone.far.append(phone.at)
+            lately = sum(phone.at - at <= _FAR_FOR for at in phone.far)
+            phone.view = f"far, {lately} of {_REPORTS}"
 
-    def _opens_for(self, phone: Phone) -> bool:
-        """Whether a phone that is near came here to the car: from far enough
-        away lately, and not from next door."""
-        return (self.unlocks and self._lately(phone, phone.far, _FAR_FOR)
-                and _since(phone.stay.since, phone.at) < _STAYS_S
-                and (self.home is None or metres_between(self.place, self.home) > self.home[2]))
+    def _stays_shut(self, phone: Phone) -> str | None:
+        """Why the car does not open for a phone that is near, if it does not: it
+        only locks, or here; the phone was not far enough away lately, or it stays
+        next door."""
+        if not self.unlocks or self.home is not None and (
+                metres_between(self.place, self.home) <= self.home[2]):
+            return "it only locks"
+        if not self._lately(phone, phone.far, _FAR_FOR):
+            return "not from far away lately"
+        if _since(phone.stay.since, phone.at) >= _STAYS_S:
+            return "it stays hereabouts"
+        return None
 
     @staticmethod
     def _lately(phone: Phone, times: deque[datetime], long: timedelta) -> bool:
@@ -533,6 +568,57 @@ class Proximity:
                 phone.tries, phone.asked = phone.tries + 1, phone.asked + 1
                 asked.append(who)
         return asked
+
+
+class Ways:
+    """What the phones said around their ways to the car and from it, for the
+    diagnostics report. How often a phone speaks, how well it knows and whether it
+    tells its speed is what all of this hangs on, and no two are alike."""
+
+    def __init__(self) -> None:
+        self._lately: dict[int, deque] = {}
+        # Whether it was there when last certain, and where that was.
+        self._there: dict[int, tuple[bool, tuple[float, float]]] = {}
+        # Whose, where the car stood, when the phone was there or away, and what
+        # it said.
+        self._kept: deque[tuple[int, tuple[float, float], datetime, list]] = deque(maxlen=_WAYS)
+
+    def heard(self, who: int, phone: Phone, place: tuple[float, float] | None, radius: float) -> None:
+        """Take a phone's last report; the car stands there, or None: not known."""
+        lately = self._lately.setdefault(who, deque(maxlen=_BEFORE))
+        lately.append((phone.at, phone.fix, phone.view))
+        for whose, _, when, said in self._kept:
+            if whose == who and len(said) < _IN_ALL and _since(when, phone.at) <= _AROUND_S:
+                said.append(lately[-1])
+        if place is None:
+            self._there.pop(who, None)
+            return
+        metres, (was, stood) = metres_between(phone.fix, place), self._there.get(who, (None, place))
+        there = metres <= _OPENS_AT_M + _LEAD_M
+        if not there and metres - phone.fix.accuracy <= radius + _FAR_M:
+            return                               # neither
+        self._there[who] = there, place
+        if metres_between(stood, place) > _MOVED_M:
+            was = None                           # it said nothing on the way here
+        # One that was heard of on the road, and is a street away as the car is found,
+        # came along. And one that rides away does so in the car.
+        if was is not there and (was is not None or not there and len(lately) > 1 and (
+                metres <= _WALKED_M)) and (there or (phone.fix.speed or 0) <= _WALK_MS[1]):
+            self._kept.append((who, place, phone.at, [
+                word for word in lately if _since(word[0], phone.at) <= _AROUND_S]))
+
+    def report(self) -> list[dict[str, Any]]:
+        """No phone's name and no place: when, and how far from the car."""
+        return [{"at": when.isoformat(timespec="seconds"), "who": who, "said": [
+            self._line(_since(when, at), metres_between(fix, place), fix, view)
+            for at, fix, view in said]} for who, place, when, said in self._kept]
+
+    @staticmethod
+    def _line(seconds: float, metres: float, fix: Fix, view: str) -> str:
+        far = f"{metres:.0f} m" if metres <= _WALKED_M else "over 1 km"
+        speed = "" if fix.speed is None else (
+            ", rides" if fix.speed > _WALK_MS[1] else f", {fix.speed:g} m/s")
+        return f"{seconds:+.0f} s: {far}, +-{fix.accuracy:.0f}{speed}: {view}"
 
 
 # What can stand open, by the names of its sensors in Home Assistant.

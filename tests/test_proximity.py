@@ -2118,16 +2118,170 @@ async def test_the_report_names_no_phone_and_no_place(w, _):
     assert w.settings.report() == {
         "on": False, "working": False, "radius": 40, "mode": "Unlock and lock", "at_home": False,
         "hours": {"from": "00:00:00", "until": "00:00:00"}, "bluetooth": [1, 0],
-        "chosen": 1, "missing": 0, "car_found": False, "known": [], "trail": []}
+        "chosen": 1, "missing": 0, "car_found": False, "known": [], "trail": [], "ways": []}
     await e.async_turn_on()
     r = w.settings.report()
-    assert r["known"] == [{"near": None, "linked": None, "asked": 0}] and r["bluetooth"] == [1, 1]
+    assert r["known"] == [{"who": 1, "near": None, "linked": None, "asked": 0, "words": 0, "moving": 0,
+                           "usual_gap_s": None}] and r["bluetooth"] == [1, 1]
     await _on_and_away(w, e)
     await _come(w)
     r = w.settings.report()
     assert r["known"][0]["near"] is True and r["known"][0]["metres_from_the_car"] == 12, r
     assert [t["asked_for"] for t in r["trail"]] == ["unlock"] and r["trail"][0]["metres"] == 12, r
     assert PHONE not in str(r) and "32.0" not in str(r) and "My car" not in str(r)
+
+
+def _ways(w):
+    return [(way["who"], way["said"]) for way in w.settings.report()["ways"]]
+
+
+@_day
+async def test_the_report_has_what_a_phone_said_on_its_ways(w, _):
+    """How often it speaks, how well it knows, how fast it is, and what was made of
+    that: what a street shows, and no simulation. For the minutes around each time,
+    with no place, and beyond a kilometre only that it is further."""
+    e = w.switch((OTHER, PHONE))
+    await _on(w, e, 3)
+    for metres in (4, 12):
+        await w.phone(metres, after=100)
+    await w.phone(5000, OTHER, after=0, accuracy=20)
+    assert _ways(w) == [], "it was there to begin with, and the other one is not coming"
+    for metres, accuracy in ((20, 5), (55, 40), (85, 5)):
+        await w.phone(metres, after=100, accuracy=accuracy)
+    assert _ways(w) == [], "85 m, but for five, is not yet 80 m away"
+    await w.phone(110, after=30, speed=None)
+    left = ["-230 s: 20 m, +-5, 1 m/s: near", "-130 s: 55 m, +-40, 1 m/s: in between",
+            "-30 s: 85 m, +-5, 1 m/s: leaves, 2 of 2", "+0 s: 110 m, +-8: far, 1 of 2"]
+    assert _ways(w) == [(2, left)] and w.settings.report()["ways"][0]["at"] == w.now.isoformat()
+    for n in range(6):
+        await w.phone(250 + n, after=60, speed=0)
+    (_, said), = _ways(w)
+    assert len(said) == 9 and said[-1] == "+300 s: 254 m, +-8, 0 m/s: far, 2 of 2", said
+    # And back, by one word every five seconds: a dozen up to there, twenty in all.
+    for metres in (*range(249, 0, -7), *(1, 2) * 5):
+        await w.phone(metres, after=5)
+    _, (who, said) = _ways(w)
+    assert who == 2 and len(said) == 20 and said[0] == "-55 s: 102 m, +-8, 1 m/s: far, 2 of 2", said
+    assert said[10:13] == ["-5 s: 32 m, +-8, 1 m/s: in between", "+0 s: 25 m, +-8, 1 m/s: near, 1 of 2",
+                           "+5 s: 18 m, +-8, 1 m/s: near, 2 of 2"] and w.sent == ["unlock"], said
+    # The other one, from afar, each time to the car and away again.
+    await w.phone(4000, OTHER, after=60)
+    await w.phone(10, OTHER, after=60)
+    assert _ways(w)[2] == (1, ["-60 s: over 1 km, +-8, 1 m/s: far, 1 of 2",
+                              "+0 s: 10 m, +-8, 1 m/s: near, but not from far away lately"])
+    for _ in range(6):
+        await w.phone(200, OTHER, after=60)
+        await w.phone(5, OTHER, after=60)
+    assert [who for who, _ in _ways(w)] == [1] * 10, "the last ten"
+    report = w.settings.report()
+    known = sorted((p["who"], p["words"], p["moving"], p["usual_gap_s"]) for p in report["known"])
+    assert known == [(1, 15, 15, 60), (2, 59, 52, 5)], known
+    assert {v["who"] for v in report["trail"]} == {1, 2} and load("diagnostics")._clean(report) == report
+
+
+@_day
+async def test_the_ways_of_phones_that_rode_along(w, _):
+    """The car is found some seconds after it came to stand, and who got out has left
+    by then: that is a way from the car, too, and one of somebody who was fetched
+    on the road. Each has its own words, by the place where the car stood then.
+    Driving off is none, though the car is there still by the last that was read."""
+    w.settings.radius = 60
+    e = w.switch((PHONE, OTHER))
+    await _on(w, e, 3)
+    await w.phone(3000, OTHER)
+    await w.phone(5, after=10)
+    await w.phone(300, after=30, speed=14)
+    await w.phone(900, after=60, speed=0)        # a red light
+    await w.poll(metres=5000, km=1005, **ROAD)
+    for metres in (2000, 3500, 4990):
+        await w.phone(metres, after=60, speed=14)
+    await w.phone(4995, OTHER, after=0, speed=14)
+    assert _ways(w) == []
+    await w.poll(metres=5000, km=1005.1, locked=False)
+    await w.phone(5030, after=2)
+    await w.wait(60)
+    await w.phone(5100, after=1)
+    assert _ways(w) == [], "100 m are not yet 50 beyond a radius of 60"
+    await w.phone(5120, after=5)
+    await w.phone(5130, OTHER, after=5)
+    await w.phone(5140, after=5)
+    ways = [(1, ["-129 s: over 1 km, +-8, rides: the car is not found", "-69 s: 10 m, +-8, rides: the car is not found",
+                 "-66 s: 30 m, +-8, 1 m/s: the car is not found", "-5 s: 100 m, +-8, 1 m/s: leaves, 2 of 2",
+                 "+0 s: 120 m, +-8, 1 m/s: far, 1 of 2", "+10 s: 140 m, +-8, 1 m/s: far, 2 of 2"]),
+            (2, ["-74 s: 5 m, +-8, rides: the car is not found", "+0 s: 130 m, +-8, 1 m/s: leaves, 2 of 2"])]
+    assert [(who, said[-6:]) for who, said in _ways(w)] == ways, _ways(w)
+    await w.poll(metres=9000, km=1010, **ROAD)
+    await w.poll(metres=9000, km=1010.1)
+    await w.phone(9010, after=400, speed=0)
+    assert [(who, said[-6:]) for who, said in _ways(w)] == ways, "from where the car stood"
+
+
+@_day
+async def test_who_comes_in_the_car_did_not_walk_to_it(w, _):
+    """Fetched on the road, and back to where the car stood before. Nor did somebody
+    who is far away all the time."""
+    e = w.switch((PHONE, OTHER))
+    await _on_and_away(w, e)
+    await w.poll(metres=3000, km=1003, **ROAD)
+    await w.phone(3000, after=60, speed=14)
+    await w.phone(9000, OTHER)
+    await w.poll(metres=0, km=1006, locked=False)
+    await w.wait(60)
+    assert w.settings.report()["car_found"] is True
+    await w.phone(3, after=5, speed=0)
+    await w.phone(9010, OTHER)
+    assert _ways(w) == []
+
+
+def test_how_often_a_phone_speaks_is_while_its_owner_is_about():
+    """Not at night, not on the road, and not the same place again."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    g = load("proximity_logic")
+    p, start = g.Proximity(30), datetime(2026, 12, 30, tzinfo=timezone.utc)
+    for seconds, metres in ((0, 0), (60, 80), (120, 160), (30000, 170), (30060, 5000), (30150, 5080), (30210, 5080)):
+        p.report("a", g.Fix(LAT + metres * METRE, LON, 8, 1), start + timedelta(seconds=seconds))
+    assert list(p.phones["a"].gaps) == [60, 60, 90] and p.phones["a"].usual_gap() == 60
+
+
+@_day
+async def test_the_report_says_why_the_car_stays_shut(w, e):
+    """All that keeps it so looks the same from the street."""
+    async def come(*words, **more):
+        for metres in words:
+            await w.phone(metres, **more)
+        return e._logic.phones[PHONE].view
+    await _on(w, e, 200, speed=None)
+    assert await come(201, 199, 90, 25, 12, speed=None) == "near, but no walk"
+    await _go_away(w)
+    assert await come(90) == "far, 2 of 2" and await come(35) == "in between"
+    assert await come(25, speed=6) == "near, but too fast"
+    assert await come(20) == "near, 1 of 2" and await come(20) == "near, but the same again"
+    assert await come(200, 200) == "away, the same again" and await come(60) == "away"
+    w.home = {"latitude": LAT, "longitude": LON, "radius": 100}
+    await w.poll(locked=True)
+    await _go_away(w)
+    assert await come(90, 25) == "near, but it only locks" and await come(12) == "near"
+    w.home = None
+    w.settings.mode = "Lock only"
+    await e.async_turn_on()
+    await w.wait(60)
+    await _go_away(w)
+    assert await come(90, 25) == "near, but it only locks"
+    w.settings.mode = "Unlock and lock"
+    await e.async_turn_on()
+    await w.wait(60)
+    assert await come(24) == "near" and await come(60) == "leaves, 1 of 2"
+    await w.phone(70, accuracy=30)
+    await e.async_turn_on()
+    await w.wait(60)
+    assert await come(60, 62) == "away" and await come(25) == "near, but not from far away lately"
+    await _on(w, e, 90)
+    for metres in (91, 92, 93):
+        await w.phone(metres, after=100)
+    assert await come(95, 25) == "near, but it stays hereabouts"
+    await w.poll(metres=300, km=1001, position={"posCanBeTrusted": "false"})
+    assert await come(320) == "the car is not found" and w.sent == []
 
 
 # ----------------------------------------------- where it is wired in ---

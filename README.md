@@ -803,7 +803,10 @@ and nobody gets it without asking for it.
 > expect it or, rarely, unlock when nobody came; then it is locked again after two
 > to ten minutes. Keep your key with you, have a look that the car is locked, and
 > [tell us](https://github.com/YossiKon/geely-connect/issues) how it went: every
-> report makes it better.
+> report makes it better. Best with the file from
+> [Download diagnostics](#1-download-the-diagnostics), saved the same day and before
+> a restart: it says when the phone came and left, how far from the car it was, and
+> what was made of that.
 
 1. **Configure** → *Phones for Proximity Lock*: choose one phone or more with
    the Home Assistant app, and allow the app the precise location at all times.
@@ -1355,7 +1358,7 @@ Geely's captcha names an image host of GeeTest, the captcha's provider
 | **Stored secrets** | The mTLS private key is created `0600` from the first byte, inside a `0700` directory |
 | **Identifiers** | VIN and user ID must match a strict charset before they reach a filesystem path or a request line |
 | **Re-authentication** | Signing in as a different Geely account is refused rather than silently rebinding the entry |
-| **Proximity Lock (beta)** | Not there until its owner chooses a phone, and off then. It goes by the phone's place in Home Assistant, so whoever holds the phone, or can set that place, can open the car; who can set it there can press Unlock there as well. No place and no phone's name goes into the log or a diagnostics report, only distances from the car |
+| **Proximity Lock (beta)** | Not there until its owner chooses a phone, and off then. It goes by the phone's place in Home Assistant, so whoever holds the phone, or can set that place, can open the car; who can set it there can press Unlock there as well. No place and no phone's name goes into the log or a diagnostics report, only when a phone came or left and how far from the car it was |
 
 **If Geely ever rotates a gateway's key**, you will see a `GeelyTLSPinError`
 naming the host and the key it presented. That is the pin doing its job: it

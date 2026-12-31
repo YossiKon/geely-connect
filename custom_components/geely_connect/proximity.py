@@ -48,7 +48,17 @@ from homeassistant.util import dt as dt_util, slugify
 from .const import DOMAIN
 from .helpers import SUCCESS_CODES
 from .helpers import number as finite_number
-from .proximity_logic import LOCK, UNLOCK, Car, Fix, Proximity, Stand, metres_between, read_car
+from .proximity_logic import (
+    LOCK,
+    UNLOCK,
+    Car,
+    Fix,
+    Proximity,
+    Stand,
+    Ways,
+    metres_between,
+    read_car,
+)
 from .proximity_settings import MODES, SETTINGS, proximity_settings
 
 _LOGGER = logging.getLogger(__name__)
@@ -160,6 +170,7 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
         self._told: tuple[str, str] | None = None
         # What was asked for and what came of it, for the diagnostics report.
         self._trail: deque[dict[str, Any]] = deque(maxlen=20)
+        self._ways = Ways()
 
     @property
     def suggested_object_id(self) -> str:
@@ -217,8 +228,10 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
         """For the diagnostics report: no phone's name and no place."""
         logic = self._logic
         now, place, phones = dt_util.utcnow(), logic and logic.place, []
-        for p in logic.phones.values() if logic is not None else ():
-            phones.append({"near": p.near, "linked": p.linked, "asked": p.asked, **({
+        for who, p in logic.phones.items() if logic is not None else ():
+            phones.append({"who": self._phones.get(who), "near": p.near, "linked": p.linked,
+                           "asked": p.asked, "words": p.words, "moving": p.moving,
+                           "usual_gap_s": p.usual_gap(), **({
                 "accuracy": round(p.fix.accuracy), "seconds_ago": round((now - p.at).total_seconds()),
                 "metres_from_the_car": round(metres_between(p.fix, place)) if place else None,
             } if p.fix is not None else {})})
@@ -228,13 +241,15 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
                 "hours": {which: str(at) for which, at in self._settings.hours.items()},
                 "chosen": len(self._chosen), "missing": self._missing,
                 "bluetooth": [len(self._bluetooth), len(self._sensors)],
-                "car_found": bool(place), "known": phones, "trail": list(self._trail)}
+                "car_found": bool(place), "known": phones, "trail": list(self._trail),
+                "ways": self._ways.report()}
 
     @callback
     def _note(self, logic: Proximity, who: str, want: str, came: str) -> None:
         fix, place = logic.phones[who].fix, logic.place
         self._trail.append({
-            "at": dt_util.utcnow().isoformat(timespec="seconds"), "asked_for": want, "came_of_it": came,
+            "at": dt_util.utcnow().isoformat(timespec="seconds"),
+            "who": self._phones.get(who), "asked_for": want, "came_of_it": came,
             "metres": round(metres_between(fix, place)) if fix and place else None,
             "accuracy": round(fix.accuracy) if fix else None})
 
@@ -414,6 +429,7 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
         if logic.phones[who].back == 1:
             # Near for the first time since it was away: one word more from it.
             self._hass.async_create_task(self._ask(who))
+        self._ways.heard(self._phones[who], logic.phones[who], logic.place, logic.radius)
         self.async_write_ha_state()
 
     @callback
