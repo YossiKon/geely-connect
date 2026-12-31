@@ -324,6 +324,13 @@ async def _on_and_away(w, e):
     await _go_away(w)
 
 
+def _put_back(w, **by):
+    """The clock is, and what is due stays as far off as it was."""
+    w.now -= timedelta(**by)
+    for timer in w.timers:
+        timer[0] -= timedelta(**by)
+
+
 async def _go_away(w, who=PHONE):
     for metres in (201, 199):
         await w.phone(metres, who)
@@ -1344,16 +1351,16 @@ async def test_a_car_nobody_came_to_is_locked_again(w, e):
 
 
 def test_a_car_unlocked_in_vain_is_locked_whatever_began_anew_since():
-    """In Unlock only nothing else would lock it, and the radius can be set anew
-    meanwhile, step by step. But not one that somebody came to, who may sit in
-    it."""
+    """In Unlock only nothing else would lock it: the clock was put back, or the
+    radius is another, step by step. But not one that somebody came to, who may
+    sit in it."""
     if not have_homeassistant():
         skip("homeassistant not installed")
-    for settings in (1, 3):
+    for by, settings in (({"hours": 2}, 0), ({"seconds": 90}, 0), ({}, 1), ({}, 3), ({"hours": 2}, 1)):
         for came in (False, True):
             w = _World()
 
-            async def run(w=w, settings=settings, came=came):
+            async def run(w=w, by=by, settings=settings, came=came):
                 with w.patched():
                     e = w.switch()
                     await e.async_added_to_hass()
@@ -1363,7 +1370,9 @@ def test_a_car_unlocked_in_vain_is_locked_whatever_began_anew_since():
                     if came:
                         await w.poll(locked=False, open=("doorOpenStatusDriver",))
                         await w.poll(locked=False)
-                    await w.wait(35)
+                    await w.wait(30)
+                    _put_back(w, **by)
+                    await w.wait(5)
                     for _ in range(settings):
                         w.settings.changed()
                     await w.wait(495)
@@ -1554,17 +1563,70 @@ async def test_a_server_that_is_down_while_the_car_is_open(w, e):
 
 
 @_day
+async def test_a_clock_put_back_by_hours_starts_it_anew(w, e):
+    """What it knew is from a time to come then, and so is the last poll's
+    reading. The car is read again, and one left open is locked as ever."""
+    await _on(w, e, 10)
+    await w.poll(locked=False)
+    await w.wait(300)
+    _put_back(w, hours=2)
+    looks, logic = w.looks, e._logic
+    await w.wait(30)
+    assert 1 <= w.looks - looks <= 3 and e._logic.car.at <= w.now and e._logic is not logic
+    await w.wait(630)
+    assert w.sent == ["lock"]
+    # By less than a minute it is only so much later.
+    await w.poll(locked=False)
+    logic = e._logic
+    _put_back(w, seconds=50)
+    await w.wait(30)
+    assert e._logic is logic
+    # With one of its settings disabled meanwhile it does not start again.
+    w.disabled = "ours.geely_V_num_proximity_radius"
+    _put_back(w, hours=2)
+    await w.wait(5)
+    assert e.extra_state_attributes["working"] is False and "settings is disabled" in w.notice
+
+
+@_day
+async def test_a_clock_put_back_while_the_server_was_away(w, e):
+    """The last reading is older than that then, but not the last try."""
+    await _on(w, e, 10)
+    await w.poll(locked=False)
+    w.down = True
+    await w.wait(3 * 3600)
+    _put_back(w, hours=2)
+    w.down = False
+    await w.wait(700)
+    assert w.sent == ["lock"]
+
+
+@_day
+async def test_a_clock_put_back_to_before_its_hours(w, e):
+    """Each hour is waited for anew: the next one was tomorrow's by then."""
+    w.settings.hours = {"from": time(8), "until": time(22)}
+    await _on(w, e, 10)
+    await w.poll(locked=False)
+    waited_for = list(w.hours)
+    _put_back(w, hours=2)
+    await w.wait(5)
+    assert e.extra_state_attributes["working"] is False and "hours of Proximity Lock are over" in w.notice
+    assert [at for at, _ in w.hours] == [time(8), time(22)]
+    assert not any(now is then for now in w.hours for then in waited_for)
+
+
+@_day
 async def test_a_clock_put_back_does_not_make_a_reading_new(w, e):
     await _on_and_away(w, e)
     await w.phone(90)
     await w.phone(25)
     w.is_now(locked=False)
     looks = w.looks
-    w.now -= timedelta(hours=1)
-    for t in w.timers:
-        t[0] -= timedelta(hours=1)
-    await w.phone(12)
+    _put_back(w, hours=1)
+    await w.phone(12, after=1)                   # sooner than it is found out
     assert w.looks == looks + 1 and w.sent == []
+    await w.wait(30)
+    assert w.sent == []
 
 
 @_day

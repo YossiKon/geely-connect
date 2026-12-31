@@ -64,6 +64,8 @@ _CHECK_S = {LOCK: (75,), UNLOCK: (120, 600)}
 # What failed for want of an answer is tried again after so many seconds: a look
 # at the car, and the question for its place, that one so often in all.
 _NO_ANSWER_S, _FINDS = 60, 3
+# A clock that says so many seconds less than it did was put back.
+_PUT_BACK_S = 60
 # With a door open, or switched on, for so long, its owner is told; and when it
 # stands unlocked and could not be read for so long.
 _TELL_OPEN_S, _TELL_UNREAD_S = 1800, 900
@@ -143,6 +145,8 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
         self._after: Callable[[], None] = lambda: None
         # When it unlocked the car, until somebody is known to have come to it.
         self._opened: datetime | None = None
+        # What the clock said at the last tick.
+        self._ticked: datetime | None = None
         self._last: dict[str, str] = {}
         # Where the car was asked for its place: when next, how often so far.
         self._find: tuple[Stand | None, datetime | None, int] = (None, None, 0)
@@ -240,13 +244,18 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
                            f"disabled: {entity_id}. {self._car_name} is not locked as you leave it.",
                            "off")
                 return
-        begins, ends = self._settings.hours.values()
-        if begins != ends:
-            self._hours = [async_track_time_change(
-                self._hass, self._an_hour_came, hour=at.hour, minute=at.minute, second=at.second)
-                for at in (begins, ends)]
+        self._wait_for_its_hours()
         if self._settings.works_at(dt_util.now().time()):
             self._begin()
+
+    @callback
+    def _wait_for_its_hours(self) -> None:
+        for end in self._hours:
+            end()
+        begins, ends = self._settings.hours.values()
+        self._hours = [async_track_time_change(
+            self._hass, self._an_hour_came, hour=at.hour, minute=at.minute, second=at.second)
+            for at in (begins, ends)] if begins != ends else []
 
     @callback
     def _an_hour_came(self, now: datetime) -> None:
@@ -277,7 +286,7 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
     def _begin(self) -> None:
         """Start from where the car and the phones are now, and listen."""
         logic = self._logic = Proximity(self._settings.radius, *MODES[self._settings.mode])
-        now = dt_util.utcnow()
+        now = self._ticked = dt_util.utcnow()
         self._sensors = bluetooth_sensors(self._hass, self._phones) if self._bluetooth else {}
         self._car_was_read()
         for who in self._phones:
@@ -304,24 +313,25 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
 
     @callback
     def _start_again(self) -> None:
-        """Another radius, or other hours: nothing is known by them yet. As Home
-        Assistant starts, each setting comes by here as well. But a car that was
-        unlocked for nobody is still looked at: in Unlock only nothing else would
-        lock it again."""
+        """Another radius, or other hours, or a clock put back: nothing is known by
+        them yet. As Home Assistant starts, each setting comes by here as well. But
+        a car that was unlocked for nobody is still looked at: in Unlock only
+        nothing else would lock it again."""
         if self._attr_is_on:
             self._start()
             if self._logic is not None and self._opened is not None:
-                self._check(self._logic, UNLOCK, self._opened, 1)
+                self._check(self._logic, UNLOCK, min(self._opened, dt_util.utcnow()), 1)
             self.async_write_ha_state()
 
     # ------------------------------------------------- what it hears of ---
 
     @callback
     def _car_was_read(self) -> None:
-        """A poll ended. One that failed brings the last reading again."""
+        """A poll ended. One that failed brings the last reading again, and one
+        from before the clock was put back is from a time to come."""
         at = getattr(self._coordinator, "geely_last_successful_contact", None)
         car = self._logic.car
-        if at is not None and (car is None or at > car.at):
+        if at is not None and at <= dt_util.utcnow() and (car is None or at > car.at):
             self._take(read_car(self._coordinator.data or {}, at))
 
     @callback
@@ -374,9 +384,18 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
 
     @callback
     def _tick(self, now: datetime) -> None:
+        was, self._ticked = self._ticked, now
+        put_back = (was - now).total_seconds() > _PUT_BACK_S
+        if put_back:
+            self._wait_for_its_hours()           # the next was one of tomorrow's
         if not self._settings.works_at(dt_util.now().time()):
             # The hour it ends at was left out, as the clocks went forward.
             self._an_hour_came(dt_util.now())
+            return
+        if put_back:
+            # Until the clock is there again no reading would count as a new
+            # one, and an open car would stay open.
+            self._start_again()
             return
         logic, stand = self._logic, self._logic.stand
         for who in logic.asks(now):
