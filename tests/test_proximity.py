@@ -44,6 +44,12 @@ def _status(metres=0, locked=True, km=1000, **basic):
             "maintenanceStatus": {"odometer": f"{int(km)}.000"}}}}
 
 
+def _tracker(entity_id, id=None):
+    """A phone in the entity registry."""
+    return types.SimpleNamespace(platform="mobile_app", entity_id=entity_id, id=id or f"id of {entity_id}",
+                                 device_id=entity_id, disabled_by=None)
+
+
 ROAD = {"speed": "50.0", "speedValidity": "true", "engineStatus": "engine_running", "usageMode": "13", "locked": False}
 
 
@@ -64,7 +70,7 @@ class _World:
         self.wakes, self.stale, self.refuses, self.woken_at = 0, None, 0, None
         self.lock = types.SimpleNamespace(entity_id="lock.car", disabled_by=None)
         self.disabled = None
-        self.trackers = {who: types.SimpleNamespace(platform="mobile_app", device_id=who) for who in (PHONE, OTHER)}
+        self.trackers = {who: _tracker(who) for who in (PHONE, OTHER)}
         self.on_device = {}
         self.services = True
         self.coordinator = types.SimpleNamespace(
@@ -164,6 +170,8 @@ class _World:
 
     def _watch(self, hass, entities, cb):
         which = "linked" if entities == [LINK] else "reported"
+        if which == "reported":
+            self.watched = entities
         setattr(self, which, cb)
         return lambda: setattr(self, which, None)
 
@@ -172,7 +180,7 @@ class _World:
             return self.lock
         if entity_id.startswith("ours."):
             return types.SimpleNamespace(disabled_by="user" if entity_id == self.disabled else None)
-        return self.trackers.get(entity_id)
+        return next((t for t in self.trackers.values() if entity_id in (t.entity_id, t.id)), None)
 
     def _entity_id(self, domain, platform, unique_id):
         assert platform == "geely_connect"
@@ -245,7 +253,7 @@ class _World:
             after = max(5, gone / 4) if gone < 300 else 40
         await self.wait(after)
         self.places[who] = _at(metres, **more) if metres is not None else more
-        if self.reported is not None:
+        if self.reported is not None and who in self.watched:
             self.reported(types.SimpleNamespace(data={"entity_id": who, "new_state": self._state(who)}))
         await self.settle()
 
@@ -1751,14 +1759,14 @@ async def test_only_a_phone_that_can_be_asked_is(w, e):
                             types.SimpleNamespace(domain="notify", platform="mobile_app", entity_id="notify.phone")], ["send_message"]),
             (False, PHONE, [], []), (True, None, [], [])):
         w.services, w.on_device[PHONE] = services, on_it
-        w.trackers[PHONE] = types.SimpleNamespace(platform="mobile_app", device_id=device)
+        w.trackers[PHONE].device_id = device
         await w.poll(locked=True)
         await w.wait(600)
         await w.poll(locked=False)
         w.asked.clear()
         await w.wait(50)
         assert [a[0] for a in w.asked] == asked, (services, device)
-    w.trackers.pop(PHONE)
+    phone = w.trackers.pop(PHONE)
     await w.poll(locked=True)
     await w.wait(600)
     await w.poll(locked=False)
@@ -1767,7 +1775,7 @@ async def test_only_a_phone_that_can_be_asked_is(w, e):
 
     async def broken(*a, **k):
         raise ValueError("no such service")
-    w.trackers[PHONE] = types.SimpleNamespace(platform="mobile_app", device_id=PHONE)
+    phone.device_id, w.trackers[PHONE] = PHONE, phone
     w.hass.services.async_call, w.services = broken, True
     await w.poll(locked=True)
     await w.wait(600)
@@ -1895,6 +1903,111 @@ async def test_with_a_setting_disabled_it_does_not_work(w, e):
     assert w.reported is not None and w.notices == {}
 
 
+GONE = "geely_proximity_phone_V"                 # the notice of a phone that is not there
+
+
+@_day
+async def test_a_phone_is_the_one_that_was_chosen_whatever_its_name(w, _):
+    """Renamed it is followed, and another phone that gets its name is no key to the
+    car: nobody chose that one."""
+    mine, new = w.trackers[PHONE], "device_tracker.new_name"
+    e = w.switch((mine.id,))
+    await e.async_added_to_hass()
+    await _on_and_away(w, e)
+    mine.entity_id = new
+    w.places[new] = w.places[PHONE]
+    await w.wait(5)
+    assert _phones(e) == {new: "unknown"} and w.notices == {}
+    w.trackers["another"] = _tracker(PHONE, "another")
+    await w.wait(20)
+    for who, sent in ((PHONE, []), (new, ["unlock"])):
+        await _go_away(w, who)
+        await _come(w, who)
+        assert w.sent == sent, who
+    # Gone, and the name with another phone: that one is not taken for it.
+    await w.poll(locked=True)
+    del w.trackers[PHONE]
+    w.trackers["another"].entity_id = new
+    await w.wait(5)
+    assert _phones(e) == {} and list(w.notices) == [GONE]
+    await _go_away(w, new)
+    await _come(w, new)
+    assert w.sent == ["unlock"] and w.settings.report()["known"] == []
+    # And there again, under its number: the second of two.
+    e = w.switch((OTHER, mine.id))
+    w.trackers[PHONE] = mine
+    del w.trackers["another"]
+    await e.async_turn_on()
+    assert e._phones == {OTHER: 1, new: 2}
+
+
+@_day
+async def test_a_chosen_phone_that_is_gone_is_told_of(w, e):
+    """It is never heard of again, and nothing else would say why the car stays
+    open behind its owner."""
+    await e.async_added_to_hass()
+    await _on(w, e, 3)
+    tracker = w.trackers.pop(PHONE)
+    assert w.notices == {}
+    await w.wait(10)
+    assert "Car does not open as that phone comes near, and is not locked as" in w.notices[GONE]
+    assert "saved there without a phone, Proximity Lock is gone" in w.notices[GONE]
+    w.notices.clear()
+    await w.wait(60)
+    w.settings.changed()
+    assert w.notices == {}, "its owner has put that away"
+    w.trackers[PHONE] = tracker
+    await w.wait(5)
+    # Disabled is as good as gone. It is over with the phone there again, with the
+    # switch off, over its hours, and as this entry is loaded anew.
+
+    async def enabled():
+        tracker.disabled_by = None
+        await w.wait(5)
+
+    async def after_hours():
+        w.settings.hours = {"from": time(1), "until": time(2)}
+        e._an_hour_came(w.now)
+    for over in (enabled, e.async_turn_off, after_hours, e.async_will_remove_from_hass):
+        w.settings.hours = {"from": time(0), "until": time(0)}
+        tracker.disabled_by = "user"
+        await e.async_turn_on()
+        assert list(w.notices) == [GONE] and w.settings.report()["missing"] == 1, over
+        await over()
+        assert w.notices == {}, over
+    # Nor does it stay up where it cannot work at all.
+    w.settings.hours = {"from": time(0), "until": time(0)}
+    tracker.disabled_by, w.disabled = "user", None
+    await e.async_turn_on()
+    assert list(w.notices) == [GONE]
+    w.disabled = "ours.geely_V_sel_proximity_mode"
+    await e.async_turn_on()
+    assert GONE not in w.notices and "one of its settings is disabled" in w.notice
+    w.disabled = None
+    await e.async_turn_off()
+    assert w.notices == {}
+    # Of two, the one that is there still works.
+    w.trackers.pop(OTHER)
+    e = w.switch((OTHER, PHONE))
+    w.settings.hours = {"from": time(0), "until": time(0)}
+    tracker.disabled_by = None
+    await _on_and_away(w, e)
+    await _come(w)
+    assert w.sent == ["unlock"] and list(w.notices) == [GONE] and _phones(e) == {PHONE: NEAR}
+
+
+@_day
+async def test_what_it_told_is_taken_back_as_the_entry_is_loaded_anew(w, e):
+    """The next one does not know of it, and would leave it there for good."""
+    await e.async_added_to_hass()
+    await _on(w, e, 3)
+    await w.poll(locked=False, open=("doorOpenStatusDriver",))
+    await w.wait(1900)
+    assert "has been unlocked for half an hour" in w.notice
+    await e.async_will_remove_from_hass()
+    assert w.notices == {}
+
+
 @_day
 async def test_what_changes_while_the_car_is_read_calls_it_off(w, e):
     """Switched off, or set anew, with the look or the command out."""
@@ -2005,7 +2118,7 @@ async def test_the_report_names_no_phone_and_no_place(w, _):
     assert w.settings.report() == {
         "on": False, "working": False, "radius": 40, "mode": "Unlock and lock", "at_home": False,
         "hours": {"from": "00:00:00", "until": "00:00:00"}, "bluetooth": [1, 0],
-        "chosen": 1, "car_found": False, "known": [], "trail": []}
+        "chosen": 1, "missing": 0, "car_found": False, "known": [], "trail": []}
     await e.async_turn_on()
     r = w.settings.report()
     assert r["known"] == [{"near": None, "linked": None, "asked": 0}] and r["bluetooth"] == [1, 1]
@@ -2083,14 +2196,46 @@ def test_an_entry_without_phones_loses_the_entities_and_nothing_else():
         assert sorted(reg.removed) == gone, phones
 
 
+def test_the_phones_of_v1_72_0_are_kept_by_their_registry_ids():
+    """It had them by their entity ids. Written once, and without a reload."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    m = load("__init__")
+
+    class Hass:
+        data = {"entity_registry": _registry(_tracker(PHONE, "1"))}
+        config_entries = types.SimpleNamespace(
+            async_update_entry=lambda entry, options: (setattr(entry, "options", options), written.append(options)))
+    hass = Hass()
+    for phones, keeps, times in (([PHONE, "device_tracker.gone"], ["1", "device_tracker gone"], 1), (["1"], ["1"], 0),
+                                 (None, None, 0), ([], [], 0)):
+        entry, written = _Entry(phones, poll_mode="eco"), []
+        for _ in range(2):
+            m._keep_phones_by_id(hass, entry)
+        assert entry.options.get("proximity_phones") == keeps and len(written) == times, phones
+        assert entry.options["poll_mode"] == "eco"
+    # Another phone that comes by the name of the one that was gone is not it.
+    entry = _Entry([PHONE, "device_tracker.gone"])
+    m._keep_phones_by_id(hass, entry)
+    Hass.data["entity_registry"] = _registry(_tracker(PHONE, "1"), _tracker("device_tracker.gone", "2"))
+    m._keep_phones_by_id(hass, entry)
+    assert entry.options["proximity_phones"] == ["1", "device_tracker gone"]
+
+
 PAIRED = {"paired_devices": ["11:22:33:44:55:66 (My car)", "11:22:33:44:55:67"], "connected_paired_devices": []}
 
 
-def _options(entry):
+def _registry(*trackers):
+    """An entity registry that has these phones, by their entity ids and its own."""
+    return types.SimpleNamespace(async_get=lambda one: next(
+        (t for t in trackers if one in (t.entity_id, t.id)), None))
+
+
+def _options(entry, *trackers):
     """The options form of an entry, and what answers it."""
     from test_config_flow import _flow
     cf, flow = _flow()
-    flow.hass.data = {"entity_registry": types.SimpleNamespace(async_get=lambda e: None)}
+    flow.hass.data = {"entity_registry": _registry(*trackers)}
     flow.hass.states = types.SimpleNamespace(get=lambda e: types.SimpleNamespace(attributes=PAIRED))
     entry.data = {**entry.data, "pressure_unit": "psi"}
     opts = cf.GeelyIntlOptionsFlow()
@@ -2109,15 +2254,17 @@ def test_the_options_form_offers_the_app_s_own_phones():
     nor the cars' own trackers."""
     if not have_homeassistant():
         skip("homeassistant not installed")
-    opts, schema = _options(_Entry([PHONE]))
+    mine, other = _tracker("device_tracker.new_name", "1"), _tracker(OTHER, "2")
+    mine.device_id = other.device_id = None      # and so no Bluetooth sensor
+    opts, schema = _options(_Entry(["1", "gone"]), mine, other)
     field = next(k for k in schema.schema if str(k) == "proximity_phones")
-    assert field.description == {"suggested_value": [PHONE]}
+    assert field.description == {"suggested_value": ["device_tracker.new_name"]}, "by the id it has now"
     config = schema.schema[field].config
     assert config["multiple"] is True and config["filter"] == [{"integration": "mobile_app", "domain": ["device_tracker"]}]
     # Emptied, the form can leave the field out: then there is no phone any more.
     assert "proximity_phones" not in schema(REST)
-    saved = asyncio.run(opts.async_step_init(schema({**REST, "proximity_phones": [PHONE, OTHER]})))
-    assert saved["data"]["proximity_phones"] == [PHONE, OTHER]
+    saved = asyncio.run(opts.async_step_init(schema({**REST, "proximity_phones": [mine.entity_id, OTHER, OTHER]})))
+    assert saved["data"]["proximity_phones"] == ["1", "2"], "by what a rename leaves alone, and once each"
 
 
 def test_the_car_s_bluetooth_is_asked_for_where_a_phone_tells():

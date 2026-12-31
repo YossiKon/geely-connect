@@ -842,7 +842,10 @@ and nobody gets it without asking for it.
 - **When it cannot be locked,** a notification in Home Assistant says so, and why:
   the lock failed, a door has stood open or the car has been switched on for half
   an hour, the server does not answer, or the car was on the road when it was last
-  heard of and has said nothing since.
+  heard of and has said nothing since. Another one says when a phone you chose is
+  gone from Home Assistant, or disabled there.
+- **A new phone,** or the app set up anew, can be there in Home Assistant beside the
+  old one: choose the new one under **Configure**. A phone you rename stays chosen.
 
 **It is as good as what the phone reports.** A simulation with the limits of the
 two apps gave this; a real street can be worse:

@@ -17,7 +17,7 @@ import math
 import os
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 import homeassistant.util.yaml as yaml_util
@@ -678,6 +678,18 @@ def schedule_lock(coordinator) -> asyncio.Lock:
     if lock is None:
         lock = coordinator.geely_schedule_lock = asyncio.Lock()
     return lock
+
+
+def by_registry_id(hass: HomeAssistant, entities: Iterable[str]) -> list[str]:
+    """Each entity by the registry's own id for it, which it keeps when it is
+    renamed, and which no other entity gets along with its name. One that is not
+    there is left as what no entity can be called: whoever has its name later is
+    not the one that was meant."""
+    from homeassistant.helpers import entity_registry as er
+    registry = er.async_get(hass)
+    return list(dict.fromkeys(
+        found.id if (found := registry.async_get(one)) is not None else one.replace(".", " ")
+        for one in entities))
 
 
 def schedule_intent(coordinator, now: float) -> bool | None:

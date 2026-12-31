@@ -118,14 +118,19 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
     _attr_is_on = False
     _unrecorded_attributes = frozenset({"working", "phones", "last_action", "last_action_at"})
 
-    def __init__(self, hass: HomeAssistant, bundle: dict, phones: list[str],
+    def __init__(self, hass: HomeAssistant, bundle: dict, chosen: list[str],
                  bluetooth: list[str]) -> None:
         self._hass = hass
         self._api = bundle["api"]
         self._coordinator = bundle["coordinator"]
         self._vin = bundle["vin"]
         self._settings = proximity_settings(bundle)
-        self._phones = phones
+        # The phones by their registry ids, as they were chosen; and by the entity
+        # ids that they have, each with its number among those, as far as Home
+        # Assistant had them when it began.
+        self._chosen = chosen
+        self._phones: dict[str, int] = {}
+        self._missing = 0
         # The car's name on the phones' lists of Bluetooth devices, and the
         # sensors that have those.
         self._bluetooth = set(bluetooth)
@@ -192,6 +197,10 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
     async def async_will_remove_from_hass(self) -> None:
         self._settings.changed = lambda: None
         self._stop()
+        # Loaded anew, it does not know what it told before.
+        self._tell_of_missing(0)
+        if self._told is not None:
+            self._told_no_more(self._told[0])
 
     async def async_turn_on(self, **_: Any) -> None:
         self._start()
@@ -199,6 +208,8 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
 
     async def async_turn_off(self, **_: Any) -> None:
         self._stop()
+        self._tell_of_missing(0)
+        self._told_no_more("off")
         self._attr_is_on, self._opened = False, None
         self.async_write_ha_state()
 
@@ -215,7 +226,8 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
                 "radius": self._settings.radius, "mode": self._settings.mode,
                 "at_home": self._settings.at_home,
                 "hours": {which: str(at) for which, at in self._settings.hours.items()},
-                "chosen": len(self._phones), "bluetooth": [len(self._bluetooth), len(self._sensors)],
+                "chosen": len(self._chosen), "missing": self._missing,
+                "bluetooth": [len(self._bluetooth), len(self._sensors)],
                 "car_found": bool(place), "known": phones, "trail": list(self._trail)}
 
     @callback
@@ -225,6 +237,36 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
             "at": dt_util.utcnow().isoformat(timespec="seconds"), "asked_for": want, "came_of_it": came,
             "metres": round(metres_between(fix, place)) if fix and place else None,
             "accuracy": round(fix.accuracy) if fix else None})
+
+    # ------------------------------------------------- the chosen phones ---
+
+    @callback
+    def _find_phones(self) -> dict[str, int]:
+        """The chosen phones that Home Assistant has, by their entity ids as those
+        are now, each with its number among the chosen ones."""
+        registry = er.async_get(self._hass)
+        found = ((registry.async_get(one), n) for n, one in enumerate(self._chosen, 1))
+        return {phone.entity_id: n for phone, n in found
+                if phone is not None and phone.disabled_by is None}
+
+    @callback
+    def _tell_of_missing(self, missing: int) -> None:
+        """A phone that is gone, or disabled, is not heard of any more, and nothing
+        else says why the car takes no notice of it."""
+        if missing == self._missing:
+            return
+        self._missing, notice = missing, f"geely_proximity_phone_{self._vin}"
+        if not missing:
+            persistent_notification.async_dismiss(self._hass, notice)
+            return
+        _LOGGER.warning("Proximity Lock: Home Assistant does not have a phone that was chosen for it")
+        persistent_notification.async_create(
+            self._hass, "Home Assistant does not have a phone any more that was chosen for "
+            f"Proximity Lock, or it is disabled. {self._car_name} does not open as that phone "
+            "comes near, and is not locked as the phone leaves. Choose it again, or the one "
+            "in its place, under Settings > Devices & services > Geely Connect > Configure: "
+            "saved there without a phone, Proximity Lock is gone with its settings.",
+            title="Geely: a phone is missing", notification_id=notice)
 
     # ------------------------------------------------------- on and off ---
 
@@ -243,6 +285,7 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
                 self._tell(f"Proximity Lock is on, but it does not work while one of its settings is "
                            f"disabled: {entity_id}. {self._car_name} is not locked as you leave it.",
                            "off")
+                self._tell_of_missing(0)
                 return
         self._wait_for_its_hours()
         if self._settings.works_at(dt_util.now().time()):
@@ -264,6 +307,7 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
                 self._begin()
         elif self._ends:
             self._rest()
+            self._tell_of_missing(0)
             for who, (want, cancel) in list(self._due.items()):
                 if want == UNLOCK:
                     cancel()
@@ -287,7 +331,9 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
         """Start from where the car and the phones are now, and listen."""
         logic = self._logic = Proximity(self._settings.radius, *MODES[self._settings.mode])
         now = self._ticked = dt_util.utcnow()
-        self._sensors = bluetooth_sensors(self._hass, self._phones) if self._bluetooth else {}
+        self._phones = self._find_phones()
+        self._tell_of_missing(len(self._chosen) - len(self._phones))
+        self._sensors = bluetooth_sensors(self._hass, list(self._phones)) if self._bluetooth else {}
         self._car_was_read()
         for who in self._phones:
             fix = phone_fix(self._hass.states.get(who))
@@ -296,7 +342,7 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
         for sensor in self._sensors:
             self._hear_link(sensor, self._hass.states.get(sensor))
         self._ends = [
-            async_track_state_change_event(self._hass, self._phones, self._phone_reported),
+            async_track_state_change_event(self._hass, list(self._phones), self._phone_reported),
             self._coordinator.async_add_listener(self._car_was_read),
             async_track_time_interval(self._hass, self._tick, timedelta(seconds=_TICK_S))]
         if self._sensors:
@@ -313,10 +359,11 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
 
     @callback
     def _start_again(self) -> None:
-        """Another radius, or other hours, or a clock put back: nothing is known by
-        them yet. As Home Assistant starts, each setting comes by here as well. But
-        a car that was unlocked for nobody is still looked at: in Unlock only
-        nothing else would lock it again."""
+        """Another radius, other hours, a clock put back, or a phone that has another
+        id, is gone or there again: nothing is known by them yet. As Home Assistant
+        starts, each setting comes by here as well. But a car that was unlocked for
+        nobody is still looked at: in Unlock only nothing else would lock it
+        again."""
         if self._attr_is_on:
             self._start()
             if self._logic is not None and self._opened is not None:
@@ -392,9 +439,10 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
             # The hour it ends at was left out, as the clocks went forward.
             self._an_hour_came(dt_util.now())
             return
-        if put_back:
+        if put_back or self._find_phones() != self._phones:
             # Until the clock is there again no reading would count as a new
-            # one, and an open car would stay open.
+            # one, and an open car would stay open. A phone has another id, or
+            # is gone, or is there again.
             self._start_again()
             return
         logic, stand = self._logic, self._logic.stand

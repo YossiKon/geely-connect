@@ -151,8 +151,9 @@ CONF_BATTERY_KWH = "battery_capacity_kwh"
 # everyone had to be retracted once already (v1.21.5). This lets an owner who has
 # measured their own car against its cluster apply what they measured.
 CONF_EXTERIOR_TEMP_OFFSET = "exterior_temp_offset"
-# The phones Proximity Lock goes by (proximity.py). None by default, and then
-# neither its switch nor its radius is there.
+# The phones Proximity Lock goes by (proximity.py), each by the entity registry's
+# own id for it (helpers.by_registry_id). None by default, and then neither its
+# switch nor its radius is there.
 CONF_PROXIMITY_PHONES = "proximity_phones"
 # The car's name among their Bluetooth devices, where one of them tells.
 CONF_PROXIMITY_BLUETOOTH = "proximity_bluetooth"

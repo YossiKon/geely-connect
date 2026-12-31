@@ -89,6 +89,7 @@ from .const import (
 )
 from .helpers import (
     PasswordKeyError,
+    by_registry_id,
     legacy_material_dirs,
     password_encrypt,
     quote_failure,
@@ -1317,6 +1318,9 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
             new_unit = user_input.get(CONF_PRESSURE_UNIT)
             if new_unit and new_unit != current.get(CONF_PRESSURE_UNIT):
                 _apply_pressure_unit(self.hass, entry, new_unit)
+            phones = user_input.get(CONF_PROXIMITY_PHONES)
+            if phones:
+                user_input[CONF_PROXIMITY_PHONES] = by_registry_id(self.hass, phones)
             return self.async_create_entry(title="", data=user_input)
 
         # New-platform vehicles are addressed by an opaque per-vehicle
@@ -1384,7 +1388,7 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_PROXIMITY_PHONES,
                     description={"suggested_value":
-                                 entry.options.get(CONF_PROXIMITY_PHONES) or []},
+                                 _phones_now(self.hass, entry.options)},
                 ): EntitySelector(EntitySelectorConfig(
                     # A person has no speed, and can be two devices in two
                     # places: the app's own word on one phone.
@@ -1393,6 +1397,17 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
                 **extra,
             }),
         )
+
+
+def _phones_now(hass, options) -> list[str]:
+    """The phones chosen for Proximity Lock, by the entity ids they have now. One
+    that Home Assistant does not have any more is not offered again."""
+    chosen = options.get(CONF_PROXIMITY_PHONES)
+    if not chosen:
+        return []
+    registry = er.async_get(hass)
+    return [phone.entity_id for one in chosen
+            if (phone := registry.async_get(one)) is not None]
 
 
 def _bluetooth_names(hass, options) -> list[str]:

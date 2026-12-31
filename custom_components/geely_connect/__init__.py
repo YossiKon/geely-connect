@@ -85,7 +85,8 @@ from .const import (
     LOCAL_KEY_REGIONS,
     region_config,
 )
-from .helpers import (api_can_send, api_reads_charge_server, api_serves, car_refused,
+from .helpers import (api_can_send, api_reads_charge_server, api_serves,
+                      by_registry_id, car_refused,
                       legacy_material_dirs, password_decrypt, password_seal,
                       vehicle_metadata, schedule_refresh, speed_is_stale,
                       schedule_read_due, schedule_read_missed,
@@ -649,6 +650,16 @@ def _server(data) -> tuple:
             data.get(CONF_ZEEKR_REGION, DEFAULT_ZEEKR_REGION))
 
 
+def _keep_phones_by_id(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """v1.72.0 kept Proximity Lock's phones by their entity ids: a renamed one was
+    not heard of again, and another phone could come by the name. Written before
+    the update listener is registered, so it reloads nothing."""
+    phones = entry.options.get(CONF_PROXIMITY_PHONES)
+    if phones and (by_id := by_registry_id(hass, phones)) != phones:
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_PROXIMITY_PHONES: by_id})
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Geely (international) from a config entry."""
     await cards.async_register_cards(hass)
@@ -659,6 +670,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await _maybe_refetch_vehicle_metadata(hass, entry)
     _purge_obsolete_entities(hass, entry)
     _refresh_device_name(hass, entry)
+    _keep_phones_by_id(hass, entry)
 
     d = entry.data
     series_code = (
