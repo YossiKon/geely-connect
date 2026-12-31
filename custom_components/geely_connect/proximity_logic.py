@@ -28,6 +28,9 @@ _LEAD_M = 10
 # unlocked and not opened locks itself again, after half a minute or so: whoever
 # walks slowly has to be there by then. And nobody else should be there before.
 _OPENS_AT_M = 20
+# And however small, for locking it is no smaller than this: a phone beside the car
+# is that far off now and then, and would lock it in front of its owner.
+_LOCKS_AT_M = 20
 # A return unlocks after two reports from this far beyond the radius, not longer
 # ago than this, by two near ones in a row, and at a walk: two that say so within
 # so many seconds, and none that is faster, in metres a second. A phone that lies
@@ -211,6 +214,7 @@ class Proximity:
 
     def __init__(self, radius: float, unlocks: bool = True, locks: bool = True) -> None:
         self.radius, self.unlocks, self.locks = radius, unlocks, locks
+        self.leaves = max(radius, _LOCKS_AT_M)   # where one leaves
         # Where it only locks: a place, and how many metres around it.
         self.home: tuple[float, float, float] | None = None
         self.phones: dict[str, Phone] = {}
@@ -412,7 +416,7 @@ class Proximity:
         metres = metres_between(fix, self.place)
         if metres + max(0, fix.accuracy - _EXACT_M) / 2 <= min(self.radius, _OPENS_AT_M) + _LEAD_M:
             return True
-        reach = max(self.radius, _LINK_M) if phone.linked else self.radius
+        reach = max(self.leaves, _LINK_M) if phone.linked else self.leaves
         return False if metres - fix.accuracy > reach + _LEAD_M else None
 
     def _compare(self, phone: Phone) -> None:
@@ -506,7 +510,7 @@ class Proximity:
         if not self.locks or phone.near is False or phone.linked and not phone.out:
             return None
         if phone.out >= _REPORTS or phone.out and not phone.jumped and metres_between(
-                phone.fix, self.place) - phone.fix.accuracy > self.radius + _LEAD_M + _SURELY_M:
+                phone.fix, self.place) - phone.fix.accuracy > self.leaves + _LEAD_M + _SURELY_M:
             return LOCK
         # In a garage nothing else may say that it left.
         lost = phone.unlinked_at
@@ -552,7 +556,7 @@ class Proximity:
         stand = self.stand
         if not self.locks or stand is None or stand.unlocked_since is None:
             return []
-        first, asked = min(_ASK_S[0], (self.radius + 3 * _LEAD_M) / _STEP_MS), []
+        first, asked = min(_ASK_S[0], (self.leaves + 3 * _LEAD_M) / _STEP_MS), []
         for who, phone in self.phones.items():
             if phone.linked or phone.near is False:
                 continue

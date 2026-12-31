@@ -32,7 +32,9 @@ class ProximitySettings:
     """What the switch and the entities beside it share."""
 
     def __init__(self) -> None:
-        self.radius: float = 30
+        # The car opens in the last metres before the door then. Any less, and most
+        # who come wait there for it.
+        self.radius: float = 10
         self.mode = "Unlock and lock"
         # Whether it unlocks the car where it stands at home, too.
         self.at_home = False

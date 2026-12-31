@@ -817,13 +817,14 @@ and nobody gets it without asking for it.
 |---|---|
 | `switch` Proximity Lock (beta) | On or off |
 | `switch` Proximity Unlock At Home | Whether it unlocks the car at home, too. Off to begin with |
-| `number` Proximity Radius | How near is near: 5 to 500 m, 30 m to begin with |
+| `number` Proximity Radius | How near is near: 5 to 500 m, 10 m to begin with |
 | `select` Proximity Lock Mode | Unlock and lock, Lock only, or Unlock only |
 | `time` Proximity Lock From, Until | The hours it works between, over midnight too. The same hour in both is all day |
 
-- **It locks** when the phone is surely outside the radius; with several phones,
-  when the last of them has left. While a door, the trunk or the hood is open, or
-  the car is still switched on, it waits, and tries again for about an hour.
+- **It locks** when the phone is surely outside the radius, or outside of 20 m if
+  the radius is smaller; with several phones, when the last of them has left. While
+  a door, the trunk or the hood is open, or the car is still switched on, it waits,
+  and tries again for about an hour.
 - **At home it only locks.** While the car stands in Home Assistant's *Home* zone
   it is not unlocked, so that a phone in the house does not open the car in front
   of it. *Proximity Unlock At Home* lifts that; a phone in the house may then open
@@ -831,7 +832,9 @@ and nobody gets it without asking for it.
 - **Elsewhere it unlocks** once for each time you walk back from at least 50 m
   beyond the radius: by two reports in a row from within it, or from within 20 m
   if the radius is wider. The command goes out 10 m before that, as the car takes
-  some seconds. If nobody opens it, the car is locked again after two minutes, or
+  some seconds. With the 10 m it begins with, the car opens in the last metres before
+  the door, or a few seconds after you are there; with 20 m it is open sooner.
+  If nobody opens it, the car is locked again after two minutes, or
   after ten with the phone still beside it. A phone that has stayed in one place
   for five minutes, at work or with friends, does not open a car within some 150 m
   of there: only one that went further away and comes back on foot does.

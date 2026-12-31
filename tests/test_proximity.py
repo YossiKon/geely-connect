@@ -291,6 +291,8 @@ class _World:
             self.listener()
 
     def switch(self, phones=(PHONE,), last=None, bluetooth=()):
+        if "proximity" not in self.bundle:
+            self.s.proximity_settings(self.bundle).radius = 30      # by which the days here go
         e = self.p.GeelyProximityLock(self.hass, self.bundle, list(phones), list(bluetooth))
         e.async_write_ha_state = lambda: None
 
@@ -619,6 +621,39 @@ async def test_one_that_passes_by_does_not_open_the_car(w, e):
     await w.phone(320, speed=None)
     await _come(w)
     assert w.sent == ["unlock"]
+
+
+@_day
+async def test_the_radius_begins_with_the_last_metres_before_the_door(w, e):
+    """And one beside the car can be thirty metres off by what the phone says: that
+    does not lock it in front of its owner."""
+    assert w.s.ProximitySettings().radius == 10
+    w.settings.radius = 10
+    await _on_and_away(w, e)
+    for metres in (90, 35, 28, 21, 14):
+        await w.phone(metres)
+    assert w.sent == [], "one report from within ten metres, and ten more for the command"
+    await w.phone(7)
+    assert w.sent == ["unlock"]
+    await w.poll(locked=False, open=("doorOpenStatusDriver",))
+    await w.poll(locked=False)
+    w.asked.clear()
+    await w.wait(34)
+    assert w.asked == [], "it cannot have left yet"
+    await w.wait(7)
+    assert len(w.asked) == 1
+    for metres in (30, 37, 38, 36):              # but for eight, not more than thirty
+        await w.phone(metres, after=5)
+    await w.phone(85, after=20)                  # nor surely away, by one report
+    await w.phone(5, after=20)
+    assert w.sent == ["unlock"]
+    await w.phone(92, after=20)
+    assert w.sent == ["unlock", "lock"]
+    await w.poll(locked=False)
+    await _come(w)
+    for metres in (39, 41):
+        await w.phone(metres, after=5)
+    assert w.sent == ["unlock", "lock", "lock"]
 
 
 @_day
