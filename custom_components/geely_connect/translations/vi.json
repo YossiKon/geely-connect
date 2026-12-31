@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Bạn có chắc không?",
-        "description": "Các tính năng beta vẫn đang được thử nghiệm. Chúng có thể có lỗi và trục trặc, làm điều khác với bạn mong đợi, thay đổi hoặc bị gỡ bỏ, và có thể tự điều khiển xe của bạn.\n\nHiện có trong bản beta: “Proximity Lock”, mở khóa xe khi điện thoại của bạn đến gần và khóa xe khi bạn đi xa.\n\nKhi tiếp tục, bạn xác nhận rằng bạn biết điều này và tự chịu rủi ro khi sử dụng.",
+        "description": "Các tính năng beta vẫn đang được thử nghiệm. Chúng có thể có lỗi và trục trặc, làm điều khác với bạn mong đợi, thay đổi hoặc bị gỡ bỏ, và có thể tự điều khiển xe của bạn.\n\nHiện có trong bản beta: “Proximity Lock”, mở khóa xe khi điện thoại của bạn đến gần và khóa xe khi bạn đi xa. Còn các tính năng khác ở trang sau. Mỗi tính năng vẫn tắt cho đến khi bạn bật.\n\nKhi tiếp tục, bạn xác nhận rằng bạn biết điều này và tự chịu rủi ro khi sử dụng.",
         "menu_options": {
           "beta": "Có, tôi tự chịu rủi ro",
           "beta_no": "Không, không dùng tính năng beta"
@@ -114,11 +114,15 @@
         "description": "Cài đặt của các tính năng vẫn đang được thử nghiệm. Bạn tự chịu rủi ro khi sử dụng. Để tắt tất cả, hãy mở lại phần cài đặt, bỏ đánh dấu ô tính năng beta và lưu.",
         "data": {
           "proximity_phones": "Điện thoại cho Proximity Lock (beta)",
-          "proximity_bluetooth": "Xe trong danh sách thiết bị Bluetooth của điện thoại"
+          "proximity_bluetooth": "Xe trong danh sách thiết bị Bluetooth của điện thoại",
+          "commands_in_turn": "Gửi lần lượt từng lệnh (beta)",
+          "session_renewal": "Đăng nhập ít hơn (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Không bắt buộc. Điện thoại mất kết nối này khi bạn rời xe. Khi đó Proximity Lock kiểm tra ngay và có thể khóa xe sớm hơn. Kết nối này không bao giờ mở khóa xe.",
-          "proximity_phones": "Không bắt buộc. Xe mở khóa khi một trong các điện thoại này đến gần và khóa lại khi chiếc cuối cùng rời đi. Chọn điện thoại sẽ thêm công tắc “Proximity Lock (beta)”, ban đầu ở trạng thái tắt: không có gì xảy ra cho đến khi bạn bật nó. Hãy chọn điện thoại có cài ứng dụng Home Assistant; ứng dụng phải luôn được phép truy cập vị trí chính xác. Trên Android, tính năng này hoạt động tốt nhất khi bật chế độ độ chính xác cao của ứng dụng. Ở nhà, xe chỉ được khóa, trừ khi bạn cũng bật “Proximity Unlock At Home”. Tính năng này vẫn là bản beta: thỉnh thoảng có thể chậm hoặc nhầm, vì vậy hãy kiểm tra xem xe đã khóa chưa."
+          "proximity_phones": "Không bắt buộc. Xe mở khóa khi một trong các điện thoại này đến gần và khóa lại khi chiếc cuối cùng rời đi. Chọn điện thoại sẽ thêm công tắc “Proximity Lock (beta)”, ban đầu ở trạng thái tắt: không có gì xảy ra cho đến khi bạn bật nó. Hãy chọn điện thoại có cài ứng dụng Home Assistant; ứng dụng phải luôn được phép truy cập vị trí chính xác. Trên Android, tính năng này hoạt động tốt nhất khi bật chế độ độ chính xác cao của ứng dụng. Ở nhà, xe chỉ được khóa, trừ khi bạn cũng bật “Proximity Unlock At Home”. Tính năng này vẫn là bản beta: thỉnh thoảng có thể chậm hoặc nhầm, vì vậy hãy kiểm tra xem xe đã khóa chưa.",
+          "commands_in_turn": "Xe chỉ thực hiện một lệnh mỗi lần và từ chối mọi lệnh khác trong lúc đó. Với tính năng này, các lệnh cho điều hòa, ghế, vô lăng và sấy kính lái sẽ chờ đến lượt, nhờ vậy một cảnh đến xe trọn vẹn, còn lệnh khóa hoặc đóng được thử lại khi xe đang bận. Có thể mất vài phút cho đến khi tất cả được gửi đi.",
+          "session_renewal": "Kết nối với máy chủ Geely tự gia hạn trong tối đa 30 ngày, nên sẽ ít khi cần mã mới hơn. Nếu dữ liệu của xe ngừng cập nhật, hãy bỏ chọn ô này."
         }
       }
     }

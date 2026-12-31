@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Naozaj?",
-        "description": "Beta funkcie sa ešte testujú. Môžu v nich byť chyby a poruchy, môžu urobiť niečo iné, než čakáte, zmeniť sa alebo zase zmiznúť a môžu samy ovládať vaše auto.\n\nTeraz je v beta verzii: „Proximity Lock“, ktorý auto odomkne, keď sa váš telefón priblíži, a zamkne, keď odídete.\n\nPokračovaním potvrdzujete, že to viete a že ich používate na vlastné riziko.",
+        "description": "Beta funkcie sa ešte testujú. Môžu v nich byť chyby a poruchy, môžu urobiť niečo iné, než čakáte, zmeniť sa alebo zase zmiznúť a môžu samy ovládať vaše auto.\n\nTeraz je v beta verzii: „Proximity Lock“, ktorý auto odomkne, keď sa váš telefón priblíži, a zamkne, keď odídete. Ďalšie sú na nasledujúcej strane. Každá zostane vypnutá, kým ju nezapnete.\n\nPokračovaním potvrdzujete, že to viete a že ich používate na vlastné riziko.",
         "menu_options": {
           "beta": "Áno, používam ich na vlastné riziko",
           "beta_no": "Nie, bez beta funkcií"
@@ -114,11 +114,15 @@
         "description": "Nastavenia funkcií, ktoré sa ešte testujú. Používate ich na vlastné riziko. Ak ich chcete všetky vypnúť, otvorte nastavenia znova, zrušte zaškrtnutie políčka beta funkcií a uložte.",
         "data": {
           "proximity_phones": "Telefóny pre Proximity Lock (beta)",
-          "proximity_bluetooth": "Auto medzi zariadeniami Bluetooth v telefóne"
+          "proximity_bluetooth": "Auto medzi zariadeniami Bluetooth v telefóne",
+          "commands_in_turn": "Príkazy jeden po druhom (beta)",
+          "session_renewal": "Prihlasovať sa menej často (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Voliteľné. Keď od auta odídete, telefón toto spojenie stratí. Proximity Lock to hneď skontroluje a môže auto zamknúť skôr. Toto spojenie auto nikdy neodomkne.",
-          "proximity_phones": "Voliteľné. Auto sa odomkne, keď sa niektorý z týchto telefónov priblíži, a zamkne, keď sa vzdiali posledný z nich. Výberom telefónu pribudne prepínač „Proximity Lock (beta)“, ktorý je na začiatku vypnutý: kým ho nezapnete, nič sa nedeje. Vyberte telefón s aplikáciou Home Assistant; aplikácia musí mať vždy povolenú presnú polohu. V systéme Android funguje najlepšie, keď je v aplikácii zapnutý režim vysokej presnosti. Doma sa auto len zamyká, pokiaľ nezapnete aj „Proximity Unlock At Home“. Funkcia je zatiaľ vo verzii beta: občas sa môže oneskoriť alebo pomýliť, preto si prosím overte, že je auto zamknuté."
+          "proximity_phones": "Voliteľné. Auto sa odomkne, keď sa niektorý z týchto telefónov priblíži, a zamkne, keď sa vzdiali posledný z nich. Výberom telefónu pribudne prepínač „Proximity Lock (beta)“, ktorý je na začiatku vypnutý: kým ho nezapnete, nič sa nedeje. Vyberte telefón s aplikáciou Home Assistant; aplikácia musí mať vždy povolenú presnú polohu. V systéme Android funguje najlepšie, keď je v aplikácii zapnutý režim vysokej presnosti. Doma sa auto len zamyká, pokiaľ nezapnete aj „Proximity Unlock At Home“. Funkcia je zatiaľ vo verzii beta: občas sa môže oneskoriť alebo pomýliť, preto si prosím overte, že je auto zamknuté.",
+          "commands_in_turn": "Auto vykonáva vždy len jeden príkaz a ostatné zatiaľ odmieta. S touto funkciou príkazy pre klimatizáciu, sedadlá, volant a odmrazovanie čakajú, kým na ne príde rad, takže scéna príde do auta celá, a zamknutie alebo zatvorenie sa skúša znova, kým je auto zaneprázdnené. Kým sa všetky odošlú, môže to trvať niekoľko minút.",
+          "session_renewal": "Spojenie so serverom Geely sa samo obnovuje až 30 dní, takže nový kód by mal byť potrebný menej často. Ak sa údaje o aute prestanú aktualizovať, zrušte začiarknutie."
         }
       }
     }

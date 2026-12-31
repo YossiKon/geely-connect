@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Tem certeza?",
-        "description": "Os recursos beta ainda estão em teste. Eles podem ter erros e falhas, fazer algo diferente do que você espera, mudar ou deixar de existir, e podem agir sobre o seu carro por conta própria.\n\nNa beta agora: \"Proximity Lock\", que destrava o carro quando o seu telefone se aproxima e trava quando você se afasta.\n\nAo continuar, você confirma que sabe disso e que os usa por sua conta e risco.",
+        "description": "Os recursos beta ainda estão em teste. Eles podem ter erros e falhas, fazer algo diferente do que você espera, mudar ou deixar de existir, e podem agir sobre o seu carro por conta própria.\n\nNa beta agora: \"Proximity Lock\", que destrava o carro quando o seu telefone se aproxima e trava quando você se afasta. Há outros na próxima página. Cada um fica desativado até você ativá-lo.\n\nAo continuar, você confirma que sabe disso e que os usa por sua conta e risco.",
         "menu_options": {
           "beta": "Sim, uso por minha conta e risco",
           "beta_no": "Não, sem os recursos beta"
@@ -114,11 +114,15 @@
         "description": "As configurações dos recursos que ainda estão em teste. Você os usa por sua conta e risco. Para desligar todos, abra as configurações de novo, desmarque a caixa dos recursos beta e salve.",
         "data": {
           "proximity_phones": "Telefones para o Proximity Lock (beta)",
-          "proximity_bluetooth": "O carro entre os dispositivos Bluetooth do telefone"
+          "proximity_bluetooth": "O carro entre os dispositivos Bluetooth do telefone",
+          "commands_in_turn": "Comandos um após o outro (beta)",
+          "session_renewal": "Entrar na conta com menos frequência (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Opcional. O telefone perde essa conexão quando você se afasta do carro. O Proximity Lock então verifica na hora e pode travar mais cedo. Essa conexão nunca destrava o carro.",
-          "proximity_phones": "Opcional. O carro destrava quando um destes telefones se aproxima e trava quando o último se afasta. Escolher um telefone adiciona o interruptor \"Proximity Lock (beta)\", que começa desligado: nada acontece até você ligá-lo. Escolha um telefone com o aplicativo Home Assistant; o aplicativo precisa ter sempre permissão para a localização precisa. No Android, funciona melhor com o modo de alta precisão do aplicativo ativado. Em casa o carro só é travado, a menos que você também ligue \"Proximity Unlock At Home\". Ainda é uma versão beta: de vez em quando pode atrasar ou errar, então confira se o carro está travado."
+          "proximity_phones": "Opcional. O carro destrava quando um destes telefones se aproxima e trava quando o último se afasta. Escolher um telefone adiciona o interruptor \"Proximity Lock (beta)\", que começa desligado: nada acontece até você ligá-lo. Escolha um telefone com o aplicativo Home Assistant; o aplicativo precisa ter sempre permissão para a localização precisa. No Android, funciona melhor com o modo de alta precisão do aplicativo ativado. Em casa o carro só é travado, a menos que você também ligue \"Proximity Unlock At Home\". Ainda é uma versão beta: de vez em quando pode atrasar ou errar, então confira se o carro está travado.",
+          "commands_in_turn": "O carro executa um comando por vez e enquanto isso recusa qualquer outro. Com isto, os comandos do ar-condicionado, dos bancos, do volante e do desembaçador esperam a sua vez, de modo que uma cena chega inteira ao carro, e travar ou fechar é tentado de novo enquanto o carro está ocupado. Pode levar alguns minutos até que todos sejam enviados.",
+          "session_renewal": "A conexão com o servidor da Geely se renova sozinha por até 30 dias, então um novo código deve ser necessário com menos frequência. Se os dados do carro pararem de ser atualizados, desmarque esta opção."
         }
       }
     }

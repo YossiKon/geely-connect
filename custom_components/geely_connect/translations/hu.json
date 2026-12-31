@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Biztos benne?",
-        "description": "A béta funkciók még tesztelés alatt állnak. Hibák és üzemzavarok előfordulhatnak bennük, mást is tehetnek, mint amire számít, megváltozhatnak vagy megszűnhetnek, és maguktól is vezérelhetik az autóját.\n\nJelenleg a bétában: a „Proximity Lock”, amely kinyitja az autó zárait, amikor a telefonja közeledik, és bezárja őket, amikor Ön eltávolodik.\n\nA folytatással megerősíti, hogy ezt tudja, és hogy saját felelősségére használja őket.",
+        "description": "A béta funkciók még tesztelés alatt állnak. Hibák és üzemzavarok előfordulhatnak bennük, mást is tehetnek, mint amire számít, megváltozhatnak vagy megszűnhetnek, és maguktól is vezérelhetik az autóját.\n\nJelenleg a bétában: a „Proximity Lock”, amely kinyitja az autó zárait, amikor a telefonja közeledik, és bezárja őket, amikor Ön eltávolodik. A következő oldalon vannak továbbiak. Mindegyik kikapcsolva marad, amíg Ön be nem kapcsolja.\n\nA folytatással megerősíti, hogy ezt tudja, és hogy saját felelősségére használja őket.",
         "menu_options": {
           "beta": "Igen, saját felelősségemre használom őket",
           "beta_no": "Nem, béta funkciók nélkül"
@@ -114,11 +114,15 @@
         "description": "A még tesztelés alatt álló funkciók beállításai. Saját felelősségére használja őket. Ha mindet ki szeretné kapcsolni, nyissa meg újra a beállításokat, törölje a béta funkciók jelölését, és mentse.",
         "data": {
           "proximity_phones": "Telefonok a Proximity Lock (beta) funkcióhoz",
-          "proximity_bluetooth": "Az autó a telefon Bluetooth-eszközei között"
+          "proximity_bluetooth": "Az autó a telefon Bluetooth-eszközei között",
+          "commands_in_turn": "Parancsok egymás után (beta)",
+          "session_renewal": "Ritkább bejelentkezés (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Nem kötelező. A telefon elveszíti ezt a kapcsolatot, amikor Ön eltávolodik az autótól. A Proximity Lock ilyenkor azonnal ellenőriz, és hamarabb bezárhatja az autót. Ez a kapcsolat soha nem nyitja ki az autót.",
-          "proximity_phones": "Nem kötelező. Az autó kinyitja a zárait, amikor ezen telefonok egyike közeledik, és bezárja őket, amikor az utolsó eltávolodik. Telefon kiválasztásakor megjelenik a „Proximity Lock (beta)” kapcsoló, amely kezdetben ki van kapcsolva: amíg be nem kapcsolja, semmi nem történik. Olyan telefont válasszon, amelyen fent van a Home Assistant alkalmazás; az alkalmazásnak mindig hozzá kell férnie a pontos helyadatokhoz. Androidon akkor működik a legjobban, ha az alkalmazásban be van kapcsolva a nagy pontosságú mód. Otthon az autó csak bezárja a zárait, kivéve, ha a „Proximity Unlock At Home” kapcsolót is bekapcsolja. A funkció még béta: néha késhet vagy tévedhet, ezért kérjük, győződjön meg róla, hogy az autó be van zárva."
+          "proximity_phones": "Nem kötelező. Az autó kinyitja a zárait, amikor ezen telefonok egyike közeledik, és bezárja őket, amikor az utolsó eltávolodik. Telefon kiválasztásakor megjelenik a „Proximity Lock (beta)” kapcsoló, amely kezdetben ki van kapcsolva: amíg be nem kapcsolja, semmi nem történik. Olyan telefont válasszon, amelyen fent van a Home Assistant alkalmazás; az alkalmazásnak mindig hozzá kell férnie a pontos helyadatokhoz. Androidon akkor működik a legjobban, ha az alkalmazásban be van kapcsolva a nagy pontosságú mód. Otthon az autó csak bezárja a zárait, kivéve, ha a „Proximity Unlock At Home” kapcsolót is bekapcsolja. A funkció még béta: néha késhet vagy tévedhet, ezért kérjük, győződjön meg róla, hogy az autó be van zárva.",
+          "commands_in_turn": "Az autó egyszerre egy parancsot hajt végre, és közben minden mást elutasít. Ezzel a klíma, az ülések, a kormány és a jégtelenítés parancsai kivárják a sorukat, így egy jelenet teljes egészében eljut az autóhoz, a zárást vagy becsukást pedig újra megpróbálja, amíg az autó foglalt. Néhány percbe telhet, amíg mindegyik elküldésre kerül.",
+          "session_renewal": "A Geely szerverével létesített kapcsolat legfeljebb 30 napig magától megújul, így ritkábban kellhet új kód. Ha az autó adatai nem frissülnek tovább, törölje a jelölést."
         }
       }
     }

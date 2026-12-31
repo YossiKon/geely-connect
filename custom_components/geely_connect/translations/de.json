@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Bist du sicher?",
-        "description": "Beta-Funktionen werden noch getestet. Sie können Fehler und Störungen haben, etwas anderes tun, als du erwartest, sich ändern oder wieder verschwinden, und sie können dein Auto von sich aus steuern.\n\nZurzeit in der Beta: „Proximity Lock“, das das Auto entriegelt, wenn dein Telefon näher kommt, und verriegelt, wenn du weggehst.\n\nWenn du fortfährst, bestätigst du, dass du das weißt und sie auf eigenes Risiko nutzt.",
+        "description": "Beta-Funktionen werden noch getestet. Sie können Fehler und Störungen haben, etwas anderes tun, als du erwartest, sich ändern oder wieder verschwinden, und sie können dein Auto von sich aus steuern.\n\nZurzeit in der Beta: „Proximity Lock“, das das Auto entriegelt, wenn dein Telefon näher kommt, und verriegelt, wenn du weggehst. Auf der nächsten Seite gibt es weitere. Jede bleibt aus, bis du sie einschaltest.\n\nWenn du fortfährst, bestätigst du, dass du das weißt und sie auf eigenes Risiko nutzt.",
         "menu_options": {
           "beta": "Ja, ich nutze sie auf eigenes Risiko",
           "beta_no": "Nein, ohne Beta-Funktionen"
@@ -114,11 +114,15 @@
         "description": "Die Einstellungen der Funktionen, die noch getestet werden. Du nutzt sie auf eigenes Risiko. Um sie alle auszuschalten, öffne die Einstellungen erneut, entferne das Häkchen bei den Beta-Funktionen und speichere.",
         "data": {
           "proximity_phones": "Telefone für Proximity Lock (beta)",
-          "proximity_bluetooth": "Das Auto unter den Bluetooth-Geräten des Telefons"
+          "proximity_bluetooth": "Das Auto unter den Bluetooth-Geräten des Telefons",
+          "commands_in_turn": "Befehle nacheinander (beta)",
+          "session_renewal": "Seltener anmelden (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Optional. Das Telefon verliert diese Verbindung, wenn du das Auto verlässt. Proximity Lock prüft dann sofort und kann früher verriegeln. Diese Verbindung entriegelt das Auto nie.",
-          "proximity_phones": "Optional. Das Auto wird entriegelt, wenn eines dieser Telefone näher kommt, und verriegelt, wenn sich das letzte entfernt. Wenn du ein Telefon auswählst, kommt der Schalter „Proximity Lock (beta)“ hinzu, der zunächst aus ist: Solange du ihn nicht einschaltest, passiert nichts. Wähle ein Telefon mit der Home-Assistant-App; die App braucht jederzeit Zugriff auf den genauen Standort. Unter Android funktioniert es am besten, wenn in der App der Modus für hohe Genauigkeit eingeschaltet ist. Zu Hause wird das Auto nur verriegelt, außer du schaltest auch „Proximity Unlock At Home“ ein. Die Funktion ist noch in der Beta-Phase: Sie kann ab und zu zu spät kommen oder danebenliegen. Vergewissere dich also bitte, dass das Auto verriegelt ist."
+          "proximity_phones": "Optional. Das Auto wird entriegelt, wenn eines dieser Telefone näher kommt, und verriegelt, wenn sich das letzte entfernt. Wenn du ein Telefon auswählst, kommt der Schalter „Proximity Lock (beta)“ hinzu, der zunächst aus ist: Solange du ihn nicht einschaltest, passiert nichts. Wähle ein Telefon mit der Home-Assistant-App; die App braucht jederzeit Zugriff auf den genauen Standort. Unter Android funktioniert es am besten, wenn in der App der Modus für hohe Genauigkeit eingeschaltet ist. Zu Hause wird das Auto nur verriegelt, außer du schaltest auch „Proximity Unlock At Home“ ein. Die Funktion ist noch in der Beta-Phase: Sie kann ab und zu zu spät kommen oder danebenliegen. Vergewissere dich also bitte, dass das Auto verriegelt ist.",
+          "commands_in_turn": "Das Auto führt immer nur einen Befehl aus und lehnt währenddessen jeden anderen ab. Damit warten Befehle für Klimaanlage, Sitze, Lenkrad und Entfrostung, bis sie an der Reihe sind, sodass eine Szene vollständig beim Auto ankommt, und Verriegeln oder Schließen wird erneut versucht, solange das Auto beschäftigt ist. Es kann einige Minuten dauern, bis alle gesendet sind.",
+          "session_renewal": "Die Verbindung zum Server von Geely wird bis zu 30 Tage lang von selbst erneuert, sodass seltener ein neuer Code nötig sein sollte. Wenn die Daten des Autos nicht mehr aktualisiert werden, entferne dieses Häkchen."
         }
       }
     }

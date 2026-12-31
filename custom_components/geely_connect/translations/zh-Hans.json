@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "确定吗？",
-        "description": "Beta 功能仍在测试中。它们可能存在错误和故障，表现可能与您的预期不同，可能会更改或被移除，并且可能自行操控您的车辆。\n\n目前处于 Beta 阶段的功能：“Proximity Lock”，在您的手机靠近时解锁车辆，在您离开时锁上车辆。\n\n继续即表示您确认已了解以上内容，并自行承担使用风险。",
+        "description": "Beta 功能仍在测试中。它们可能存在错误和故障，表现可能与您的预期不同，可能会更改或被移除，并且可能自行操控您的车辆。\n\n目前处于 Beta 阶段的功能：“Proximity Lock”，在您的手机靠近时解锁车辆，在您离开时锁上车辆。下一页还有其他功能。每项功能在您开启之前都保持关闭。\n\n继续即表示您确认已了解以上内容，并自行承担使用风险。",
         "menu_options": {
           "beta": "是，我自行承担风险",
           "beta_no": "否，不使用 Beta 功能"
@@ -114,11 +114,15 @@
         "description": "仍在测试中的功能的设置。使用风险由您自行承担。要全部关闭，请再次打开配置，取消勾选 Beta 功能并保存。",
         "data": {
           "proximity_phones": "用于 Proximity Lock (beta) 的手机",
-          "proximity_bluetooth": "手机蓝牙设备列表中的车辆"
+          "proximity_bluetooth": "手机蓝牙设备列表中的车辆",
+          "commands_in_turn": "命令逐条发送（beta）",
+          "session_renewal": "减少登录次数（beta）"
         },
         "data_description": {
           "proximity_bluetooth": "可选。您离开车辆时，手机会断开此连接。此时 Proximity Lock 会立即检查，并可更早上锁。此连接绝不会解锁车辆。",
-          "proximity_phones": "可选。这些手机中任意一部靠近时车辆解锁，最后一部离开时车辆上锁。选择手机后会添加“Proximity Lock (beta)”开关，初始为关闭：在您打开之前不会执行任何操作。请选择装有 Home Assistant 应用的手机；该应用必须始终获准访问精确位置。在 Android 上，开启该应用的高精度模式时效果最佳。在家时车辆只会上锁，除非您同时打开“Proximity Unlock At Home”。此功能仍是测试版（beta）：偶尔可能延迟或出错，请确认车辆已上锁。"
+          "proximity_phones": "可选。这些手机中任意一部靠近时车辆解锁，最后一部离开时车辆上锁。选择手机后会添加“Proximity Lock (beta)”开关，初始为关闭：在您打开之前不会执行任何操作。请选择装有 Home Assistant 应用的手机；该应用必须始终获准访问精确位置。在 Android 上，开启该应用的高精度模式时效果最佳。在家时车辆只会上锁，除非您同时打开“Proximity Unlock At Home”。此功能仍是测试版（beta）：偶尔可能延迟或出错，请确认车辆已上锁。",
+          "commands_in_turn": "车辆一次只执行一条命令，期间会拒绝其他命令。开启后，空调、座椅、方向盘和除霜的命令会依次等待，使整个场景完整送达车辆；车辆忙碌时，锁车或关闭的命令会重试。全部发送完毕可能需要几分钟。",
+          "session_renewal": "与 Geely 服务器的连接最长可在 30 天内自动续期，因此需要新验证码的次数应该会减少。如果车辆数据停止更新，请取消勾选此项。"
         }
       }
     }

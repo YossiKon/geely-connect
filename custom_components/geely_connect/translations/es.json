@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "¿Seguro?",
-        "description": "Las funciones beta todavía se están probando. Pueden tener errores y fallos, hacer algo distinto de lo que esperas, cambiar o desaparecer, y pueden actuar sobre tu coche por sí solas.\n\nAhora en la beta: «Proximity Lock», que desbloquea el coche cuando se acerca tu teléfono y lo bloquea cuando te alejas.\n\nAl continuar confirmas que lo sabes y que las usas bajo tu propia responsabilidad.",
+        "description": "Las funciones beta todavía se están probando. Pueden tener errores y fallos, hacer algo distinto de lo que esperas, cambiar o desaparecer, y pueden actuar sobre tu coche por sí solas.\n\nAhora en la beta: «Proximity Lock», que desbloquea el coche cuando se acerca tu teléfono y lo bloquea cuando te alejas. Hay más en la página siguiente. Cada una sigue desactivada hasta que la actives.\n\nAl continuar confirmas que lo sabes y que las usas bajo tu propia responsabilidad.",
         "menu_options": {
           "beta": "Sí, las uso bajo mi propia responsabilidad",
           "beta_no": "No, sin funciones beta"
@@ -114,11 +114,15 @@
         "description": "Los ajustes de las funciones que todavía se están probando. Las usas bajo tu propia responsabilidad. Para desactivarlas todas, vuelve a abrir la configuración, desmarca la casilla de funciones beta y guarda.",
         "data": {
           "proximity_phones": "Teléfonos para Proximity Lock (beta)",
-          "proximity_bluetooth": "El coche entre los dispositivos Bluetooth del teléfono"
+          "proximity_bluetooth": "El coche entre los dispositivos Bluetooth del teléfono",
+          "commands_in_turn": "Comandos uno tras otro (beta)",
+          "session_renewal": "Iniciar sesión con menos frecuencia (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Opcional. El teléfono pierde esta conexión cuando te alejas del coche. Entonces Proximity Lock lo comprueba de inmediato y puede bloquear el coche antes. Esta conexión nunca desbloquea el coche.",
-          "proximity_phones": "Opcional. El coche se desbloquea cuando se acerca uno de estos teléfonos y se bloquea cuando se aleja el último. Al elegir un teléfono se añade el interruptor «Proximity Lock (beta)», que empieza apagado: no ocurre nada hasta que lo enciendas. Elige un teléfono con la aplicación de Home Assistant; la aplicación debe tener siempre permiso para la ubicación precisa. En Android funciona mejor con el modo de alta precisión de la aplicación activado. En casa el coche solo se bloquea, salvo que actives también «Proximity Unlock At Home». Esta función todavía es beta: alguna vez puede llegar tarde o equivocarse, así que asegúrate de que el coche esté bloqueado."
+          "proximity_phones": "Opcional. El coche se desbloquea cuando se acerca uno de estos teléfonos y se bloquea cuando se aleja el último. Al elegir un teléfono se añade el interruptor «Proximity Lock (beta)», que empieza apagado: no ocurre nada hasta que lo enciendas. Elige un teléfono con la aplicación de Home Assistant; la aplicación debe tener siempre permiso para la ubicación precisa. En Android funciona mejor con el modo de alta precisión de la aplicación activado. En casa el coche solo se bloquea, salvo que actives también «Proximity Unlock At Home». Esta función todavía es beta: alguna vez puede llegar tarde o equivocarse, así que asegúrate de que el coche esté bloqueado.",
+          "commands_in_turn": "El coche ejecuta un comando cada vez y mientras tanto rechaza cualquier otro. Con esto, los comandos del climatizador, los asientos, el volante y el desempañador esperan su turno, de modo que una escena llega entera al coche, y el bloqueo o el cierre se intenta de nuevo mientras el coche está ocupado. Puede tardar unos minutos en enviarse todo.",
+          "session_renewal": "La conexión con el servidor de Geely se renueva sola durante un máximo de 30 días, así que debería hacer falta un código nuevo con menos frecuencia. Si los datos del coche dejan de actualizarse, desmarca esta casilla."
         }
       }
     }

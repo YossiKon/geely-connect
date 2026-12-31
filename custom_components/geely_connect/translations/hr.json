@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Jeste li sigurni?",
-        "description": "Beta značajke još se testiraju. Mogu imati pogreške i kvarove, učiniti nešto drugo od očekivanog, promijeniti se ili nestati, a mogu i same upravljati vašim automobilom.\n\nTrenutačno u beti: „Proximity Lock”, koji otključava automobil kada se vaš telefon približi, a zaključava ga kada se udaljite.\n\nNastavkom potvrđujete da to znate i da ih koristite na vlastitu odgovornost.",
+        "description": "Beta značajke još se testiraju. Mogu imati pogreške i kvarove, učiniti nešto drugo od očekivanog, promijeniti se ili nestati, a mogu i same upravljati vašim automobilom.\n\nTrenutačno u beti: „Proximity Lock”, koji otključava automobil kada se vaš telefon približi, a zaključava ga kada se udaljite. Na sljedećoj stranici ima ih još. Svaka ostaje isključena dok je ne uključite.\n\nNastavkom potvrđujete da to znate i da ih koristite na vlastitu odgovornost.",
         "menu_options": {
           "beta": "Da, koristim ih na vlastitu odgovornost",
           "beta_no": "Ne, bez beta značajki"
@@ -114,11 +114,15 @@
         "description": "Postavke značajki koje se još testiraju. Koristite ih na vlastitu odgovornost. Da biste ih sve isključili, ponovno otvorite postavke, uklonite oznaku s okvira za beta značajke i spremite.",
         "data": {
           "proximity_phones": "Telefoni za Proximity Lock (beta)",
-          "proximity_bluetooth": "Automobil među Bluetooth uređajima telefona"
+          "proximity_bluetooth": "Automobil među Bluetooth uređajima telefona",
+          "commands_in_turn": "Naredbe jedna za drugom (beta)",
+          "session_renewal": "Rjeđa prijava (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Neobavezno. Telefon gubi tu vezu kada se udaljite od automobila. Proximity Lock tada odmah provjerava i može zaključati ranije. Ta veza nikada ne otključava automobil.",
-          "proximity_phones": "Neobavezno. Automobil se otključava kada se jedan od ovih telefona približi, a zaključava kada se posljednji udalji. Odabirom telefona dodaje se prekidač „Proximity Lock (beta)”, koji je na početku isključen: ništa se ne događa dok ga ne uključite. Odaberite telefon s aplikacijom Home Assistant; aplikacija mora uvijek imati dopuštenje za preciznu lokaciju. Na Androidu najbolje radi kada je u aplikaciji uključen način rada visoke preciznosti. Kod kuće se automobil samo zaključava, osim ako ne uključite i „Proximity Unlock At Home”. Funkcija je još u beta fazi: ponekad može zakasniti ili pogriješiti, zato provjerite je li automobil zaključan."
+          "proximity_phones": "Neobavezno. Automobil se otključava kada se jedan od ovih telefona približi, a zaključava kada se posljednji udalji. Odabirom telefona dodaje se prekidač „Proximity Lock (beta)”, koji je na početku isključen: ništa se ne događa dok ga ne uključite. Odaberite telefon s aplikacijom Home Assistant; aplikacija mora uvijek imati dopuštenje za preciznu lokaciju. Na Androidu najbolje radi kada je u aplikaciji uključen način rada visoke preciznosti. Kod kuće se automobil samo zaključava, osim ako ne uključite i „Proximity Unlock At Home”. Funkcija je još u beta fazi: ponekad može zakasniti ili pogriješiti, zato provjerite je li automobil zaključan.",
+          "commands_in_turn": "Automobil izvršava jednu po jednu naredbu i za to vrijeme odbija svaku drugu. Uz ovo naredbe za klimu, sjedala, volan i odmrzavanje čekaju svoj red, pa scena stiže u automobil cijela, a zaključavanje ili zatvaranje pokušava se ponovno dok je automobil zauzet. Može proći nekoliko minuta dok se sve ne pošalju.",
+          "session_renewal": "Veza s Geelyjevim poslužiteljem obnavlja se sama do 30 dana, pa bi novi kôd trebao biti potreban rjeđe. Ako se podaci automobila prestanu ažurirati, uklonite ovu kvačicu."
         }
       }
     }

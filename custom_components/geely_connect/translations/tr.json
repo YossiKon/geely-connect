@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Emin misiniz?",
-        "description": "Beta özellikler hâlâ test ediliyor. Hataları ve arızaları olabilir, beklediğinizden farklı davranabilir, değişebilir veya kaldırılabilirler ve aracınızı kendiliğinden kontrol edebilirler.\n\nŞu anda betada: telefonunuz yaklaştığında aracın kilidini açan, siz uzaklaştığınızda kilitleyen “Proximity Lock”.\n\nDevam ederek bunu bildiğinizi ve bu özellikleri kendi sorumluluğunuzda kullandığınızı onaylarsınız.",
+        "description": "Beta özellikler hâlâ test ediliyor. Hataları ve arızaları olabilir, beklediğinizden farklı davranabilir, değişebilir veya kaldırılabilirler ve aracınızı kendiliğinden kontrol edebilirler.\n\nŞu anda betada: telefonunuz yaklaştığında aracın kilidini açan, siz uzaklaştığınızda kilitleyen “Proximity Lock”. Sonraki sayfada başka özellikler de var. Her biri, siz açana kadar kapalı kalır.\n\nDevam ederek bunu bildiğinizi ve bu özellikleri kendi sorumluluğunuzda kullandığınızı onaylarsınız.",
         "menu_options": {
           "beta": "Evet, kendi sorumluluğumda kullanıyorum",
           "beta_no": "Hayır, beta özellikler olmadan"
@@ -114,11 +114,15 @@
         "description": "Hâlâ test edilen özelliklerin ayarları. Bunları kendi sorumluluğunuzda kullanırsınız. Hepsini kapatmak için ayarları yeniden açın, beta özellikler kutusunun işaretini kaldırın ve kaydedin.",
         "data": {
           "proximity_phones": "Proximity Lock (beta) için telefonlar",
-          "proximity_bluetooth": "Telefonun Bluetooth cihazları arasındaki araç"
+          "proximity_bluetooth": "Telefonun Bluetooth cihazları arasındaki araç",
+          "commands_in_turn": "Komutlar art arda (beta)",
+          "session_renewal": "Daha seyrek oturum açma (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "İsteğe bağlı. Araçtan uzaklaştığınızda telefon bu bağlantıyı kaybeder. Proximity Lock o zaman hemen kontrol eder ve aracı daha erken kilitleyebilir. Bu bağlantı aracın kilidini hiçbir zaman açmaz.",
-          "proximity_phones": "İsteğe bağlı. Bu telefonlardan biri yaklaştığında aracın kilidi açılır, sonuncusu uzaklaştığında araç kilitlenir. Bir telefon seçmek, başlangıçta kapalı olan “Proximity Lock (beta)” anahtarını ekler: siz açana kadar hiçbir şey olmaz. Home Assistant uygulaması yüklü bir telefon seçin; uygulamanın kesin konuma her zaman erişim izni olmalıdır. Android'de en iyi, uygulamanın yüksek doğruluk modu açıkken çalışır. Evde araç yalnızca kilitlenir; kilidinin evde de açılması için “Proximity Unlock At Home” anahtarını da açın. Bu özellik hâlâ beta: ara sıra gecikebilir veya hata yapabilir, bu yüzden lütfen aracın kilitli olduğundan emin olun."
+          "proximity_phones": "İsteğe bağlı. Bu telefonlardan biri yaklaştığında aracın kilidi açılır, sonuncusu uzaklaştığında araç kilitlenir. Bir telefon seçmek, başlangıçta kapalı olan “Proximity Lock (beta)” anahtarını ekler: siz açana kadar hiçbir şey olmaz. Home Assistant uygulaması yüklü bir telefon seçin; uygulamanın kesin konuma her zaman erişim izni olmalıdır. Android'de en iyi, uygulamanın yüksek doğruluk modu açıkken çalışır. Evde araç yalnızca kilitlenir; kilidinin evde de açılması için “Proximity Unlock At Home” anahtarını da açın. Bu özellik hâlâ beta: ara sıra gecikebilir veya hata yapabilir, bu yüzden lütfen aracın kilitli olduğundan emin olun.",
+          "commands_in_turn": "Araç her seferinde tek bir komutu yerine getirir ve bu sırada diğerlerini reddeder. Bununla klima, koltuk, direksiyon ve buz çözme komutları sırasını bekler; böylece bir sahne araca eksiksiz ulaşır, kilitleme veya kapatma da araç meşgulken yeniden denenir. Hepsinin gönderilmesi birkaç dakika sürebilir.",
+          "session_renewal": "Geely sunucusuyla bağlantı 30 güne kadar kendiliğinden yenilenir, bu yüzden yeni bir koda daha seyrek ihtiyaç duyulmalıdır. Aracın verileri güncellenmez olursa bu işareti kaldırın."
         }
       }
     }

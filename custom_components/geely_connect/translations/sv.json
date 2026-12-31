@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Är du säker?",
-        "description": "Betafunktioner testas fortfarande. De kan ha fel och brister, göra något annat än du väntar dig, ändras eller försvinna igen, och de kan styra din bil på egen hand.\n\nI betan just nu: ”Proximity Lock”, som låser upp bilen när din telefon kommer nära och låser den när du går.\n\nGenom att fortsätta bekräftar du att du vet detta och att du använder dem på egen risk.",
+        "description": "Betafunktioner testas fortfarande. De kan ha fel och brister, göra något annat än du väntar dig, ändras eller försvinna igen, och de kan styra din bil på egen hand.\n\nI betan just nu: ”Proximity Lock”, som låser upp bilen när din telefon kommer nära och låser den när du går. Det finns fler på nästa sida. Var och en är av tills du slår på den.\n\nGenom att fortsätta bekräftar du att du vet detta och att du använder dem på egen risk.",
         "menu_options": {
           "beta": "Ja, jag använder dem på egen risk",
           "beta_no": "Nej, utan betafunktioner"
@@ -114,11 +114,15 @@
         "description": "Inställningarna för funktionerna som fortfarande testas. Du använder dem på egen risk. Om du vill stänga av alla öppnar du inställningarna igen, avmarkerar rutan för betafunktioner och sparar.",
         "data": {
           "proximity_phones": "Telefoner för Proximity Lock (beta)",
-          "proximity_bluetooth": "Bilen bland telefonens Bluetooth-enheter"
+          "proximity_bluetooth": "Bilen bland telefonens Bluetooth-enheter",
+          "commands_in_turn": "Kommandon ett i taget (beta)",
+          "session_renewal": "Logga in mer sällan (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Valfritt. Telefonen tappar den här anslutningen när du lämnar bilen. Då kontrollerar Proximity Lock direkt och kan låsa tidigare. Den här anslutningen låser aldrig upp bilen.",
-          "proximity_phones": "Valfritt. Bilen låses upp när en av de här telefonerna kommer nära och låses när den sista avlägsnar sig. När du väljer en telefon tillkommer brytaren ”Proximity Lock (beta)”, som är avstängd från början: ingenting händer förrän du slår på den. Välj en telefon med Home Assistant-appen; appen måste alltid ha tillgång till exakt plats. På Android fungerar det bäst när appens läge för hög noggrannhet är på. Hemma låses bilen bara, såvida du inte också slår på ”Proximity Unlock At Home”. Funktionen är fortfarande i beta: den kan vara sen eller göra fel ibland, så kontrollera att bilen är låst."
+          "proximity_phones": "Valfritt. Bilen låses upp när en av de här telefonerna kommer nära och låses när den sista avlägsnar sig. När du väljer en telefon tillkommer brytaren ”Proximity Lock (beta)”, som är avstängd från början: ingenting händer förrän du slår på den. Välj en telefon med Home Assistant-appen; appen måste alltid ha tillgång till exakt plats. På Android fungerar det bäst när appens läge för hög noggrannhet är på. Hemma låses bilen bara, såvida du inte också slår på ”Proximity Unlock At Home”. Funktionen är fortfarande i beta: den kan vara sen eller göra fel ibland, så kontrollera att bilen är låst.",
+          "commands_in_turn": "Bilen utför ett kommando i taget och avvisar alla andra under tiden. Med det här väntar kommandon för klimat, säten, ratt och avfrostning på sin tur, så att en scen når bilen hel, och låsning eller stängning försöks igen medan bilen är upptagen. Det kan ta några minuter innan alla har skickats.",
+          "session_renewal": "Anslutningen till Geelys server förnyas av sig själv i upp till 30 dagar, så en ny kod borde behövas mer sällan. Om bilens uppgifter slutar uppdateras avmarkerar du den här rutan."
         }
       }
     }

@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Sigur continuați?",
-        "description": "Funcțiile beta sunt încă în teste. Pot avea erori și defecțiuni, pot face altceva decât vă așteptați, se pot schimba sau pot dispărea și pot acționa singure asupra mașinii dvs.\n\nAcum în beta: „Proximity Lock”, care descuie mașina când telefonul dvs. se apropie și o încuie când vă îndepărtați.\n\nContinuând, confirmați că știți acest lucru și că le folosiți pe propriul risc.",
+        "description": "Funcțiile beta sunt încă în teste. Pot avea erori și defecțiuni, pot face altceva decât vă așteptați, se pot schimba sau pot dispărea și pot acționa singure asupra mașinii dvs.\n\nAcum în beta: „Proximity Lock”, care descuie mașina când telefonul dvs. se apropie și o încuie când vă îndepărtați. Pe pagina următoare sunt și altele. Fiecare rămâne dezactivată până când o activați.\n\nContinuând, confirmați că știți acest lucru și că le folosiți pe propriul risc.",
         "menu_options": {
           "beta": "Da, le folosesc pe propriul risc",
           "beta_no": "Nu, fără funcții beta"
@@ -114,11 +114,15 @@
         "description": "Setările funcțiilor care sunt încă în teste. Le folosiți pe propriul risc. Pentru a le opri pe toate, deschideți din nou configurarea, debifați caseta funcțiilor beta și salvați.",
         "data": {
           "proximity_phones": "Telefoane pentru Proximity Lock (beta)",
-          "proximity_bluetooth": "Mașina printre dispozitivele Bluetooth ale telefonului"
+          "proximity_bluetooth": "Mașina printre dispozitivele Bluetooth ale telefonului",
+          "commands_in_turn": "Comenzi una după alta (beta)",
+          "session_renewal": "Conectare mai rară (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Opțional. Telefonul pierde această conexiune când vă îndepărtați de mașină. Atunci Proximity Lock verifică imediat și poate încuia mai devreme. Această conexiune nu descuie niciodată mașina.",
-          "proximity_phones": "Opțional. Mașina se descuie când unul dintre aceste telefoane se apropie și se încuie când ultimul se îndepărtează. Alegerea unui telefon adaugă comutatorul „Proximity Lock (beta)”, inițial oprit: nu se întâmplă nimic până nu îl porniți. Alegeți un telefon cu aplicația Home Assistant; aplicația trebuie să aibă întotdeauna permisiunea pentru locația exactă. Pe Android funcționează cel mai bine cu modul de precizie ridicată al aplicației pornit. Acasă mașina doar se încuie, cu excepția cazului în care porniți și „Proximity Unlock At Home”. Funcția este încă în beta: uneori poate întârzia sau greși, așa că verificați dacă mașina este încuiată."
+          "proximity_phones": "Opțional. Mașina se descuie când unul dintre aceste telefoane se apropie și se încuie când ultimul se îndepărtează. Alegerea unui telefon adaugă comutatorul „Proximity Lock (beta)”, inițial oprit: nu se întâmplă nimic până nu îl porniți. Alegeți un telefon cu aplicația Home Assistant; aplicația trebuie să aibă întotdeauna permisiunea pentru locația exactă. Pe Android funcționează cel mai bine cu modul de precizie ridicată al aplicației pornit. Acasă mașina doar se încuie, cu excepția cazului în care porniți și „Proximity Unlock At Home”. Funcția este încă în beta: uneori poate întârzia sau greși, așa că verificați dacă mașina este încuiată.",
+          "commands_in_turn": "Mașina execută câte o comandă pe rând și între timp refuză orice alta. Cu această opțiune, comenzile pentru climatizare, scaune, volan și dezghețare își așteaptă rândul, astfel că o scenă ajunge întreagă la mașină, iar încuierea sau închiderea se încearcă din nou cât timp mașina este ocupată. Poate dura câteva minute până când sunt trimise toate.",
+          "session_renewal": "Conexiunea cu serverul Geely se reînnoiește singură timp de până la 30 de zile, așa că un cod nou ar trebui să fie necesar mai rar. Dacă datele mașinii nu se mai actualizează, debifați această casetă."
         }
       }
     }

@@ -42,6 +42,7 @@ from . import api as geely_api
 from .const import (
     CONF_BATTERY_KWH,
     CONF_BETA_FEATURES,
+    CONF_COMMANDS_IN_TURN,
     CONF_EXTERIOR_TEMP_OFFSET,
     CONF_FULL_EXPOSURE,
     CONF_PLATFORM,
@@ -73,6 +74,7 @@ from .const import (
     SUPPORTED_COUNTRIES,
     CONF_ACCESS_TOKEN,
     CONF_REFRESH_TOKEN,
+    CONF_SESSION_RENEWAL,
     CONF_SESSION_USER_ID,
     CONF_CERT_PATH,
     CONF_CIDPSSO_TOKEN,
@@ -1440,6 +1442,8 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
                              options.get(CONF_PROXIMITY_BLUETOOTH) or []},
             )] = SelectSelector(SelectSelectorConfig(
                 options=names, multiple=True, mode=SelectSelectorMode.DROPDOWN))
+        for feature in _ticks(self.config_entry.data):
+            fields[vol.Required(feature, default=bool(options.get(feature)))] = bool
         return self.async_show_form(step_id="beta", data_schema=vol.Schema(fields))
 
     def _save(self, more: dict[str, Any] | None = None) -> FlowResult:
@@ -1453,6 +1457,15 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
         if new_unit and new_unit != {**entry.data, **entry.options}.get(CONF_PRESSURE_UNIT):
             _apply_pressure_unit(self.hass, entry, new_unit)
         return self.async_create_entry(title="", data=told)
+
+
+def _ticks(data) -> tuple[str, ...]:
+    """The beta features that are on or off and no more. A session has a refresh
+    token to be renewed with on the existing backend alone, and none of the
+    Asia-Pacific region's has (api.py)."""
+    renewable = (data.get(CONF_PLATFORM, DEFAULT_PLATFORM) != PLATFORM_ZEEKR
+                 and str(data.get(CONF_REGION) or "").upper() != "APAC")
+    return (CONF_COMMANDS_IN_TURN, *((CONF_SESSION_RENEWAL,) if renewable else ()))
 
 
 def _phones_now(hass, options) -> list[str]:

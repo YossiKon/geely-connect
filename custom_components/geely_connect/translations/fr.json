@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Voulez-vous continuer ?",
-        "description": "Les fonctions bêta sont encore en test. Elles peuvent comporter des erreurs et des dysfonctionnements, faire autre chose que ce que vous attendez, changer ou disparaître, et elles peuvent agir d'elles-mêmes sur votre voiture.\n\nEn bêta actuellement : « Proximity Lock », qui déverrouille la voiture quand votre téléphone s'approche et la verrouille quand vous vous éloignez.\n\nEn continuant, vous confirmez que vous le savez et que vous les utilisez à vos propres risques.",
+        "description": "Les fonctions bêta sont encore en test. Elles peuvent comporter des erreurs et des dysfonctionnements, faire autre chose que ce que vous attendez, changer ou disparaître, et elles peuvent agir d'elles-mêmes sur votre voiture.\n\nEn bêta actuellement : « Proximity Lock », qui déverrouille la voiture quand votre téléphone s'approche et la verrouille quand vous vous éloignez. Il y en a d'autres à la page suivante. Chacune reste désactivée tant que vous ne l'activez pas.\n\nEn continuant, vous confirmez que vous le savez et que vous les utilisez à vos propres risques.",
         "menu_options": {
           "beta": "Oui, je les utilise à mes propres risques",
           "beta_no": "Non, sans les fonctions bêta"
@@ -114,11 +114,15 @@
         "description": "Les réglages des fonctions encore en test. Vous les utilisez à vos propres risques. Pour les désactiver toutes, rouvrez la configuration, décochez la case des fonctions bêta et enregistrez.",
         "data": {
           "proximity_phones": "Téléphones pour Proximity Lock (beta)",
-          "proximity_bluetooth": "La voiture parmi les appareils Bluetooth du téléphone"
+          "proximity_bluetooth": "La voiture parmi les appareils Bluetooth du téléphone",
+          "commands_in_turn": "Commandes l'une après l'autre (beta)",
+          "session_renewal": "Se connecter moins souvent (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Facultatif. Le téléphone perd cette connexion lorsque vous vous éloignez de la voiture. Proximity Lock vérifie alors aussitôt et peut verrouiller plus tôt. Cette connexion ne déverrouille jamais la voiture.",
-          "proximity_phones": "Facultatif. La voiture se déverrouille quand l'un de ces téléphones s'approche et se verrouille quand le dernier s'éloigne. Choisir un téléphone ajoute l'interrupteur « Proximity Lock (beta) », désactivé au départ : rien ne se passe tant que vous ne l'avez pas activé. Choisissez un téléphone doté de l'application Home Assistant ; l'application doit toujours être autorisée à utiliser la position précise. Sur Android, cela fonctionne le mieux lorsque le mode haute précision de l'application est activé. À la maison, la voiture est seulement verrouillée, sauf si vous activez aussi « Proximity Unlock At Home ». La fonction est encore en bêta : elle peut parfois être en retard ou se tromper, alors vérifiez que la voiture est bien verrouillée."
+          "proximity_phones": "Facultatif. La voiture se déverrouille quand l'un de ces téléphones s'approche et se verrouille quand le dernier s'éloigne. Choisir un téléphone ajoute l'interrupteur « Proximity Lock (beta) », désactivé au départ : rien ne se passe tant que vous ne l'avez pas activé. Choisissez un téléphone doté de l'application Home Assistant ; l'application doit toujours être autorisée à utiliser la position précise. Sur Android, cela fonctionne le mieux lorsque le mode haute précision de l'application est activé. À la maison, la voiture est seulement verrouillée, sauf si vous activez aussi « Proximity Unlock At Home ». La fonction est encore en bêta : elle peut parfois être en retard ou se tromper, alors vérifiez que la voiture est bien verrouillée.",
+          "commands_in_turn": "La voiture exécute une seule commande à la fois et refuse toute autre pendant ce temps. Avec cette option, les commandes de la climatisation, des sièges, du volant et du dégivrage attendent leur tour : une scène arrive ainsi entière à la voiture, et le verrouillage ou la fermeture est retenté tant que la voiture est occupée. L'envoi de toutes les commandes peut prendre quelques minutes.",
+          "session_renewal": "La connexion au serveur de Geely se renouvelle d'elle-même pendant 30 jours au maximum, un nouveau code devrait donc être nécessaire moins souvent. Si les données de la voiture ne sont plus mises à jour, décochez cette case."
         }
       }
     }

@@ -145,7 +145,7 @@ must reach these hosts; a Geely EM entry talks to a different set.
 |---|---|---|
 | `captcha4.geely.com` | 🇨🇳 China (Alibaba, Hangzhou) | **Login only** - the captcha that runs before the email code |
 | `access-app-global.geely.com` | 🇩🇪 Frankfurt | Login only - sends the email code, exchanges the OTP |
-| `m-lcmsam-eu.geely.com` | 🇩🇪 Frankfurt | Login - the vehicle list. On a car on the EU backend (South African accounts included) also **ongoing**: every session renewal takes a one-time code from it |
+| `m-lcmsam-eu.geely.com` | 🇩🇪 Frankfurt | Login - the vehicle list. On a car on the EU backend (South African accounts included) also **ongoing**: every session renewal takes a one-time code from it, unless [*Sign in less often*](#sign-in-less-often) is on |
 | `api.ecloudeu.com` | 🇩🇪 Frankfurt (AWS) | Once at setup - provisions the certificate |
 | `apis.ecloudeu.com` | 🇩🇪 Frankfurt (AWS) | **Ongoing** - every poll and every command |
 
@@ -1020,8 +1020,70 @@ and with what those were set to: ticked again, they begin anew, switched off.
 
 ![The question that follows the box for beta features](docs/images/beta-question.png)
 
-In it now: [Proximity Lock](#-proximity-lock-beta---a-phone-as-the-key-optional), which locks the car as your phone leaves it and
-unlocks it as the phone comes near.
+In it now, each of them off until you turn it on there:
+
+- [Proximity Lock](#-proximity-lock-beta---a-phone-as-the-key-optional) locks the
+  car as your phone leaves it and unlocks it as the phone comes near.
+- [Commands one after the other](#commands-one-after-the-other): a scene reaches
+  the car whole.
+- [Sign in less often](#sign-in-less-often): the session is renewed for up to 30
+  days.
+
+The last two have not run on a car in this form yet, only against a stand-in for
+Geely's servers. Please [tell us](https://github.com/YossiKon/geely-connect/issues) how they do, best with
+the file from [Download diagnostics](#1-download-the-diagnostics).
+
+#### Commands one after the other
+
+The car carries out one remote command at a time and refuses what comes meanwhile.
+So a scene, a script without pauses or one action on both front seats loses all but
+its first command. With this ticked, the commands for the cabin - climate, seats,
+steering wheel, defrost and G-Clean - wait their turn. They go out one after the
+other, in the order they were given, at least three seconds apart and, but for the
+climate itself, half a minute after a rapid preset, and one the car is still too
+busy for is sent again, until the car has taken none for a minute and a half. A
+scene takes that much longer, and a command that still waits when its entity is
+given another is not sent.
+
+The other controls send at once, ahead of these. *Lock* is sent again while the car
+is busy, for some twenty seconds, and closing the windows, the sunroof or the
+sunshade for about twelve, unless something that opens them was asked for in Home
+Assistant since. What opens the car goes out once. What was asked for in the Geely
+app, nobody here sees
+([#137](https://github.com/YossiKon/geely-connect/issues/137)).
+
+#### Sign in less often
+
+The session with Geely's server ends after two hours. Each new one takes a one-time
+code from the sign-in that Home Assistant has stored, and that sign-in dies after
+some days: ten on the one car where it was measured. Then Home Assistant asks you for
+a new code from your email.
+
+With this ticked, the session is renewed with the refresh token that the server gives
+out beside it, on the host the polls use. The stored sign-in is needed only to start a
+session, and when the refresh token does not bring one back. The refresh token lasts
+30 days and renewing does not replace it, so a new code should be due about once a
+month.
+
+- It can be sooner: if Home Assistant was off for some hours, if nothing was pressed
+  for hours in Manual mode, and perhaps after a sign-in in the phone app.
+- When two polls are more than an hour apart, a timer renews the session in between,
+  except in Manual mode and where **Enable polling for changes** (*for updates* in
+  older versions) is off in Home Assistant. It never starts a session and never wakes
+  the car.
+- Once a session was ended, by a sign-in in the phone app, and the server does not
+  answer its renewal, the next command can take half a minute longer: a code is taken
+  then.
+- Only on the existing Geely backend, and not in its Asia-Pacific region, whose server
+  gives out no refresh token.
+- The session and its refresh token are kept beside the sign-in, in Home Assistant's
+  own storage. Unticked, they are removed, and all is as before.
+- `session` in a diagnostics report says how often the session was renewed, and what
+  the server answered.
+
+It is the work of [alekc](https://github.com/alekc)
+([#138](https://github.com/YossiKon/geely-connect/pull/138)), whose EX5 renewed its
+session this way for 19 days on an earlier build.
 
 ### Which entities appear
 
@@ -1402,6 +1464,7 @@ Geely's captcha names an image host of GeeTest, the captcha's provider
 | **Identifiers** | VIN and user ID must match a strict charset before they reach a filesystem path or a request line |
 | **Re-authentication** | Signing in as a different Geely account is refused rather than silently rebinding the entry |
 | **Proximity Lock (beta)** | Not there until its owner asks for beta features, confirms that and chooses a phone, and off then. It goes by the phone's place in Home Assistant, so whoever holds the phone, or can set that place, can open the car; who can set it there can press Unlock there as well. No place and no phone's name goes into the log or a diagnostics report, only when a phone came or left and how far from the car it was |
+| **Sign in less often (beta)** | Only where its owner ticked it, the session's token and its 30-day refresh token are stored in Home Assistant beside the sign-in's, which can open a session as well. Both are masked in the log and in diagnostics reports, and removed when it is unticked |
 
 **If Geely ever rotates a gateway's key**, you will see a `GeelyTLSPinError`
 naming the host and the key it presented. That is the pin doing its job: it
@@ -1427,7 +1490,8 @@ error alone. So:
 
 ## 🩺 Troubleshooting & debugging
 
-The car takes **one remote command at a time** and drops - not queues - whatever
+The car takes **one remote command at a time** and drops - not queues, unless you
+turned on [the beta feature for that](#commands-one-after-the-other) - whatever
 arrives while it is busy (Home Assistant says it is still busy with the previous
 command; the log and the diagnostics have the server's words, "the last request
 has not yet been executed"), so most puzzling behaviour is a timing story, and a
@@ -1445,6 +1509,7 @@ version, your custom components and this integration's manifest. Under `data`:
 | `polling` | Why the data is as old as it is: poll cycle, how many polls in a row saw nothing change, the interval the adaptive logic settled on, and the last error |
 | `recent_commands` | The last 25 remote commands: what was sent, what came back, and how far apart. **This is what shows a command the car refused because it was still busy**, and `position_asked_s_before` whether the integration itself had just asked it for its position |
 | `proximity` | With a phone chosen for [Proximity Lock](#-proximity-lock-beta---a-phone-as-the-key-optional): how it is set, what was asked for and what came of it, how often the phone speaks, and what it said around the last ten times it came to the car or left it - when, how many metres from it, how exact, how fast, and what was made of that |
+| `session` | How the session with Geely's server was renewed since Home Assistant started, by a login code or by its refresh token ([a beta feature](#sign-in-less-often)): counts, times and answer codes, none of its values ([#101](https://github.com/YossiKon/geely-connect/issues/101)) |
 | `logging` | Whether debug logging is actually on |
 | `capabilities` / `capabilities_raw` | The feature flags this trim advertises, and the catalogue exactly as the server sent it - "does this car support X at all, or is it only missing from the integration?" |
 | `capabilities_new_raw` | On a Geely EM entry read through its vehicle token, the new gateway's catalogue rows before translation ([#63](https://github.com/YossiKon/geely-connect/issues/63)) |
@@ -1463,8 +1528,9 @@ that none of it survives (`tests/test_diagnostics.py`, `tests/test_redaction.py`
 
 **What stays, so you know what you are sharing:** which commands you sent and when, your polling mode, your car's
 feature list, its current state (tire pressures, battery level and so on), and
-any charging or comfort schedule times the car holds. With Proximity Lock on,
-also when a phone came to the car or left it, and how far from it that phone was.
+any charging or comfort schedule times the car holds, and when the session was
+renewed. With Proximity Lock on, also when a phone came to the car or left it, and
+how far from it that phone was.
 
 ### 2. Turn on debug logging when the timing matters
 
@@ -1527,8 +1593,8 @@ program, not something the request asks for.
 When Home Assistant signs in, the phone app is signed out, and the other way
 round. Home Assistant signs in again by itself for as long as Geely takes the
 sign-in it has stored. When that is over, it shows a **Reconfigure** prompt:
-request a fresh code and sign in again. Tip: run the first setup on a network you
-trust.
+request a fresh code and sign in again; [a beta feature](#sign-in-less-often) is there
+to make that rarer. Tip: run the first setup on a network you trust.
 
 ### Temperature: the car stops reporting when it sleeps
 

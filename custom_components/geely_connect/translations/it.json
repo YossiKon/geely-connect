@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Confermi?",
-        "description": "Le funzioni beta sono ancora in prova. Possono avere errori e malfunzionamenti, fare qualcosa di diverso da quello che ti aspetti, cambiare o sparire, e possono agire sulla tua auto da sole.\n\nOra nella beta: «Proximity Lock», che sblocca l'auto quando il tuo telefono si avvicina e la blocca quando ti allontani.\n\nContinuando confermi di saperlo e di usarle a tuo rischio.",
+        "description": "Le funzioni beta sono ancora in prova. Possono avere errori e malfunzionamenti, fare qualcosa di diverso da quello che ti aspetti, cambiare o sparire, e possono agire sulla tua auto da sole.\n\nOra nella beta: «Proximity Lock», che sblocca l'auto quando il tuo telefono si avvicina e la blocca quando ti allontani. Ce ne sono altre nella pagina successiva. Ognuna resta disattivata finché non la attivi.\n\nContinuando confermi di saperlo e di usarle a tuo rischio.",
         "menu_options": {
           "beta": "Sì, le uso a mio rischio",
           "beta_no": "No, senza funzioni beta"
@@ -114,11 +114,15 @@
         "description": "Le impostazioni delle funzioni ancora in prova. Le usi a tuo rischio. Per disattivarle tutte, riapri le impostazioni, togli la spunta dalla casella delle funzioni beta e salva.",
         "data": {
           "proximity_phones": "Telefoni per Proximity Lock (beta)",
-          "proximity_bluetooth": "L'auto tra i dispositivi Bluetooth del telefono"
+          "proximity_bluetooth": "L'auto tra i dispositivi Bluetooth del telefono",
+          "commands_in_turn": "Comandi uno dopo l'altro (beta)",
+          "session_renewal": "Accedere meno spesso (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Facoltativo. Il telefono perde questa connessione quando ti allontani dall'auto. Proximity Lock allora controlla subito e può bloccare l'auto prima. Questa connessione non sblocca mai l'auto.",
-          "proximity_phones": "Facoltativo. L'auto si sblocca quando uno di questi telefoni si avvicina e si blocca quando l'ultimo si allontana. Scegliere un telefono aggiunge l'interruttore «Proximity Lock (beta)», all'inizio spento: non succede nulla finché non lo accendi. Scegli un telefono con l'app Home Assistant; l'app deve avere sempre l'autorizzazione alla posizione precisa. Su Android funziona al meglio con la modalità ad alta precisione dell'app attiva. A casa l'auto viene solo bloccata, a meno che tu non accenda anche «Proximity Unlock At Home». Questa funzione è ancora in beta: ogni tanto può arrivare in ritardo o sbagliare, quindi controlla che l'auto sia bloccata."
+          "proximity_phones": "Facoltativo. L'auto si sblocca quando uno di questi telefoni si avvicina e si blocca quando l'ultimo si allontana. Scegliere un telefono aggiunge l'interruttore «Proximity Lock (beta)», all'inizio spento: non succede nulla finché non lo accendi. Scegli un telefono con l'app Home Assistant; l'app deve avere sempre l'autorizzazione alla posizione precisa. Su Android funziona al meglio con la modalità ad alta precisione dell'app attiva. A casa l'auto viene solo bloccata, a meno che tu non accenda anche «Proximity Unlock At Home». Questa funzione è ancora in beta: ogni tanto può arrivare in ritardo o sbagliare, quindi controlla che l'auto sia bloccata.",
+          "commands_in_turn": "L'auto esegue un comando alla volta e nel frattempo rifiuta tutti gli altri. Con questa opzione i comandi per climatizzatore, sedili, volante e sbrinamento aspettano il loro turno, così una scena arriva intera all'auto, e il blocco delle porte o la chiusura vengono ritentati finché l'auto è occupata. Possono volerci alcuni minuti prima che siano inviati tutti.",
+          "session_renewal": "La connessione al server di Geely si rinnova da sola per un massimo di 30 giorni, quindi un nuovo codice dovrebbe servire meno spesso. Se i dati dell'auto smettono di aggiornarsi, togli la spunta."
         }
       }
     }

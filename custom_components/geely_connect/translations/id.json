@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Anda yakin?",
-        "description": "Fitur beta masih diuji. Fitur ini bisa mengandung kesalahan dan gangguan, melakukan hal yang berbeda dari yang Anda harapkan, berubah atau dihapus lagi, dan bisa mengendalikan mobil Anda dengan sendirinya.\n\nSaat ini dalam beta: “Proximity Lock”, yang membuka kunci mobil saat ponsel Anda mendekat dan menguncinya saat Anda menjauh.\n\nDengan melanjutkan, Anda menyatakan bahwa Anda mengetahui hal ini dan menggunakannya dengan risiko Anda sendiri.",
+        "description": "Fitur beta masih diuji. Fitur ini bisa mengandung kesalahan dan gangguan, melakukan hal yang berbeda dari yang Anda harapkan, berubah atau dihapus lagi, dan bisa mengendalikan mobil Anda dengan sendirinya.\n\nSaat ini dalam beta: “Proximity Lock”, yang membuka kunci mobil saat ponsel Anda mendekat dan menguncinya saat Anda menjauh. Ada fitur lain di halaman berikutnya. Masing-masing tetap nonaktif sampai Anda mengaktifkannya.\n\nDengan melanjutkan, Anda menyatakan bahwa Anda mengetahui hal ini dan menggunakannya dengan risiko Anda sendiri.",
         "menu_options": {
           "beta": "Ya, saya menggunakannya dengan risiko sendiri",
           "beta_no": "Tidak, tanpa fitur beta"
@@ -114,11 +114,15 @@
         "description": "Pengaturan fitur yang masih diuji. Anda menggunakannya dengan risiko sendiri. Untuk mematikan semuanya, buka lagi pengaturan, hapus centang pada kotak fitur beta, lalu simpan.",
         "data": {
           "proximity_phones": "Ponsel untuk Proximity Lock (beta)",
-          "proximity_bluetooth": "Mobil di antara perangkat Bluetooth ponsel"
+          "proximity_bluetooth": "Mobil di antara perangkat Bluetooth ponsel",
+          "commands_in_turn": "Perintah satu per satu (beta)",
+          "session_renewal": "Lebih jarang masuk ulang (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Opsional. Ponsel kehilangan koneksi ini saat Anda meninggalkan mobil. Proximity Lock lalu langsung memeriksa dan dapat mengunci lebih cepat. Koneksi ini tidak pernah membuka kunci mobil.",
-          "proximity_phones": "Opsional. Mobil terbuka kuncinya saat salah satu ponsel ini mendekat dan terkunci saat yang terakhir menjauh. Memilih ponsel akan menambahkan sakelar “Proximity Lock (beta)”, yang awalnya mati: tidak ada yang terjadi sampai Anda menyalakannya. Pilih ponsel yang memakai aplikasi Home Assistant; aplikasi itu harus selalu diizinkan mengakses lokasi akurat. Di Android, fitur ini bekerja paling baik jika mode akurasi tinggi di aplikasi dinyalakan. Di rumah mobil hanya dikunci, kecuali Anda juga menyalakan “Proximity Unlock At Home”. Fitur ini masih beta: kadang bisa terlambat atau keliru, jadi pastikan mobil sudah terkunci."
+          "proximity_phones": "Opsional. Mobil terbuka kuncinya saat salah satu ponsel ini mendekat dan terkunci saat yang terakhir menjauh. Memilih ponsel akan menambahkan sakelar “Proximity Lock (beta)”, yang awalnya mati: tidak ada yang terjadi sampai Anda menyalakannya. Pilih ponsel yang memakai aplikasi Home Assistant; aplikasi itu harus selalu diizinkan mengakses lokasi akurat. Di Android, fitur ini bekerja paling baik jika mode akurasi tinggi di aplikasi dinyalakan. Di rumah mobil hanya dikunci, kecuali Anda juga menyalakan “Proximity Unlock At Home”. Fitur ini masih beta: kadang bisa terlambat atau keliru, jadi pastikan mobil sudah terkunci.",
+          "commands_in_turn": "Mobil menjalankan satu perintah dalam satu waktu dan sementara itu menolak perintah lain. Dengan ini, perintah untuk AC, kursi, setir, dan penghilang embun menunggu giliran, sehingga sebuah skenario sampai ke mobil secara utuh, dan penguncian atau penutupan dicoba lagi selama mobil sibuk. Mungkin perlu beberapa menit sampai semuanya terkirim.",
+          "session_renewal": "Koneksi ke server Geely diperbarui sendiri hingga 30 hari, sehingga kode baru seharusnya lebih jarang diperlukan. Jika data mobil berhenti diperbarui, hapus centang ini."
         }
       }
     }

@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Weet je het zeker?",
-        "description": "Bètafuncties worden nog getest. Ze kunnen fouten en storingen hebben, iets anders doen dan je verwacht, veranderen of weer verdwijnen, en ze kunnen uit zichzelf je auto bedienen.\n\nNu in de bèta: “Proximity Lock”, dat de auto ontgrendelt als je telefoon dichterbij komt en vergrendelt als je weggaat.\n\nDoor verder te gaan bevestig je dat je dit weet en dat je ze op eigen risico gebruikt.",
+        "description": "Bètafuncties worden nog getest. Ze kunnen fouten en storingen hebben, iets anders doen dan je verwacht, veranderen of weer verdwijnen, en ze kunnen uit zichzelf je auto bedienen.\n\nNu in de bèta: “Proximity Lock”, dat de auto ontgrendelt als je telefoon dichterbij komt en vergrendelt als je weggaat. Op de volgende pagina staan er nog meer. Elke functie blijft uit totdat je haar inschakelt.\n\nDoor verder te gaan bevestig je dat je dit weet en dat je ze op eigen risico gebruikt.",
         "menu_options": {
           "beta": "Ja, ik gebruik ze op eigen risico",
           "beta_no": "Nee, zonder bètafuncties"
@@ -114,11 +114,15 @@
         "description": "De instellingen van de functies die nog worden getest. Je gebruikt ze op eigen risico. Wil je ze allemaal uitzetten, open dan de instellingen opnieuw, haal het vinkje bij de bètafuncties weg en sla op.",
         "data": {
           "proximity_phones": "Telefoons voor Proximity Lock (beta)",
-          "proximity_bluetooth": "De auto tussen de Bluetooth-apparaten van de telefoon"
+          "proximity_bluetooth": "De auto tussen de Bluetooth-apparaten van de telefoon",
+          "commands_in_turn": "Opdrachten na elkaar (beta)",
+          "session_renewal": "Minder vaak aanmelden (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Optioneel. De telefoon verliest deze verbinding als je van de auto wegloopt. Proximity Lock controleert dan meteen en kan eerder vergrendelen. Deze verbinding ontgrendelt de auto nooit.",
-          "proximity_phones": "Optioneel. De auto wordt ontgrendeld als een van deze telefoons dichterbij komt en vergrendeld als de laatste weggaat. Als je een telefoon kiest, komt de schakelaar “Proximity Lock (beta)” erbij, die eerst uit staat: er gebeurt niets totdat je hem aanzet. Kies een telefoon met de Home Assistant-app; de app moet altijd toegang hebben tot de precieze locatie. Op Android werkt het het best als de modus voor hoge nauwkeurigheid in de app aanstaat. Thuis wordt de auto alleen vergrendeld, tenzij je ook “Proximity Unlock At Home” aanzet. Het is nog een bèta: af en toe kan het te laat zijn of misgaan, dus controleer of de auto vergrendeld is."
+          "proximity_phones": "Optioneel. De auto wordt ontgrendeld als een van deze telefoons dichterbij komt en vergrendeld als de laatste weggaat. Als je een telefoon kiest, komt de schakelaar “Proximity Lock (beta)” erbij, die eerst uit staat: er gebeurt niets totdat je hem aanzet. Kies een telefoon met de Home Assistant-app; de app moet altijd toegang hebben tot de precieze locatie. Op Android werkt het het best als de modus voor hoge nauwkeurigheid in de app aanstaat. Thuis wordt de auto alleen vergrendeld, tenzij je ook “Proximity Unlock At Home” aanzet. Het is nog een bèta: af en toe kan het te laat zijn of misgaan, dus controleer of de auto vergrendeld is.",
+          "commands_in_turn": "De auto voert één opdracht tegelijk uit en weigert intussen elke andere. Hiermee wachten opdrachten voor klimaat, stoelen, stuur en ontdooiing op hun beurt, zodat een scène in haar geheel bij de auto aankomt, en vergrendelen of sluiten wordt opnieuw geprobeerd zolang de auto bezig is. Het kan enkele minuten duren voordat ze allemaal zijn verzonden.",
+          "session_renewal": "De verbinding met de server van Geely wordt tot 30 dagen lang vanzelf vernieuwd, zodat er minder vaak een nieuwe code nodig zou moeten zijn. Haal dit vinkje weg als de gegevens van de auto niet meer worden bijgewerkt."
         }
       }
     }

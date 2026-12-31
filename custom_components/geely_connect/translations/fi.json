@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Oletko varma?",
-        "description": "Beta-ominaisuuksia testataan vielä. Niissä voi olla virheitä ja häiriöitä, ne voivat toimia toisin kuin odotat, muuttua tai poistua, ja ne voivat ohjata autoasi itsestään.\n\nBetassa nyt: ”Proximity Lock”, joka avaa auton lukituksen, kun puhelimesi tulee lähelle, ja lukitsee auton, kun lähdet.\n\nJatkamalla vahvistat, että tiedät tämän ja käytät niitä omalla vastuullasi.",
+        "description": "Beta-ominaisuuksia testataan vielä. Niissä voi olla virheitä ja häiriöitä, ne voivat toimia toisin kuin odotat, muuttua tai poistua, ja ne voivat ohjata autoasi itsestään.\n\nBetassa nyt: ”Proximity Lock”, joka avaa auton lukituksen, kun puhelimesi tulee lähelle, ja lukitsee auton, kun lähdet. Seuraavalla sivulla on muitakin. Jokainen niistä on pois päältä, kunnes otat sen käyttöön.\n\nJatkamalla vahvistat, että tiedät tämän ja käytät niitä omalla vastuullasi.",
         "menu_options": {
           "beta": "Kyllä, käytän niitä omalla vastuullani",
           "beta_no": "Ei, ilman beta-ominaisuuksia"
@@ -114,11 +114,15 @@
         "description": "Vielä testattavien ominaisuuksien asetukset. Käytät niitä omalla vastuullasi. Jos haluat poistaa ne kaikki käytöstä, avaa asetukset uudelleen, poista beta-ominaisuuksien ruudun valinta ja tallenna.",
         "data": {
           "proximity_phones": "Puhelimet Proximity Lock (beta) -toimintoa varten",
-          "proximity_bluetooth": "Auto puhelimen Bluetooth-laitteiden joukossa"
+          "proximity_bluetooth": "Auto puhelimen Bluetooth-laitteiden joukossa",
+          "commands_in_turn": "Komennot yksi kerrallaan (beta)",
+          "session_renewal": "Kirjautuminen harvemmin (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Valinnainen. Puhelin menettää tämän yhteyden, kun lähdet auton luota. Silloin Proximity Lock tarkistaa tilanteen heti ja voi lukita auton aiemmin. Tämä yhteys ei koskaan avaa auton lukitusta.",
-          "proximity_phones": "Valinnainen. Auton lukitus avataan, kun jokin näistä puhelimista tulee lähelle, ja auto lukitaan, kun viimeinen niistä loittonee. Puhelimen valinta lisää ”Proximity Lock (beta)” -kytkimen, joka on aluksi pois päältä: mitään ei tapahdu, ennen kuin kytket sen päälle. Valitse puhelin, jossa on Home Assistant -sovellus; sovelluksella on oltava aina lupa tarkkaan sijaintiin. Androidissa se toimii parhaiten, kun sovelluksen suuren tarkkuuden tila on päällä. Kotona auto vain lukitaan, ellet kytke päälle myös ”Proximity Unlock At Home” -kytkintä. Toiminto on vielä betavaiheessa: se voi joskus myöhästyä tai erehtyä, joten varmista, että auto on lukittu."
+          "proximity_phones": "Valinnainen. Auton lukitus avataan, kun jokin näistä puhelimista tulee lähelle, ja auto lukitaan, kun viimeinen niistä loittonee. Puhelimen valinta lisää ”Proximity Lock (beta)” -kytkimen, joka on aluksi pois päältä: mitään ei tapahdu, ennen kuin kytket sen päälle. Valitse puhelin, jossa on Home Assistant -sovellus; sovelluksella on oltava aina lupa tarkkaan sijaintiin. Androidissa se toimii parhaiten, kun sovelluksen suuren tarkkuuden tila on päällä. Kotona auto vain lukitaan, ellet kytke päälle myös ”Proximity Unlock At Home” -kytkintä. Toiminto on vielä betavaiheessa: se voi joskus myöhästyä tai erehtyä, joten varmista, että auto on lukittu.",
+          "commands_in_turn": "Auto suorittaa yhden komennon kerrallaan ja hylkää muut sillä välin. Tämän avulla ilmastoinnin, istuinten, ohjauspyörän ja jäänpoiston komennot odottavat vuoroaan, joten tilanne välittyy autoon kokonaan, ja lukitusta tai sulkemista yritetään uudelleen, kun auto on varattu. Kaikkien lähettäminen voi kestää muutaman minuutin.",
+          "session_renewal": "Yhteys Geelyn palvelimeen uusiutuu itsestään enintään 30 päivän ajan, joten uutta koodia pitäisi tarvita harvemmin. Jos auton tiedot lakkaavat päivittymästä, poista valinta."
         }
       }
     }

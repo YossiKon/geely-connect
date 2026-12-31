@@ -103,7 +103,7 @@
       },
       "beta_ask": {
         "title": "Are you sure?",
-        "description": "Beta features are still being tested. They can have errors and faults, do something other than you expect, change or go away again, and they can act on your car by themselves.\n\nIn the beta now: “Proximity Lock”, which unlocks the car as your phone comes near and locks it as you leave.\n\nBy going on you confirm that you know this, and that you use them at your own risk.",
+        "description": "Beta features are still being tested. They can have errors and faults, do something other than you expect, change or go away again, and they can act on your car by themselves.\n\nIn the beta now: “Proximity Lock”, which unlocks the car as your phone comes near and locks it as you leave. There are others on the next page. Each of them stays off until you turn it on.\n\nBy going on you confirm that you know this, and that you use them at your own risk.",
         "menu_options": {
           "beta": "Yes, I use them at my own risk",
           "beta_no": "No, without beta features"
@@ -114,11 +114,15 @@
         "description": "The settings of the features that are still being tested. You use them at your own risk. To turn them all off, open Configure again, untick the box for beta features and save.",
         "data": {
           "proximity_phones": "Phones for Proximity Lock (beta)",
-          "proximity_bluetooth": "The car among the phone's Bluetooth devices"
+          "proximity_bluetooth": "The car among the phone's Bluetooth devices",
+          "commands_in_turn": "Commands one after the other (beta)",
+          "session_renewal": "Sign in less often (beta)"
         },
         "data_description": {
           "proximity_bluetooth": "Optional. The phone loses this connection as you leave the car. Proximity Lock then checks right away and can lock sooner. This connection never unlocks the car.",
-          "proximity_phones": "Optional. The car unlocks as one of these phones comes near and locks as the last one leaves. Choosing a phone adds the “Proximity Lock (beta)” switch, which starts off: nothing happens until you turn it on. Choose a phone with the Home Assistant app; the app needs permission for its precise location at all times. On Android it works best with the app's high accuracy mode on. At home the car is only locked, unless you also turn on “Proximity Unlock At Home”. This is still a beta: now and then it can be late or get it wrong, so please make sure the car is locked."
+          "proximity_phones": "Optional. The car unlocks as one of these phones comes near and locks as the last one leaves. Choosing a phone adds the “Proximity Lock (beta)” switch, which starts off: nothing happens until you turn it on. Choose a phone with the Home Assistant app; the app needs permission for its precise location at all times. On Android it works best with the app's high accuracy mode on. At home the car is only locked, unless you also turn on “Proximity Unlock At Home”. This is still a beta: now and then it can be late or get it wrong, so please make sure the car is locked.",
+          "commands_in_turn": "The car carries out one command at a time and refuses any other meanwhile. With this, commands for the climate, seats, steering wheel and defroster wait their turn, so that a scene reaches the car whole, and locking or closing is tried again while the car is busy. It can take a few minutes until all of them are sent.",
+          "session_renewal": "The connection to Geely's server is renewed by itself for up to 30 days, so that a new code should be needed less often. If the car stops updating, untick this."
         }
       }
     }

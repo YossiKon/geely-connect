@@ -2477,11 +2477,36 @@ def test_what_is_still_being_tested_is_shown_to_who_asked_for_it():
             assert no["data"] == {**rest, "beta_features": False}
             asyncio.run(opts.async_step_init({**rest, "beta_features": True}))
             said = asyncio.run(opts.async_step_beta(None))
-        assert said["step_id"] == "beta" and [str(k) for k in said["data_schema"].schema] == ["proximity_phones"]
+        assert said["step_id"] == "beta" and [str(k) for k in said["data_schema"].schema] == [
+            "proximity_phones", "commands_in_turn", "session_renewal"]
         saved = asyncio.run(opts.async_step_beta({"proximity_phones": [PHONE]}))
         since = saved["data"].pop("proximity_since", None)
         assert saved["data"] == {**rest, "beta_features": True, "proximity_phones": ["1"]} and (since is None) is bool(phones)
         assert asyncio.run(opts.async_step_beta({}))["data"] == {**rest, "beta_features": True}, "and no phone is one, too"
+
+
+def test_the_further_beta_features_have_a_tick_each_and_start_off():
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    both = {"commands_in_turn", "session_renewal"}
+    for data, offered in (({}, both), ({"region": "NA"}, both), ({"region": "AE"}, both), ({"region": None}, both),
+                          ({"region": "APAC"}, {"commands_in_turn"}), ({"region": "apac"}, {"commands_in_turn"}),
+                          ({"platform": "zeekr"}, {"commands_in_turn"})):
+        entry = _Entry(beta_features=True)
+        entry.data = {**entry.data, **data}
+        opts, schema = _options(entry)
+        first = schema({k: v for k, v in REST.items()})
+        assert not both & first.keys(), "not a word of them on the first page"
+        page = asyncio.run(opts.async_step_init({**first, "beta_features": True}))["data_schema"]
+        assert page({}) == dict.fromkeys(offered, False), data
+        saved = asyncio.run(opts.async_step_beta(page({"commands_in_turn": True})))["data"]
+        assert saved["commands_in_turn"] is True and not saved.get("session_renewal"), "one is not the other"
+        # Ticked it stays, until the box is unticked for all of them.
+        entry.options = saved
+        opts, schema = _options(entry)
+        again = asyncio.run(opts.async_step_init({**schema(REST)}))["data_schema"]
+        assert again({})["commands_in_turn"] is True
+        assert not both & asyncio.run(opts.async_step_init({**schema(REST), "beta_features": False}))["data"].keys()
 
 
 def test_when_the_phones_were_chosen_is_kept_as_long_as_there_are_any():
@@ -2578,9 +2603,10 @@ def test_the_pages_of_the_beta_have_their_words():
         assert "own risk" in step["init"]["data"]["beta_features"] and step["init"]["data_description"]["beta_features"]
         assert set(step["beta_ask"]["menu_options"]) == {"beta", "beta_no"} and step["beta_ask"]["title"]
         assert "at your own risk" in step["beta_ask"]["description"] and "Proximity Lock" in step["beta_ask"]["description"]
-        fields = {"proximity_phones", "proximity_bluetooth"}
+        fields = {"proximity_phones", "proximity_bluetooth", "commands_in_turn", "session_renewal"}
         assert set(step["beta"]["data"]) == set(step["beta"]["data_description"]) == fields
         assert not fields & set(step["init"]["data"]) and "roximity" not in str(step["init"]), "nor on the first page"
+        assert all("(beta)" in step["beta"]["data"][f] for f in ("commands_in_turn", "session_renewal"))
 
 
 def test_the_options_form_offers_the_app_s_own_phones():
