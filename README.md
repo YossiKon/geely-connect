@@ -779,9 +779,10 @@ and to disabled ones, and Home Assistant brings them up within a minute.
 > steering wheel, defrost and G-Clean - wait their turn: they go out one after
 > the other, in the order they were given, at least three seconds apart and, but
 > for the climate itself, half a minute after a rapid preset, and one the car is
-> still too busy for is sent again, for up to a minute. A scene, a script or one action on both front seats
-> reaches the car whole, and takes that much longer. A command that still waits
-> when its entity is given another is not sent. The other controls send at once,
+> still too busy for is sent again, until the car has taken none for a minute and
+> a half. A scene, a script or one action on both front seats reaches the car
+> whole, and takes that much longer. A command that still waits when its entity is
+> given another is not sent. The other controls send at once,
 > ahead of these. *Lock* is sent again while the car is busy, for some twenty
 > seconds, and closing the windows, the sunroof or the sunshade for about twelve,
 > unless something that opens them was asked for since. What opens the car goes

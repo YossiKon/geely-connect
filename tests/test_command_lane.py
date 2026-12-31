@@ -58,7 +58,7 @@ class _Gateway:
         if now < self.busy_until:
             self.calls.append((now, what, "busy"))
             raise load("api").GeelyControlError("8070", BUSY)
-        self.busy_until = now + self.needs
+        self.busy_until = now + (self.needs.pop(0) if isinstance(self.needs, list) else self.needs)
         self.calls.append((now, what, "taken"))
         self.sent.append(whole)
         return {"code": "1000"}
@@ -188,6 +188,24 @@ def test_a_scene_of_four_reaches_the_car_whole_and_in_order():
         assert took <= longest, (needs, took)
 
 
+def test_a_car_that_has_to_wake_up_gets_the_whole_scene():
+    """The first command can take it more than a minute (72 seconds in one report),
+    and a minute from when all were asked for was over before the others had their
+    turn. What goes ahead of the line shows as well that the car takes commands."""
+    async def story(api, car):
+        return api, await _all(*_scene(car))
+
+    for first in (40, 72):
+        api, said = _drive([first, 9, 9, 9], story)
+        assert said == [None] * 4 and len(api.taken()) == 4, (first, said, api.calls)
+
+    async def with_the_windows(api, car):
+        return api, await _all(*_scene(car), _later(30, car["windows"].async_open_cover))
+
+    api, said = _drive([28, 72, 4, 4, 4], with_the_windows)
+    assert said == [None] * 5 and api.calls[-1][0] > 90, (said, api.calls)
+
+
 def test_a_refused_command_goes_again_before_the_one_behind_it():
     async def story(api, car):
         await car["climate"].async_turn_on()
@@ -294,7 +312,7 @@ def test_two_commands_never_go_out_together():
     assert at[2] == at[1] + api.round_trip + 3, at
 
 
-def test_the_waits_are_three_six_ten_and_fifteen_seconds_after_an_answer():
+def test_the_waits_are_three_six_ten_and_then_fifteen_seconds_after_an_answer():
     async def story(api, car):
         await car["defrost"].async_turn_on()
         return api, await asyncio.gather(car["driver"].async_select_option("High"), return_exceptions=True)
@@ -302,15 +320,15 @@ def test_the_waits_are_three_six_ten_and_fifteen_seconds_after_an_answer():
     api, (said,) = _drive(1000, story)
     at = [round(t, 1) for t, _, _ in api.calls]
     # A second there and back each; 3 s after the first was answered.
-    assert at == [0.5, 4.5, 8.5, 15.5, 26.5, 42.5], at
+    assert at == [0.5, 4.5, 8.5, 15.5, 26.5, 42.5, 58.5, 74.5, 90.5], at
     assert str(said) == ("Geely seat heat (front-left): the car was still busy with an "
-                         "earlier command after 42 seconds"), said
+                         "earlier command after 90 seconds"), said
     assert said.translation_key is None, "by the busy car's a card sends it once more"
 
 
-def test_nobody_waits_much_over_a_minute():
+def test_nobody_waits_much_over_a_minute_and_a_half():
     """However many are in the line, and however long one call takes: a command
-    is not sent any more a minute after it was asked for."""
+    is not sent any more once a car has taken none for so long."""
     async def story(api, car):
         await car["climate"].async_turn_on()
         began = asyncio.get_running_loop().time()
@@ -321,7 +339,7 @@ def test_nobody_waits_much_over_a_minute():
 
     api, said, began = _drive(1000, story)
     assert all("still busy with an earlier command" in s for s in said), said
-    assert max(t for t, _, _ in api.calls) <= began + 60, api.calls
+    assert max(t for t, _, _ in api.calls) <= began + 90, api.calls
 
     async def outage(api, car):
         api.round_trip, api.fail = 30.0, OSError("timed out")
@@ -330,9 +348,9 @@ def test_nobody_waits_much_over_a_minute():
         return api, said, asyncio.get_running_loop().time() - began
 
     api, said, took = _drive(1, outage)
-    assert len(api.calls) == 2 and took <= 61, (api.calls, took)
-    assert [("timed out" in s, "after 60 seconds" in s) for s in said] == (
-        [(True, False)] * 2 + [(False, True)] * 3), said
+    assert len(api.calls) == 3 and took <= 91, (api.calls, took)
+    assert [("timed out" in s, "after 90 seconds" in s) for s in said] == (
+        [(True, False)] * 3 + [(False, True)] * 2), said
 
 
 def test_a_lone_command_goes_out_at_once():
@@ -653,8 +671,9 @@ def test_closing_is_sent_until_the_car_takes_it_and_opening_once():
 
 def test_a_second_press_of_an_unlock_finds_the_car_free():
     """Once the car is done with the command it was at. The line made it busy
-    again right away, and the second press was refused as well."""
-    for needs, again in ((2, 1), (2, 3), (4, 3), (4, 6), (6, 6)):
+    again right away, and the second press was refused as well. Proximity Lock's
+    second try is ten seconds after the first, and a reading of the car."""
+    for needs, again in ((2, 1), (2, 3), (4, 3), (4, 6), (6, 6), (4, 11.5), (8, 11.5)):
         async def story(api, car, again=again):
             scene = [asyncio.ensure_future(c) for c in _scene(car)]
             await asyncio.sleep(1)
@@ -678,7 +697,7 @@ def test_a_lock_in_between_does_not_cut_that_room_short():
 
     api, said = _drive(2, story)
     assert said[0].endswith(BUSY) and said[1:] == [None, None], said
-    assert api.tries("RCE_2 start front-left") == [(12.5, "taken")], api.calls
+    assert api.tries("RCE_2 start front-left") == [(17.5, "taken")], api.calls
 
 
 def test_a_lock_is_not_sent_over_what_opened_the_car_since():

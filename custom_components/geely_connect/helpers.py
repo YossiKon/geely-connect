@@ -701,15 +701,16 @@ _BUSY_CODE = "8070"
 # In seconds. The least between a command the car took and the next one for the
 # cabin; the same between a rapid preset and what is not the climate's own,
 # because a seat sent right behind one left the climate not running (#19); after
-# what times a command refused as busy is sent again; how long after it was asked
-# for one for the cabin is given up; and how long the cabin's line stands back for
-# a command the car was too busy for, so that a second press of it finds the car
-# free.
+# what times a command refused as busy is sent again, one for the cabin after the
+# last of them from then on; how long that goes on with a car that takes nothing;
+# and how long the cabin's line stands back for a command the car was too busy
+# for, so that a second press of it finds the car free, and Proximity Lock's second
+# try, ten seconds and a reading of the car later.
 _GAP_S = 3
 _RAPID_GAP_S = 30
 _WAITS_S = (3, 6, 10, 15)
-_PATIENCE_S = 60
-_STAND_BACK_S = 10
+_PATIENCE_S = 90
+_STAND_BACK_S = 15
 # What send_to_cabin() returns for a command that a newer one took the place of.
 NOT_SENT = object()
 
@@ -724,6 +725,7 @@ class _Lane:
         self.sending = False                   # one of them is on its way
         self.ahead = 0                         # how many of the others are
         self.not_before = float("-inf")        # when the line may go on
+        self.took_at = float("-inf")           # when the car took the last one
         self.preset = ("", float("-inf"))      # whose rapid preset it was, and
         #                                        when the rest of the cabin may
         self.newest: dict[str, object] = {}    # the last command, of each thing
@@ -788,8 +790,9 @@ async def send_to_cabin(entity: Any, call: Callable[[], Any], *,
     back as NOT_SENT: a start must not follow the Off that was meant to end it.
     An Off, which `ends` something, goes out in its place; anything else goes to
     the end of the line, behind what was asked for before it. The caller waits
-    until its command is taken or given up, a minute at the most and the time of
-    one call.
+    until its command is taken, or given up as the car has taken none for a
+    minute and a half: one that sleeps can need more than one to wake up for the
+    first.
 
     What opens or locks the car does not wait here (send_ahead).
     """
@@ -810,9 +813,9 @@ async def send_to_cabin(entity: Any, call: Callable[[], Any], *,
                     "closed", "not sent, the integration was reloaded or removed meanwhile")
             if lane.newest[whose] is not me:
                 return NOT_SENT
-            waited = clock() - asked_at
+            waited = clock() - max(asked_at, lane.took_at)
             if waited >= _PATIENCE_S:
-                raise _still_busy(waited)
+                raise _still_busy(clock() - asked_at)
             # While a preset holds the rest of the line, the climate's own command
             # does not stand behind them.
             first = lane.line[0] is me or (
@@ -825,7 +828,8 @@ async def send_to_cabin(entity: Any, call: Callable[[], Any], *,
             lane.sending = True
             try:
                 resp = await entity._hass.async_add_executor_job(call)
-                lane.stand_back(clock() + _GAP_S)
+                lane.took_at = clock()
+                lane.stand_back(lane.took_at + _GAP_S)
                 if rapid or whose == lane.preset[0]:
                     lane.preset = (whose, clock() + _RAPID_GAP_S if rapid else 0)
                 return resp
@@ -834,10 +838,7 @@ async def send_to_cabin(entity: Any, call: Callable[[], Any], *,
                     raise
                 # For a command that takes this one's place meanwhile as well.
                 lane.stand_back(clock() + _GAP_S)
-                wait = next(waits, None)
-                if wait is None:
-                    raise _still_busy(clock() - asked_at) from err
-                due = clock() + wait
+                due = clock() + next(waits, _WAITS_S[-1])
             finally:
                 lane.sending = False
     finally:
@@ -875,7 +876,8 @@ async def send_ahead(entity: Any, call: Callable[[], Any], *, thing: str = "",
         while True:
             try:
                 resp = await entity._hass.async_add_executor_job(call)
-                lane.stand_back(clock() + _GAP_S)
+                lane.took_at = clock()
+                lane.stand_back(lane.took_at + _GAP_S)
                 if rapid:
                     lane.preset = (entity.unique_id, clock() + _RAPID_GAP_S)
                 for whose, was in older.items():
