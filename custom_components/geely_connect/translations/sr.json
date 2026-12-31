@@ -16,7 +16,8 @@
           "email": "E-pošta",
           "country_code": "Država",
           "pressure_unit": "Jedinica pritiska u gumama",
-          "poll_mode": "Režim osvežavanja podataka"
+          "poll_mode": "Režim osvežavanja podataka",
+          "imap_entry_id": "IMAP nalog za automatsko preuzimanje koda (opciono)"
         },
         "data_description": {
           "country_code": "Vaše zemlje nema na listi? Izaberite „Ujedinjeno Kraljevstvo” (GB): na postojećoj Geely platformi region samog vozila dobija se pri prijavi.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Prijava je uspela, ali na ovom nalogu nije pronađeno nijedno vozilo. Otvorite novu Geely aplikaciju na telefonu i uverite se da je vaše vozilo u njoj povezano, a zatim pokušajte ponovo.",
       "not_on_this_backend": "Kôd je prihvaćen, ali vašeg vozila nema na listi postojeće Geely platforme. Zatvorite ovaj obrazac i počnite ispočetka. Ako nova Geely aplikacija prikazuje vaše vozilo, ovog puta izaberite „Platforma nove Geely EM aplikacije”. Ako ga ne prikazuje, prvo u toj aplikaciji povežite vozilo sa svojim nalogom.",
       "unknown": "Došlo je do greške. Proverite dnevnike.",
-      "eu_app_keys_required": "Ključevi evropske aplikacije nedostaju ili nisu ispravni. Stavite sopstvenu datoteku geely_eu_app_keys.json u fasciklu sa konfiguracijom Home Assistant sistema, a zatim pokušajte ponovo. Pogledajte docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Ključevi evropske aplikacije nedostaju ili nisu ispravni. Stavite sopstvenu datoteku geely_eu_app_keys.json u fasciklu sa konfiguracijom Home Assistant sistema, a zatim pokušajte ponovo. Pogledajte docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "Automatsko preuzimanje koda preko IMAP-a je isteklo ili je kod odbijen. Ručno nalepite 6-cifreni kod."
     },
     "abort": {
       "already_configured": "Ovo vozilo Geely je već podešeno.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Iskoristivi kapacitet baterije (kWh) - 0 znači da Range At Full Charge ostaje na proceni samog vozila",
           "exterior_temp_offset": "Korekcija spoljne temperature (°C) - stepeni koji se dodaju na Exterior Temperature, podrazumevano 0",
           "zeekr_enc_vin": "Token vozila za novu platformu (x-vin) - napredno. Obično se automatski određuje pri podešavanju; unesite ga samo ako želite da zamenite automatski određen token ili ako verzija vaše aplikacije još nije poznata",
-          "beta_features": "Beta funkcije pre svih ostalih (na sopstvenu odgovornost)"
+          "beta_features": "Beta funkcije pre svih ostalih (na sopstvenu odgovornost)",
+          "imap_entry_id": "IMAP nalog za automatsku ponovnu autentifikaciju (opciono)",
+          "imap_reauth_retries": "Broj automatskih IMAP pokušaja pre ručnog zahteva",
+          "imap_filter": "Ključna reč filtera IMAP poruka (traži se u pošiljaocu, naslovu ili tekstu; ostavite prazno za sve poruke u fascikli)",
+          "imap_otp_regex": "Regularni izraz za izdvajanje koda (ostavite prazno za podrazumevani 6-cifreni kod)"
         },
         "data_description": {
           "beta_features": "Za one koji nove funkcije žele ranije. Još se testiraju i mogu imati greške i kvarove. Dok ovo polje nije označeno, ništa od njih se ne prikazuje."
@@ -121,6 +127,9 @@
           "proximity_phones": "Neobavezno. Automobil se otključava kada se jedan od ovih telefona približi, a zaključava kada se poslednji udalji. Izborom telefona dodaje se prekidač „Proximity Lock (beta)”, koji je na početku isključen: ništa se ne dešava dok ga ne uključite. Izaberite telefon sa aplikacijom Home Assistant; aplikacija mora uvek imati dozvolu za preciznu lokaciju. Na Androidu najbolje radi kada je u aplikaciji uključen režim visoke preciznosti. Kod kuće se automobil samo zaključava, osim ako ne uključite i „Proximity Unlock At Home”. Funkcija je još u beta fazi: ponekad može da zakasni ili pogreši, zato proverite da li je automobil zaključan."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Nevažeći regularni izraz."
     }
   },
   "selector": {

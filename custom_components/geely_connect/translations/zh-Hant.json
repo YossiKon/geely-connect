@@ -16,7 +16,8 @@
           "email": "電子郵件",
           "country_code": "國家",
           "pressure_unit": "胎壓單位",
-          "poll_mode": "輪詢模式"
+          "poll_mode": "輪詢模式",
+          "imap_entry_id": "用於自動取得驗證碼的 IMAP 帳戶（選填）"
         },
         "data_description": {
           "country_code": "清單中沒有您的國家？請選擇「英國」（GB）：使用現有 Geely 伺服器時，車輛本身的區域會在登入時確定。",
@@ -69,7 +70,8 @@
       "no_vehicles": "登入成功，但在此帳號中找不到車輛。請在手機上開啟新的 Geely App，確認您的車輛已在 App 中綁定，然後再試一次。",
       "not_on_this_backend": "驗證碼已被接受，但您的車輛不在現有 Geely 伺服器的清單中。請關閉此表單並重新開始。如果新的 Geely App 有顯示您的車輛，這次請選擇「新 Geely EM App 的平台」。如果沒有顯示，請先在該 App 中將車輛綁定到您的帳號。",
       "unknown": "發生錯誤。請檢查日誌。",
-      "eu_app_keys_required": "缺少歐洲 App 的金鑰，或金鑰無效。請將您自己的 geely_eu_app_keys.json 放入 Home Assistant 的設定目錄，然後再試一次。請參閱 docs/LOCAL-EU-KEYS.md。"
+      "eu_app_keys_required": "缺少歐洲 App 的金鑰，或金鑰無效。請將您自己的 geely_eu_app_keys.json 放入 Home Assistant 的設定目錄，然後再試一次。請參閱 docs/LOCAL-EU-KEYS.md。",
+      "imap_code_timeout": "透過 IMAP 自動取得驗證碼逾時或驗證碼被拒絕，請手動貼上 6 位數驗證碼。"
     },
     "abort": {
       "already_configured": "此 Geely 車輛已經設定完成。",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "可用電池容量（kWh） - 填 0 時，Range At Full Charge 維持使用車輛本身的估算值",
           "exterior_temp_offset": "車外溫度校正（°C） - 加到 Exterior Temperature 上的度數，預設為 0",
           "zeekr_enc_vin": "新平台的車輛權杖（x-vin） - 進階。通常會在設定時自動產生；只有在要取代它，或是您的 Geely App 版本尚未被識別時才需要填寫",
-          "beta_features": "Beta 功能，搶先體驗（風險自負）"
+          "beta_features": "Beta 功能，搶先體驗（風險自負）",
+          "imap_entry_id": "用於自動重新驗證的 IMAP 帳戶（選填）",
+          "imap_reauth_retries": "改為手動提示前的自動 IMAP 重試次數",
+          "imap_filter": "IMAP 郵件篩選關鍵字（比對寄件者、主旨或內文；留空則比對資料夾中的所有郵件）",
+          "imap_otp_regex": "驗證碼擷取正規表示式（留空則使用預設 6 位數字）"
         },
         "data_description": {
           "beta_features": "供想提早使用新功能的使用者選用。這些功能仍在測試中，可能有錯誤和故障。未勾選此方塊時，它們完全不會出現。"
@@ -121,6 +127,9 @@
           "proximity_phones": "選填。這些手機中任一支靠近時車輛解鎖，最後一支離開時車輛上鎖。選擇手機後會新增「Proximity Lock (beta)」開關，初始為關閉：在您開啟之前不會執行任何操作。請選擇裝有 Home Assistant 應用程式的手機；該應用程式必須一律獲准存取精確位置。在 Android 上，開啟該應用程式的高精確度模式時效果最佳。在家時車輛只會上鎖，除非您同時開啟「Proximity Unlock At Home」。此功能仍是測試版（beta）：偶爾可能延遲或出錯，請確認車輛已上鎖。"
         }
       }
+    },
+    "error": {
+      "invalid_regex": "正規表示式無效。"
     }
   },
   "selector": {

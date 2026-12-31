@@ -16,7 +16,8 @@
           "email": "Email",
           "country_code": "Nazione",
           "pressure_unit": "Unità di pressione degli pneumatici",
-          "poll_mode": "Modalità di aggiornamento dei dati"
+          "poll_mode": "Modalità di aggiornamento dei dati",
+          "imap_entry_id": "Account IMAP per il recupero automatico del codice (facoltativo)"
         },
         "data_description": {
           "country_code": "Il tuo paese non è nell'elenco? Scegli «Regno Unito» (GB): con il backend Geely esistente la regione dell'auto stessa si ricava all'accesso.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Accesso riuscito, ma in questo account non è stato trovato alcun veicolo. Apri la nuova app Geely sul tuo telefono e assicurati che il tuo veicolo sia collegato lì, poi riprova.",
       "not_on_this_backend": "Il codice è stato accettato, ma il tuo veicolo non è nell'elenco del backend Geely esistente. Chiudi questo modulo e ricomincia da capo. Se la nuova app Geely mostra il tuo veicolo, questa volta scegli «Piattaforma della nuova app Geely EM». Se non lo mostra, collegalo prima al tuo account in quell'app.",
       "unknown": "Qualcosa è andato storto. Controlla i registri.",
-      "eu_app_keys_required": "Le chiavi dell'app europea mancano o non sono valide. Metti il tuo file personale geely_eu_app_keys.json nella cartella di configurazione di Home Assistant, poi riprova. Vedi docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Le chiavi dell'app europea mancano o non sono valide. Metti il tuo file personale geely_eu_app_keys.json nella cartella di configurazione di Home Assistant, poi riprova. Vedi docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "Il recupero automatico del codice tramite IMAP è scaduto oppure il codice è stato rifiutato. Incolla manualmente il codice a 6 cifre."
     },
     "abort": {
       "already_configured": "Questo veicolo Geely è già configurato.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Capacità utilizzabile della batteria (kWh) - con 0, Range At Full Charge continua a usare la stima dell'auto stessa",
           "exterior_temp_offset": "Correzione della temperatura esterna (°C) - gradi aggiunti a Exterior Temperature, 0 per impostazione predefinita",
           "zeekr_enc_vin": "Token del veicolo per la nuova piattaforma (x-vin) - avanzato. Di solito viene ricavato automaticamente durante la configurazione; compila questo campo solo per sostituirlo, o se la versione della tua app Geely non è ancora nota",
-          "beta_features": "Funzioni beta prima di tutti (a tuo rischio)"
+          "beta_features": "Funzioni beta prima di tutti (a tuo rischio)",
+          "imap_entry_id": "Account IMAP per la riautenticazione automatica (facoltativo)",
+          "imap_reauth_retries": "Tentativi automatici di riautenticazione IMAP prima della richiesta manuale",
+          "imap_filter": "Parola chiave del filtro email IMAP (cercata in mittente, oggetto o testo; lascia vuoto per accettare tutti i messaggi nella cartella)",
+          "imap_otp_regex": "Espressione regolare per estrarre il codice (lascia vuoto per il codice a 6 cifre predefinito)"
         },
         "data_description": {
           "beta_features": "Per chi vuole le nuove funzioni in anticipo. Sono ancora in prova e possono avere errori e malfunzionamenti. Finché questa casella non è spuntata, non ne compare nessuna."
@@ -121,6 +127,9 @@
           "proximity_phones": "Facoltativo. L'auto si sblocca quando uno di questi telefoni si avvicina e si blocca quando l'ultimo si allontana. Scegliere un telefono aggiunge l'interruttore «Proximity Lock (beta)», all'inizio spento: non succede nulla finché non lo accendi. Scegli un telefono con l'app Home Assistant; l'app deve avere sempre l'autorizzazione alla posizione precisa. Su Android funziona al meglio con la modalità ad alta precisione dell'app attiva. A casa l'auto viene solo bloccata, a meno che tu non accenda anche «Proximity Unlock At Home». Questa funzione è ancora in beta: ogni tanto può arrivare in ritardo o sbagliare, quindi controlla che l'auto sia bloccata."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Espressione regolare non valida."
     }
   },
   "selector": {

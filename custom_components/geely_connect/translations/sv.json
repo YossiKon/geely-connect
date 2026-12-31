@@ -16,7 +16,8 @@
           "email": "E-postadress",
           "country_code": "Land",
           "pressure_unit": "Måttenhet för däcktryck",
-          "poll_mode": "Läge för datahämtning"
+          "poll_mode": "Läge för datahämtning",
+          "imap_entry_id": "IMAP-konto för automatisk hämtning av kod (valfritt)"
         },
         "data_description": {
           "country_code": "Finns inte ditt land i listan? Välj ”Storbritannien” (GB): Med den befintliga Geely-backenden följer bilens egen region med inloggningen.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Inloggningen lyckades, men inga bilar hittades på det här kontot. Öppna den nya Geely-appen på din telefon, se till att din bil är kopplad där och försök sedan igen.",
       "not_on_this_backend": "Koden accepterades, men din bil finns inte i den befintliga Geely-backendens lista. Stäng det här formuläret och börja om från början. Om den nya Geely-appen visar din bil väljer du ”Den nya Geely EM-appens plattform” den här gången. Om den inte visar bilen kopplar du först bilen till ditt konto i den appen.",
       "unknown": "Något gick fel. Kontrollera loggarna.",
-      "eu_app_keys_required": "Nycklarna till den europeiska appen saknas eller är ogiltiga. Lägg din egen fil geely_eu_app_keys.json i Home Assistants konfigurationskatalog och försök sedan igen. Se docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Nycklarna till den europeiska appen saknas eller är ogiltiga. Lägg din egen fil geely_eu_app_keys.json i Home Assistants konfigurationskatalog och försök sedan igen. Se docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "Automatisk hämtning av kod via IMAP tog för lång tid eller koden avvisades. Klistra in den 6-siffriga koden manuellt."
     },
     "abort": {
       "already_configured": "Den här Geely-bilen är redan konfigurerad.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Användbar batterikapacitet (kWh) - med 0 fortsätter Range At Full Charge att använda bilens egen uppskattning",
           "exterior_temp_offset": "Korrigering av yttertemperaturen (°C) - antal grader som läggs till Exterior Temperature, 0 som standard",
           "zeekr_enc_vin": "Fordonstoken för den nya plattformen (x-vin) - avancerat. Härleds normalt automatiskt vid konfigurationen; fyll bara i detta för att ersätta den, eller om versionen av din Geely-app ännu inte är känd",
-          "beta_features": "Betafunktioner före alla andra (på egen risk)"
+          "beta_features": "Betafunktioner före alla andra (på egen risk)",
+          "imap_entry_id": "IMAP-konto för automatisk återautentisering (valfritt)",
+          "imap_reauth_retries": "Automatiska IMAP-försök före manuell uppmaning",
+          "imap_filter": "IMAP-e-postfilterord (matchas mot avsändare, ämne eller brödtext; lämna tomt för alla meddelanden i mappen)",
+          "imap_otp_regex": "Regex för att extrahera kod (lämna tomt för standard 6-siffrig kod)"
         },
         "data_description": {
           "beta_features": "För den som vill ha nya funktioner tidigt. De testas fortfarande och kan ha fel och brister. Så länge rutan inte är markerad finns inget av dem."
@@ -121,6 +127,9 @@
           "proximity_phones": "Valfritt. Bilen låses upp när en av de här telefonerna kommer nära och låses när den sista avlägsnar sig. När du väljer en telefon tillkommer brytaren ”Proximity Lock (beta)”, som är avstängd från början: ingenting händer förrän du slår på den. Välj en telefon med Home Assistant-appen; appen måste alltid ha tillgång till exakt plats. På Android fungerar det bäst när appens läge för hög noggrannhet är på. Hemma låses bilen bara, såvida du inte också slår på ”Proximity Unlock At Home”. Funktionen är fortfarande i beta: den kan vara sen eller göra fel ibland, så kontrollera att bilen är låst."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Ogiltigt reguljärt uttryck."
     }
   },
   "selector": {

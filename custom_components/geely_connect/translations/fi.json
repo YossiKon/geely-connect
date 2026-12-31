@@ -16,7 +16,8 @@
           "email": "Sähköposti",
           "country_code": "Maa",
           "pressure_unit": "Rengaspaineen yksikkö",
-          "poll_mode": "Tietojen päivitystapa"
+          "poll_mode": "Tietojen päivitystapa",
+          "imap_entry_id": "IMAP-tili koodin automaattiseen hakuun (valinnainen)"
         },
         "data_description": {
           "country_code": "Eikö maasi ole luettelossa? Valitse ”Iso-Britannia” (GB): nykyisellä Geely-palvelimella auton oma alue saadaan kirjautumisen yhteydessä.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Kirjautuminen onnistui, mutta tältä tililtä ei löytynyt autoja. Avaa uusi Geely-sovellus puhelimessasi, varmista, että autosi on liitetty siellä tiliisi, ja yritä sitten uudelleen.",
       "not_on_this_backend": "Koodi hyväksyttiin, mutta autosi ei ole Geelyn nykyisen palvelimen luettelossa. Sulje tämä lomake ja aloita alusta. Jos autosi näkyy uudessa Geely-sovelluksessa, valitse tällä kertaa ”Uuden Geely EM -sovelluksen alusta”. Jos se ei näy, liitä se ensin tiliisi siinä sovelluksessa.",
       "unknown": "Jokin meni pieleen. Tarkista lokit.",
-      "eu_app_keys_required": "Eurooppalaisen sovelluksen avaimet puuttuvat tai ovat virheelliset. Lisää oma geely_eu_app_keys.json-tiedostosi Home Assistantin määrityskansioon ja yritä sitten uudelleen. Katso docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Eurooppalaisen sovelluksen avaimet puuttuvat tai ovat virheelliset. Lisää oma geely_eu_app_keys.json-tiedostosi Home Assistantin määrityskansioon ja yritä sitten uudelleen. Katso docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "Koodin automaattinen haku IMAP:n kautta aikakatkaistiin tai koodi hylättiin. Liitä 6-numeroinen koodi käsin."
     },
     "abort": {
       "already_configured": "Tämä Geely-auto on jo määritetty.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Akun käytettävissä oleva kapasiteetti (kWh) - kun arvo on 0, Range At Full Charge perustuu edelleen auton omaan arvioon",
           "exterior_temp_offset": "Ulkolämpötilan korjaus (°C) - asteet, jotka lisätään arvoon Exterior Temperature, oletus 0",
           "zeekr_enc_vin": "Auton token uutta alustaa varten (x-vin) - edistyneille. Muodostetaan yleensä automaattisesti käyttöönotossa; täytä tämä vain, jos haluat korvata sen tai jos sovelluksesi versiota ei vielä tunneta",
-          "beta_features": "Beta-ominaisuudet ennen muita (omalla vastuulla)"
+          "beta_features": "Beta-ominaisuudet ennen muita (omalla vastuulla)",
+          "imap_entry_id": "IMAP-tili automaattiseen uudelleentodennukseen (valinnainen)",
+          "imap_reauth_retries": "Automaattisten IMAP-uudelleentodennusyritysten määrä ennen manuaalista kehotetta",
+          "imap_filter": "IMAP-sähköpostin suodatussana (tarkistetaan lähettäjästä, aiheesta tai tekstistä; jätä tyhjäksi kaikille viesteille)",
+          "imap_otp_regex": "Koodin poiminnan regex (jätä tyhjäksi oletusarvoiselle 6-numeroiselle koodille)"
         },
         "data_description": {
           "beta_features": "Niille, jotka haluavat uudet ominaisuudet varhain. Niitä testataan vielä, ja niissä voi olla virheitä ja häiriöitä. Kun tätä ruutua ei ole valittu, mitään niistä ei näy."
@@ -121,6 +127,9 @@
           "proximity_phones": "Valinnainen. Auton lukitus avataan, kun jokin näistä puhelimista tulee lähelle, ja auto lukitaan, kun viimeinen niistä loittonee. Puhelimen valinta lisää ”Proximity Lock (beta)” -kytkimen, joka on aluksi pois päältä: mitään ei tapahdu, ennen kuin kytket sen päälle. Valitse puhelin, jossa on Home Assistant -sovellus; sovelluksella on oltava aina lupa tarkkaan sijaintiin. Androidissa se toimii parhaiten, kun sovelluksen suuren tarkkuuden tila on päällä. Kotona auto vain lukitaan, ellet kytke päälle myös ”Proximity Unlock At Home” -kytkintä. Toiminto on vielä betavaiheessa: se voi joskus myöhästyä tai erehtyä, joten varmista, että auto on lukittu."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Virheellinen säännöllinen lauseke."
     }
   },
   "selector": {

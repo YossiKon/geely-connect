@@ -16,7 +16,8 @@
           "email": "电子邮箱",
           "country_code": "国家/地区",
           "pressure_unit": "胎压单位",
-          "poll_mode": "轮询模式"
+          "poll_mode": "轮询模式",
+          "imap_entry_id": "用于自动获取验证码的 IMAP 账户（可选）"
         },
         "data_description": {
           "country_code": "列表中没有您的国家/地区？请选择“英国”（GB）：使用现有 Geely 服务器时，车辆自身的区域会在登录时确定。",
@@ -69,7 +70,8 @@
       "no_vehicles": "登录成功，但在此账户中没有找到车辆。请在手机上打开新的 Geely 应用，确认您的车辆已在其中绑定，然后重试。",
       "not_on_this_backend": "验证码已被接受，但您的车辆不在现有 Geely 服务器的列表中。请关闭此表单并重新开始。如果新的 Geely 应用中显示了您的车辆，这次请选择“新 Geely EM 应用的平台”。如果没有显示，请先在该应用中将车辆绑定到您的账户。",
       "unknown": "出了点问题。请检查日志。",
-      "eu_app_keys_required": "欧洲应用密钥缺失或无效。请将您自己的 geely_eu_app_keys.json 放入 Home Assistant 的配置目录，然后重试。参见 docs/LOCAL-EU-KEYS.md。"
+      "eu_app_keys_required": "欧洲应用密钥缺失或无效。请将您自己的 geely_eu_app_keys.json 放入 Home Assistant 的配置目录，然后重试。参见 docs/LOCAL-EU-KEYS.md。",
+      "imap_code_timeout": "通过 IMAP 自动获取验证码超时或验证码被拒绝，请手动粘贴 6 位验证码。"
     },
     "abort": {
       "already_configured": "此 Geely 车辆已配置。",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "可用电池容量（kWh） - 填 0 时，Range At Full Charge 沿用车辆自身的估算值",
           "exterior_temp_offset": "车外温度修正（°C） - 加到 Exterior Temperature 上的度数，默认为 0",
           "zeekr_enc_vin": "新平台的车辆令牌（x-vin） - 高级。通常在设置时自动生成；仅当需要替换它，或者您的 Geely 应用版本尚未被识别时才填写",
-          "beta_features": "Beta 功能，抢先体验（风险自负）"
+          "beta_features": "Beta 功能，抢先体验（风险自负）",
+          "imap_entry_id": "用于自动重新认证的 IMAP 账户（可选）",
+          "imap_reauth_retries": "转为手动提示前的自动 IMAP 重试次数",
+          "imap_filter": "IMAP 邮件筛选关键词（匹配发件人、主题或正文；留空则匹配文件夹中的所有邮件）",
+          "imap_otp_regex": "验证码提取正则表达式（留空则使用默认 6 位数字）"
         },
         "data_description": {
           "beta_features": "供想提早使用新功能的用户选用。这些功能仍在测试中，可能存在错误和故障。未勾选此框时，它们完全不会出现。"
@@ -121,6 +127,9 @@
           "proximity_phones": "可选。这些手机中任意一部靠近时车辆解锁，最后一部离开时车辆上锁。选择手机后会添加“Proximity Lock (beta)”开关，初始为关闭：在您打开之前不会执行任何操作。请选择装有 Home Assistant 应用的手机；该应用必须始终获准访问精确位置。在 Android 上，开启该应用的高精度模式时效果最佳。在家时车辆只会上锁，除非您同时打开“Proximity Unlock At Home”。此功能仍是测试版（beta）：偶尔可能延迟或出错，请确认车辆已上锁。"
         }
       }
+    },
+    "error": {
+      "invalid_regex": "正则表达式无效。"
     }
   },
   "selector": {

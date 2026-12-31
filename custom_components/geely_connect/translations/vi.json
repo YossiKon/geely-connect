@@ -16,7 +16,8 @@
           "email": "Email",
           "country_code": "Quốc gia",
           "pressure_unit": "Đơn vị áp suất lốp",
-          "poll_mode": "Chế độ lấy dữ liệu"
+          "poll_mode": "Chế độ lấy dữ liệu",
+          "imap_entry_id": "Tài khoản IMAP để tự động lấy mã xác nhận (tùy chọn)"
         },
         "data_description": {
           "country_code": "Quốc gia của bạn không có trong danh sách? Hãy chọn “Vương quốc Anh” (GB): với máy chủ Geely hiện có, vùng của chính chiếc xe được xác định khi đăng nhập.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Đăng nhập thành công nhưng không tìm thấy xe nào trong tài khoản này. Hãy mở ứng dụng Geely mới trên điện thoại và đảm bảo xe của bạn đã được liên kết ở đó, rồi thử lại.",
       "not_on_this_backend": "Mã đã được chấp nhận, nhưng xe của bạn không có trong danh sách của máy chủ Geely hiện có. Hãy đóng biểu mẫu này và bắt đầu lại. Nếu ứng dụng Geely mới hiển thị xe của bạn, lần này hãy chọn “Nền tảng của ứng dụng Geely EM mới”. Nếu không, trước tiên hãy liên kết xe với tài khoản của bạn trong ứng dụng đó.",
       "unknown": "Đã xảy ra lỗi. Hãy kiểm tra nhật ký.",
-      "eu_app_keys_required": "Khóa (app key) của ứng dụng châu Âu bị thiếu hoặc không hợp lệ. Hãy đặt tập tin geely_eu_app_keys.json của riêng bạn vào thư mục cấu hình của Home Assistant, rồi thử lại. Xem docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Khóa (app key) của ứng dụng châu Âu bị thiếu hoặc không hợp lệ. Hãy đặt tập tin geely_eu_app_keys.json của riêng bạn vào thư mục cấu hình của Home Assistant, rồi thử lại. Xem docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "Tự động lấy mã qua IMAP đã hết thời gian chờ hoặc mã bị từ chối. Hãy dán mã 6 chữ số thủ công."
     },
     "abort": {
       "already_configured": "Xe Geely này đã được thiết lập.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Dung lượng pin khả dụng (kWh) - với giá trị 0, Range At Full Charge vẫn theo ước tính của chính xe",
           "exterior_temp_offset": "Mức bù nhiệt độ ngoài xe (°C) - số độ được cộng vào Exterior Temperature, mặc định là 0",
           "zeekr_enc_vin": "Token xe cho nền tảng mới (x-vin) - nâng cao. Thường được tạo tự động khi thiết lập; chỉ điền trường này khi cần thay token đó, hoặc nếu phiên bản ứng dụng Geely của bạn chưa được nhận biết",
-          "beta_features": "Tính năng beta, trước mọi người (bạn tự chịu rủi ro)"
+          "beta_features": "Tính năng beta, trước mọi người (bạn tự chịu rủi ro)",
+          "imap_entry_id": "Tài khoản IMAP để tự động xác thực lại (tùy chọn)",
+          "imap_reauth_retries": "Số lần thử xác thực lại IMAP tự động trước khi yêu cầu thủ công",
+          "imap_filter": "Từ khóa lọc email IMAP (khớp với người gửi, tiêu đề hoặc nội dung; để trống để nhận mọi thư trong thư mục)",
+          "imap_otp_regex": "Biểu thức chính quy trích xuất mã OTP (để trống để dùng mã 6 chữ số mặc định)"
         },
         "data_description": {
           "beta_features": "Dành cho ai muốn có tính năng mới sớm. Chúng vẫn đang được thử nghiệm và có thể có lỗi và trục trặc. Khi ô này chưa được đánh dấu, không có gì của chúng xuất hiện."
@@ -121,6 +127,9 @@
           "proximity_phones": "Không bắt buộc. Xe mở khóa khi một trong các điện thoại này đến gần và khóa lại khi chiếc cuối cùng rời đi. Chọn điện thoại sẽ thêm công tắc “Proximity Lock (beta)”, ban đầu ở trạng thái tắt: không có gì xảy ra cho đến khi bạn bật nó. Hãy chọn điện thoại có cài ứng dụng Home Assistant; ứng dụng phải luôn được phép truy cập vị trí chính xác. Trên Android, tính năng này hoạt động tốt nhất khi bật chế độ độ chính xác cao của ứng dụng. Ở nhà, xe chỉ được khóa, trừ khi bạn cũng bật “Proximity Unlock At Home”. Tính năng này vẫn là bản beta: thỉnh thoảng có thể chậm hoặc nhầm, vì vậy hãy kiểm tra xem xe đã khóa chưa."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Biểu thức chính quy không hợp lệ."
     }
   },
   "selector": {

@@ -16,7 +16,8 @@
           "email": "E-mail",
           "country_code": "Ország",
           "pressure_unit": "Abroncsnyomás mértékegysége",
-          "poll_mode": "Lekérdezési mód"
+          "poll_mode": "Lekérdezési mód",
+          "imap_entry_id": "IMAP-fiók a kód automatikus lekéréséhez (opcionális)"
         },
         "data_description": {
           "country_code": "Nem szerepel az országa a listában? Válassza az „Egyesült Királyság” (GB) lehetőséget: a meglévő Geely-szervernél az autó saját régiója a bejelentkezéskor derül ki.",
@@ -69,7 +70,8 @@
       "no_vehicles": "A bejelentkezés sikerült, de ebben a fiókban nem található autó. Nyissa meg az új Geely alkalmazást a telefonján, győződjön meg arról, hogy az autója ott hozzá van kapcsolva a fiókjához, majd próbálja újra.",
       "not_on_this_backend": "A szerver elfogadta a kódot, de az autója nem szerepel a Geely meglévő szerverének listájában. Zárja be ezt az űrlapot, és kezdje elölről. Ha az új Geely alkalmazásban látható az autója, ezúttal az „Új Geely EM alkalmazásplatform” lehetőséget válassza. Ha nem látható, előbb kapcsolja hozzá a fiókjához abban az alkalmazásban.",
       "unknown": "Valami hiba történt. Ellenőrizze a naplót.",
-      "eu_app_keys_required": "Az európai alkalmazás kulcsai hiányoznak vagy érvénytelenek. Helyezze a saját geely_eu_app_keys.json fájlját a Home Assistant konfigurációs könyvtárába, majd próbálja újra. Lásd: docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Az európai alkalmazás kulcsai hiányoznak vagy érvénytelenek. Helyezze a saját geely_eu_app_keys.json fájlját a Home Assistant konfigurációs könyvtárába, majd próbálja újra. Lásd: docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "A kód automatikus lekérése IMAP-on keresztül időtúllépéssel járt, vagy a kódot elutasították. Illeszd be kézzel a 6 jegyű kódot."
     },
     "abort": {
       "already_configured": "Ez a Geely autó már be van állítva.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Használható akkumulátorkapacitás (kWh) - 0 esetén a Range At Full Charge továbbra is az autó saját becslését követi",
           "exterior_temp_offset": "Külső hőmérséklet korrekciója (°C) - az Exterior Temperature értékéhez hozzáadott fokok, alapértelmezés szerint 0",
           "zeekr_enc_vin": "Járműtoken az új platformhoz (x-vin) - haladóknak. Általában automatikusan létrejön a beállításkor; csak akkor töltse ki, ha felül szeretné bírálni, vagy ha az alkalmazásának verziója még nem ismert",
-          "beta_features": "Béta funkciók mindenki más előtt (saját felelősségre)"
+          "beta_features": "Béta funkciók mindenki más előtt (saját felelősségre)",
+          "imap_entry_id": "IMAP-fiók az automatikus újbóli hitelesítéshez (opcionális)",
+          "imap_reauth_retries": "Automatikus IMAP újrahitelesítési kísérletek száma a kézi kérés előtt",
+          "imap_filter": "IMAP e-mail szűrő kulcsszó (feladóban, tárgyban vagy szövegben keresve; hagyd üresen a mappa minden üzenetéhez)",
+          "imap_otp_regex": "Reguláris kifejezés a kód kinyeréséhez (hagyd üresen az alapértelmezett 6 jegyű kódhoz)"
         },
         "data_description": {
           "beta_features": "Azoknak, akik korán szeretnék megkapni az új funkciókat. Ezek még tesztelés alatt állnak, hibák és üzemzavarok előfordulhatnak bennük. Amíg ez a négyzet nincs bejelölve, semmi sem látszik belőlük."
@@ -121,6 +127,9 @@
           "proximity_phones": "Nem kötelező. Az autó kinyitja a zárait, amikor ezen telefonok egyike közeledik, és bezárja őket, amikor az utolsó eltávolodik. Telefon kiválasztásakor megjelenik a „Proximity Lock (beta)” kapcsoló, amely kezdetben ki van kapcsolva: amíg be nem kapcsolja, semmi nem történik. Olyan telefont válasszon, amelyen fent van a Home Assistant alkalmazás; az alkalmazásnak mindig hozzá kell férnie a pontos helyadatokhoz. Androidon akkor működik a legjobban, ha az alkalmazásban be van kapcsolva a nagy pontosságú mód. Otthon az autó csak bezárja a zárait, kivéve, ha a „Proximity Unlock At Home” kapcsolót is bekapcsolja. A funkció még béta: néha késhet vagy tévedhet, ezért kérjük, győződjön meg róla, hogy az autó be van zárva."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Érvénytelen reguláris kifejezés."
     }
   },
   "selector": {

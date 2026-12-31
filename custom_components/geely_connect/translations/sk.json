@@ -16,7 +16,8 @@
           "email": "E-mail",
           "country_code": "Krajina",
           "pressure_unit": "Jednotka tlaku v pneumatikách",
-          "poll_mode": "Režim načítavania údajov"
+          "poll_mode": "Režim načítavania údajov",
+          "imap_entry_id": "Účet IMAP na automatické načítanie kódu (voliteľné)"
         },
         "data_description": {
           "country_code": "Vaša krajina nie je v zozname? Vyberte „Spojené kráľovstvo“ (GB): na doterajšej platforme Geely sa región samotného auta zistí pri prihlásení.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Prihlásenie bolo úspešné, ale v tomto účte sa nenašli žiadne autá. Otvorte novú aplikáciu Geely v telefóne a uistite sa, že je v nej vaše auto prepojené, a potom to skúste znova.",
       "not_on_this_backend": "Kód bol prijatý, ale vaše auto nie je v zozname doterajšej platformy Geely. Zatvorte tento formulár a začnite odznova. Ak nová aplikácia Geely vaše auto zobrazuje, vyberte tentoraz „Platforma novej aplikácie Geely EM“. Ak ho nezobrazuje, najprv v tejto aplikácii prepojte auto so svojím účtom.",
       "unknown": "Niečo sa pokazilo. Skontrolujte protokoly.",
-      "eu_app_keys_required": "Kľúče európskej aplikácie chýbajú alebo sú neplatné. Vložte vlastný súbor geely_eu_app_keys.json do konfiguračného priečinka Home Assistant a potom to skúste znova. Pozrite si docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Kľúče európskej aplikácie chýbajú alebo sú neplatné. Vložte vlastný súbor geely_eu_app_keys.json do konfiguračného priečinka Home Assistant a potom to skúste znova. Pozrite si docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "Automatické načítanie kódu cez IMAP vypršalo alebo bol kód zamietnutý. Vložte 6-miestny kód ručne."
     },
     "abort": {
       "already_configured": "Toto auto Geely je už nakonfigurované.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Využiteľná kapacita batérie (kWh) - 0 znamená, že Range At Full Charge zostane na odhade samotného auta",
           "exterior_temp_offset": "Korekcia vonkajšej teploty (°C) - stupne pripočítané k Exterior Temperature, predvolená hodnota 0",
           "zeekr_enc_vin": "Token auta pre novú platformu (x-vin) - pokročilé. Zvyčajne sa odvodí automaticky pri nastavení; zadajte ho, len ak chcete odvodený token nahradiť alebo ak verzia vašej aplikácie ešte nie je známa",
-          "beta_features": "Beta funkcie skôr než ostatní (na vlastné riziko)"
+          "beta_features": "Beta funkcie skôr než ostatní (na vlastné riziko)",
+          "imap_entry_id": "Účet IMAP na automatické opätovné overenie (voliteľné)",
+          "imap_reauth_retries": "Počet automatických pokusov o overenie cez IMAP pred ručnou výzvou",
+          "imap_filter": "Kľúčové slovo filtra e-mailov IMAP (hľadá sa v odosielateľovi, predmete alebo texte; prázdne pole vyberie všetky správy v priečinku)",
+          "imap_otp_regex": "Regulárny výraz na extrakciu kódu (prázdne pole použije predvolený 6-miestny kód)"
         },
         "data_description": {
           "beta_features": "Pre tých, ktorí chcú nové funkcie skôr. Ešte sa testujú a môžu v nich byť chyby a poruchy. Kým toto políčko nie je zaškrtnuté, nič z nich sa neobjaví."
@@ -121,6 +127,9 @@
           "proximity_phones": "Voliteľné. Auto sa odomkne, keď sa niektorý z týchto telefónov priblíži, a zamkne, keď sa vzdiali posledný z nich. Výberom telefónu pribudne prepínač „Proximity Lock (beta)“, ktorý je na začiatku vypnutý: kým ho nezapnete, nič sa nedeje. Vyberte telefón s aplikáciou Home Assistant; aplikácia musí mať vždy povolenú presnú polohu. V systéme Android funguje najlepšie, keď je v aplikácii zapnutý režim vysokej presnosti. Doma sa auto len zamyká, pokiaľ nezapnete aj „Proximity Unlock At Home“. Funkcia je zatiaľ vo verzii beta: občas sa môže oneskoriť alebo pomýliť, preto si prosím overte, že je auto zamknuté."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Neplatný regulárny výraz."
     }
   },
   "selector": {

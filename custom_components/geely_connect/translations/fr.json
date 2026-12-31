@@ -16,7 +16,8 @@
           "email": "Email",
           "country_code": "Pays",
           "pressure_unit": "Unité de pression des pneus",
-          "poll_mode": "Mode d'interrogation"
+          "poll_mode": "Mode d'interrogation",
+          "imap_entry_id": "Compte IMAP pour la récupération automatique du code (facultatif)"
         },
         "data_description": {
           "country_code": "Votre pays n'est pas dans la liste ? Choisissez « Royaume-Uni » (GB) : avec le backend Geely existant, la région du véhicule lui-même est obtenue à la connexion.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Connexion réussie, mais aucun véhicule n'a été trouvé sur ce compte. Ouvrez la nouvelle application Geely sur votre téléphone, vérifiez que votre véhicule y est associé à votre compte, puis réessayez.",
       "not_on_this_backend": "Le code a été accepté, mais votre véhicule ne figure pas dans la liste du backend Geely existant. Fermez ce formulaire et recommencez. Si la nouvelle application Geely affiche votre véhicule, choisissez cette fois « Plateforme de la nouvelle application Geely EM ». Sinon, associez-le d'abord à votre compte dans la nouvelle application.",
       "unknown": "Une erreur s'est produite. Consultez les journaux.",
-      "eu_app_keys_required": "Les clés de l'application européenne sont absentes ou invalides. Placez votre propre fichier geely_eu_app_keys.json dans le répertoire de configuration de Home Assistant, puis réessayez. Voir docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Les clés de l'application européenne sont absentes ou invalides. Placez votre propre fichier geely_eu_app_keys.json dans le répertoire de configuration de Home Assistant, puis réessayez. Voir docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "La récupération automatique du code via IMAP a expiré ou le code a été refusé. Collez le code à 6 chiffres manuellement."
     },
     "abort": {
       "already_configured": "Ce véhicule est déjà configuré.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Capacité utile de la batterie (kWh) - 0 laisse Range At Full Charge sur l'estimation de la voiture",
           "exterior_temp_offset": "Correction de la température extérieure (°C) - degrés ajoutés à Exterior Temperature, 0 par défaut",
           "zeekr_enc_vin": "Jeton du véhicule pour la nouvelle plateforme (x-vin) - avancé. Habituellement dérivé automatiquement lors de la configuration ; ne le renseignez que pour le remplacer, ou si votre version de l'application n'est pas encore connue",
-          "beta_features": "Fonctions bêta avant tout le monde (à vos propres risques)"
+          "beta_features": "Fonctions bêta avant tout le monde (à vos propres risques)",
+          "imap_entry_id": "Compte IMAP pour la ré-authentification automatique (facultatif)",
+          "imap_reauth_retries": "Tentatives de ré-authentification automatique via IMAP avant de demander manuellement",
+          "imap_filter": "Mot-clé de filtre d'e-mail IMAP (recherché dans l'expéditeur, l'objet ou le corps ; laissez vide pour tout accepter)",
+          "imap_otp_regex": "Expression régulière d'extraction du code (laissez vide pour le code à 6 chiffres par défaut)"
         },
         "data_description": {
           "beta_features": "Pour qui veut les nouvelles fonctions au plus tôt. Elles sont encore en test et peuvent comporter des erreurs et des dysfonctionnements. Tant que cette case n'est pas cochée, rien n'en apparaît."
@@ -121,6 +127,9 @@
           "proximity_phones": "Facultatif. La voiture se déverrouille quand l'un de ces téléphones s'approche et se verrouille quand le dernier s'éloigne. Choisir un téléphone ajoute l'interrupteur « Proximity Lock (beta) », désactivé au départ : rien ne se passe tant que vous ne l'avez pas activé. Choisissez un téléphone doté de l'application Home Assistant ; l'application doit toujours être autorisée à utiliser la position précise. Sur Android, cela fonctionne le mieux lorsque le mode haute précision de l'application est activé. À la maison, la voiture est seulement verrouillée, sauf si vous activez aussi « Proximity Unlock At Home ». La fonction est encore en bêta : elle peut parfois être en retard ou se tromper, alors vérifiez que la voiture est bien verrouillée."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Expression régulière invalide."
     }
   },
   "selector": {

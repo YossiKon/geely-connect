@@ -16,7 +16,8 @@
           "email": "E-posta",
           "country_code": "Ülke",
           "pressure_unit": "Lastik basıncı birimi",
-          "poll_mode": "Sorgulama modu"
+          "poll_mode": "Sorgulama modu",
+          "imap_entry_id": "Otomatik kod alma için IMAP hesabı (isteğe bağlı)"
         },
         "data_description": {
           "country_code": "Ülkeniz listede yok mu? “Birleşik Krallık” (GB) seçeneğini seçin: mevcut Geely sunucusunda aracın kendi bölgesi oturum açılırken belirlenir.",
@@ -69,7 +70,8 @@
       "no_vehicles": "Oturum açıldı, ancak bu hesapta araç bulunamadı. Telefonunuzda yeni Geely uygulamasını açın ve aracınızın orada hesabınıza bağlı olduğundan emin olun, ardından tekrar deneyin.",
       "not_on_this_backend": "Kod kabul edildi, ancak aracınız mevcut Geely sunucusunun listesinde yok. Bu formu kapatın ve baştan başlayın. Yeni Geely uygulaması aracınızı gösteriyorsa bu kez “Yeni Geely EM uygulamasının platformu” seçeneğini seçin. Göstermiyorsa önce o uygulamada aracınızı hesabınıza bağlayın.",
       "unknown": "Bir şeyler ters gitti. Günlükleri kontrol edin.",
-      "eu_app_keys_required": "Avrupa uygulamasının anahtarları eksik veya geçersiz. Kendi geely_eu_app_keys.json dosyanızı Home Assistant yapılandırma dizinine koyun, ardından tekrar deneyin. Bkz. docs/LOCAL-EU-KEYS.md."
+      "eu_app_keys_required": "Avrupa uygulamasının anahtarları eksik veya geçersiz. Kendi geely_eu_app_keys.json dosyanızı Home Assistant yapılandırma dizinine koyun, ardından tekrar deneyin. Bkz. docs/LOCAL-EU-KEYS.md.",
+      "imap_code_timeout": "IMAP üzerinden otomatik kod alma zaman aşımına uğradı veya kod reddedildi. 6 haneli kodu elle yapıştırın."
     },
     "abort": {
       "already_configured": "Bu Geely aracı zaten yapılandırılmış.",
@@ -95,7 +97,11 @@
           "battery_capacity_kwh": "Kullanılabilir batarya kapasitesi (kWh) - 0 değerinde Range At Full Charge aracın kendi tahmininde kalır",
           "exterior_temp_offset": "Dış sıcaklık düzeltmesi (°C) - Exterior Temperature değerine eklenen derece, varsayılan 0",
           "zeekr_enc_vin": "Yeni platform için araç belirteci (x-vin) - gelişmiş. Genellikle kurulumda otomatik olarak oluşturulur; bu alanı yalnızca onu değiştirmek için veya Geely uygulamanızın sürümü henüz tanınmıyorsa doldurun",
-          "beta_features": "Beta özellikler, herkesten önce (sorumluluk size aittir)"
+          "beta_features": "Beta özellikler, herkesten önce (sorumluluk size aittir)",
+          "imap_entry_id": "Otomatik yeniden kimlik doğrulama için IMAP hesabı (isteğe bağlı)",
+          "imap_reauth_retries": "Elle istemeden önce yapılacak otomatik IMAP yeniden doğrulama denemeleri",
+          "imap_filter": "IMAP e-posta filtre kelimesi (gönderen, konu veya gövdede aranır; klasördeki tüm iletiler için boş bırakın)",
+          "imap_otp_regex": "Kod çıkarma düzenli ifadesi (varsayılan 6 haneli kod için boş bırakın)"
         },
         "data_description": {
           "beta_features": "Yeni özellikleri erken isteyenler için. Hâlâ test ediliyorlar; hataları ve arızaları olabilir. Bu kutu işaretli olmadığı sürece hiçbiri görünmez."
@@ -121,6 +127,9 @@
           "proximity_phones": "İsteğe bağlı. Bu telefonlardan biri yaklaştığında aracın kilidi açılır, sonuncusu uzaklaştığında araç kilitlenir. Bir telefon seçmek, başlangıçta kapalı olan “Proximity Lock (beta)” anahtarını ekler: siz açana kadar hiçbir şey olmaz. Home Assistant uygulaması yüklü bir telefon seçin; uygulamanın kesin konuma her zaman erişim izni olmalıdır. Android'de en iyi, uygulamanın yüksek doğruluk modu açıkken çalışır. Evde araç yalnızca kilitlenir; kilidinin evde de açılması için “Proximity Unlock At Home” anahtarını da açın. Bu özellik hâlâ beta: ara sıra gecikebilir veya hata yapabilir, bu yüzden lütfen aracın kilitli olduğundan emin olun."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Geçersiz düzenli ifade."
     }
   },
   "selector": {
