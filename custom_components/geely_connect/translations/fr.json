@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Capacité utile de la batterie (kWh) - 0 laisse Range At Full Charge sur l'estimation de la voiture",
           "exterior_temp_offset": "Correction de la température extérieure (°C) - degrés ajoutés à Exterior Temperature, 0 par défaut",
           "zeekr_enc_vin": "Jeton du véhicule pour la nouvelle plateforme (x-vin) - avancé. Habituellement dérivé automatiquement lors de la configuration ; ne le renseignez que pour le remplacer, ou si votre version de l'application n'est pas encore connue",
+          "beta_features": "Fonctions bêta avant tout le monde (à vos propres risques)"
+        },
+        "data_description": {
+          "beta_features": "Pour qui veut les nouvelles fonctions au plus tôt. Elles sont encore en test et peuvent comporter des erreurs et des dysfonctionnements. Tant que cette case n'est pas cochée, rien n'en apparaît."
+        }
+      },
+      "beta_ask": {
+        "title": "Voulez-vous continuer ?",
+        "description": "Les fonctions bêta sont encore en test. Elles peuvent comporter des erreurs et des dysfonctionnements, faire autre chose que ce que vous attendez, changer ou disparaître, et elles peuvent agir d'elles-mêmes sur votre voiture.\n\nEn bêta actuellement : « Proximity Lock », qui déverrouille la voiture quand votre téléphone s'approche et la verrouille quand vous vous éloignez.\n\nEn continuant, vous confirmez que vous le savez et que vous les utilisez à vos propres risques.",
+        "menu_options": {
+          "beta": "Oui, je les utilise à mes propres risques",
+          "beta_no": "Non, sans les fonctions bêta"
+        }
+      },
+      "beta": {
+        "title": "Fonctions bêta",
+        "description": "Les réglages des fonctions encore en test. Vous les utilisez à vos propres risques. Pour les désactiver toutes, rouvrez la configuration, décochez la case des fonctions bêta et enregistrez.",
+        "data": {
           "proximity_phones": "Téléphones pour Proximity Lock (beta)",
           "proximity_bluetooth": "La voiture parmi les appareils Bluetooth du téléphone"
         },

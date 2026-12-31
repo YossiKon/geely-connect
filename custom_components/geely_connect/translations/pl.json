@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Użyteczna pojemność baterii (kWh) - 0 oznacza, że Range At Full Charge pozostaje przy oszacowaniu samego auta",
           "exterior_temp_offset": "Korekta temperatury zewnętrznej (°C) - stopnie dodawane do Exterior Temperature, domyślnie 0",
           "zeekr_enc_vin": "Token auta dla nowej platformy (x-vin) - zaawansowane. Zwykle jest wyznaczany automatycznie podczas konfiguracji; wpisz go tylko po to, aby zastąpić wyznaczony token, albo jeśli wersja Twojej aplikacji nie jest jeszcze znana",
+          "beta_features": "Funkcje beta przed wszystkimi innymi (na własne ryzyko)"
+        },
+        "data_description": {
+          "beta_features": "Dla tych, którzy chcą mieć nowe funkcje wcześniej. Są jeszcze testowane i mogą zawierać błędy i usterki. Dopóki to pole nie jest zaznaczone, nic z nich się nie pojawia."
+        }
+      },
+      "beta_ask": {
+        "title": "Na pewno?",
+        "description": "Funkcje beta są jeszcze testowane. Mogą zawierać błędy i usterki, zrobić coś innego, niż oczekujesz, zmienić się lub zniknąć, a także same sterować Twoim samochodem.\n\nTeraz w wersji beta: „Proximity Lock”, który odblokowuje samochód, gdy Twój telefon się zbliża, i blokuje go, gdy odchodzisz.\n\nKontynuując, potwierdzasz, że o tym wiesz i że używasz ich na własne ryzyko.",
+        "menu_options": {
+          "beta": "Tak, używam ich na własne ryzyko",
+          "beta_no": "Nie, bez funkcji beta"
+        }
+      },
+      "beta": {
+        "title": "Funkcje beta",
+        "description": "Ustawienia funkcji, które są jeszcze testowane. Używasz ich na własne ryzyko. Aby wyłączyć wszystkie, otwórz ustawienia ponownie, odznacz pole funkcji beta i zapisz.",
+        "data": {
           "proximity_phones": "Telefony dla Proximity Lock (beta)",
           "proximity_bluetooth": "Samochód na liście urządzeń Bluetooth telefonu"
         },

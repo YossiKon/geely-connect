@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Nutzbare Batteriekapazität (kWh) - bei 0 beruht Range At Full Charge weiterhin auf der eigenen Schätzung des Autos",
           "exterior_temp_offset": "Korrektur der Außentemperatur (°C) - Grad, die zu Exterior Temperature addiert werden, standardmäßig 0",
           "zeekr_enc_vin": "Fahrzeug-Token für die neue Plattform (x-vin) - erweiterte Einstellung. Wird normalerweise bei der Einrichtung automatisch ermittelt; trage es hier nur ein, um es zu überschreiben, oder wenn die Version deiner Geely-App noch nicht bekannt ist",
+          "beta_features": "Beta-Funktionen vor allen anderen (auf eigenes Risiko)"
+        },
+        "data_description": {
+          "beta_features": "Für alle, die neue Funktionen früh haben möchten. Sie werden noch getestet und können Fehler und Störungen haben. Solange dieses Kästchen nicht angekreuzt ist, ist nichts davon da."
+        }
+      },
+      "beta_ask": {
+        "title": "Bist du sicher?",
+        "description": "Beta-Funktionen werden noch getestet. Sie können Fehler und Störungen haben, etwas anderes tun, als du erwartest, sich ändern oder wieder verschwinden, und sie können dein Auto von sich aus steuern.\n\nZurzeit in der Beta: „Proximity Lock“, das das Auto entriegelt, wenn dein Telefon näher kommt, und verriegelt, wenn du weggehst.\n\nWenn du fortfährst, bestätigst du, dass du das weißt und sie auf eigenes Risiko nutzt.",
+        "menu_options": {
+          "beta": "Ja, ich nutze sie auf eigenes Risiko",
+          "beta_no": "Nein, ohne Beta-Funktionen"
+        }
+      },
+      "beta": {
+        "title": "Beta-Funktionen",
+        "description": "Die Einstellungen der Funktionen, die noch getestet werden. Du nutzt sie auf eigenes Risiko. Um sie alle auszuschalten, öffne die Einstellungen erneut, entferne das Häkchen bei den Beta-Funktionen und speichere.",
+        "data": {
           "proximity_phones": "Telefone für Proximity Lock (beta)",
           "proximity_bluetooth": "Das Auto unter den Bluetooth-Geräten des Telefons"
         },

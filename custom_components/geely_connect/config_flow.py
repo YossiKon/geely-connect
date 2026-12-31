@@ -36,10 +36,12 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
 )
+from homeassistant.util import dt as dt_util
 
 from . import api as geely_api
 from .const import (
     CONF_BATTERY_KWH,
+    CONF_BETA_FEATURES,
     CONF_EXTERIOR_TEMP_OFFSET,
     CONF_FULL_EXPOSURE,
     CONF_PLATFORM,
@@ -82,6 +84,7 @@ from .const import (
     CONF_PRESSURE_UNIT,
     CONF_PROXIMITY_BLUETOOTH,
     CONF_PROXIMITY_PHONES,
+    CONF_PROXIMITY_SINCE,
     CONF_USER_ID,
     CONF_VEHICLE_NICKNAME,
     CONF_VIN,
@@ -1294,6 +1297,9 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
     """Lets the polling mode, tire-pressure unit and language be changed after
     setup, instead of being frozen at whatever was picked the first time."""
 
+    # What the first page was told, until the last one is saved.
+    _told: dict[str, Any] = {}
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
@@ -1310,18 +1316,12 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
             if new_platform:
                 user_input[CONF_ZEEKR_ENC_VIN] = clean_x_vin(
                     user_input.get(CONF_ZEEKR_ENC_VIN))
-            # Changing the pressure unit has to reach entities that already
-            # exist: Home Assistant only reads suggested_unit_of_measurement
-            # when an entity is first registered, so afterwards the display
-            # unit lives in the registry and nothing the integration reports
-            # will move it.
-            new_unit = user_input.get(CONF_PRESSURE_UNIT)
-            if new_unit and new_unit != current.get(CONF_PRESSURE_UNIT):
-                _apply_pressure_unit(self.hass, entry, new_unit)
-            phones = user_input.get(CONF_PROXIMITY_PHONES)
-            if phones:
-                user_input[CONF_PROXIMITY_PHONES] = by_registry_id(self.hass, phones)
-            return self.async_create_entry(title="", data=user_input)
+            self._told = user_input
+            if not user_input.get(CONF_BETA_FEATURES):
+                return self._save()
+            if entry.options.get(CONF_BETA_FEATURES):
+                return await self.async_step_beta()
+            return await self.async_step_beta_ask()
 
         # New-platform vehicles are addressed by an opaque per-vehicle
         # token rather than the plain VIN, and it cannot be derived from
@@ -1329,14 +1329,6 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
         # an optional field: without it the entry behaves exactly as
         # before, reading status from the old platform.
         extra: dict[Any, Any] = {}
-        names = _bluetooth_names(self.hass, entry.options)
-        if names:
-            extra[vol.Optional(
-                CONF_PROXIMITY_BLUETOOTH,
-                description={"suggested_value":
-                             entry.options.get(CONF_PROXIMITY_BLUETOOTH) or []},
-            )] = SelectSelector(SelectSelectorConfig(
-                options=names, multiple=True, mode=SelectSelectorMode.DROPDOWN))
         if new_platform:
             # The owner's own override and nothing else, as a suggestion rather
             # than a default. A default is put back whenever the form leaves an
@@ -1383,20 +1375,75 @@ class GeelyIntlOptionsFlow(config_entries.OptionsFlow):
                     CONF_EXTERIOR_TEMP_OFFSET,
                     default=float(current.get(CONF_EXTERIOR_TEMP_OFFSET) or 0),
                 ): vol.All(vol.Coerce(float), vol.Range(min=-30, max=30)),
-                # As a suggestion, so that a field the owner has emptied stays
-                # empty: the frontend can leave it out of its answer.
-                vol.Optional(
-                    CONF_PROXIMITY_PHONES,
-                    description={"suggested_value":
-                                 _phones_now(self.hass, entry.options)},
-                ): EntitySelector(EntitySelectorConfig(
-                    # A person has no speed, and can be two devices in two
-                    # places: the app's own word on one phone.
-                    filter={"integration": "mobile_app", "domain": "device_tracker"},
-                    multiple=True)),
                 **extra,
+                # Ticked already for who chose a phone in v1.72.0, which had no
+                # such box: they are asked as well, as the form is next saved.
+                vol.Required(
+                    CONF_BETA_FEATURES,
+                    default=bool(entry.options.get(
+                        CONF_BETA_FEATURES, entry.options.get(CONF_PROXIMITY_PHONES))),
+                ): bool,
             }),
         )
+
+    async def async_step_beta_ask(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Nobody comes by what is still being tested through a slip."""
+        return self.async_show_menu(step_id="beta_ask", menu_options=["beta", "beta_no"])
+
+    async def async_step_beta_no(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Asked whether they mean it, the owner said no."""
+        return self._save({CONF_BETA_FEATURES: False})
+
+    async def async_step_beta(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """The settings of what is still being tested. Its owner has ticked the box
+        for it, and said yes when asked."""
+        options = self.config_entry.options
+        if user_input is not None:
+            phones = user_input.get(CONF_PROXIMITY_PHONES)
+            if phones:
+                since = options.get(CONF_PROXIMITY_SINCE)
+                if not options.get(CONF_PROXIMITY_PHONES):
+                    since = dt_util.utcnow().isoformat()
+                user_input[CONF_PROXIMITY_PHONES] = by_registry_id(self.hass, phones)
+                user_input.update({CONF_PROXIMITY_SINCE: since} if since else {})
+            return self._save(user_input)
+        # As suggestions, so that a field the owner has emptied stays empty: the
+        # frontend can leave it out of its answer.
+        fields: dict[Any, Any] = {vol.Optional(
+            CONF_PROXIMITY_PHONES,
+            description={"suggested_value": _phones_now(self.hass, options)},
+        ): EntitySelector(EntitySelectorConfig(
+            # A person has no speed, and can be two devices in two places: the
+            # app's own word on one phone.
+            filter={"integration": "mobile_app", "domain": "device_tracker"},
+            multiple=True))}
+        names = _bluetooth_names(self.hass, options)
+        if names:
+            fields[vol.Optional(
+                CONF_PROXIMITY_BLUETOOTH,
+                description={"suggested_value":
+                             options.get(CONF_PROXIMITY_BLUETOOTH) or []},
+            )] = SelectSelector(SelectSelectorConfig(
+                options=names, multiple=True, mode=SelectSelectorMode.DROPDOWN))
+        return self.async_show_form(step_id="beta", data_schema=vol.Schema(fields))
+
+    def _save(self, more: dict[str, Any] | None = None) -> FlowResult:
+        """Write what the pages were told, and nothing before the last of them."""
+        entry, told = self.config_entry, {**self._told, **(more or {})}
+        # Changing the pressure unit has to reach entities that already exist:
+        # Home Assistant only reads suggested_unit_of_measurement when an entity
+        # is first registered, so afterwards the display unit lives in the
+        # registry and nothing the integration reports will move it.
+        new_unit = told.get(CONF_PRESSURE_UNIT)
+        if new_unit and new_unit != {**entry.data, **entry.options}.get(CONF_PRESSURE_UNIT):
+            _apply_pressure_unit(self.hass, entry, new_unit)
+        return self.async_create_entry(title="", data=told)
 
 
 def _phones_now(hass, options) -> list[str]:

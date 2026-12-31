@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Capacitatea utilizabilă a bateriei (kWh) - cu 0, Range At Full Charge rămâne la estimarea proprie a mașinii",
           "exterior_temp_offset": "Corecția temperaturii exterioare (°C) - grade adăugate la Exterior Temperature, implicit 0",
           "zeekr_enc_vin": "Tokenul mașinii pentru noua platformă (x-vin) - avansat. De obicei este generat automat la configurare; completați câmpul numai pentru a-l înlocui sau dacă versiunea aplicației dumneavoastră nu este încă cunoscută",
+          "beta_features": "Funcții beta înaintea tuturor (pe propriul risc)"
+        },
+        "data_description": {
+          "beta_features": "Pentru cei care vor noile funcții mai devreme. Sunt încă în teste și pot avea erori și defecțiuni. Cât timp această casetă nu este bifată, nu apare nimic din ele."
+        }
+      },
+      "beta_ask": {
+        "title": "Sigur continuați?",
+        "description": "Funcțiile beta sunt încă în teste. Pot avea erori și defecțiuni, pot face altceva decât vă așteptați, se pot schimba sau pot dispărea și pot acționa singure asupra mașinii dvs.\n\nAcum în beta: „Proximity Lock”, care descuie mașina când telefonul dvs. se apropie și o încuie când vă îndepărtați.\n\nContinuând, confirmați că știți acest lucru și că le folosiți pe propriul risc.",
+        "menu_options": {
+          "beta": "Da, le folosesc pe propriul risc",
+          "beta_no": "Nu, fără funcții beta"
+        }
+      },
+      "beta": {
+        "title": "Funcții beta",
+        "description": "Setările funcțiilor care sunt încă în teste. Le folosiți pe propriul risc. Pentru a le opri pe toate, deschideți din nou configurarea, debifați caseta funcțiilor beta și salvați.",
+        "data": {
           "proximity_phones": "Telefoane pentru Proximity Lock (beta)",
           "proximity_bluetooth": "Mașina printre dispozitivele Bluetooth ale telefonului"
         },

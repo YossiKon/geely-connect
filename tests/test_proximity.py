@@ -8,7 +8,10 @@ service changes it.
 """
 import asyncio
 import copy
+import json
 import logging
+import os
+import sys
 import types
 from contextlib import contextmanager
 from datetime import datetime, time, timedelta, timezone
@@ -76,7 +79,7 @@ class _World:
         self.coordinator = types.SimpleNamespace(
             data=self.told(), geely_last_successful_contact=self.now, refreshes=0,
             async_add_listener=self._listen, async_request_refresh=self._refresh,
-            async_refresh=self._refresh_now)
+            async_refresh=self._refresh_now, config_entry=types.SimpleNamespace(options={}))
         self.lock_state = "locked"               # of the Doors entity
         self.bundle = {"api": types.SimpleNamespace(
             vehicle_status=self._answer, without_secrets=str, request_position_refresh=self._wake,
@@ -2336,6 +2339,7 @@ def _built(platform, phones):
     """The unique ids a platform builds for a car, the coordinator a stand-in."""
     from test_command_entities import _bundle, _status as status
     hass, b = _bundle(status())
+    b["coordinator"].config_entry = _Entry(phones)
     hass.states = types.SimpleNamespace(get=lambda who: None)
     built = []
     asyncio.run(load(platform).async_setup_entry(hass, _Entry(phones), lambda new: built.extend(new)))
@@ -2347,7 +2351,6 @@ def test_none_of_it_is_there_for_who_did_not_ask():
     even loaded for that car."""
     if not have_homeassistant():
         skip("homeassistant not installed")
-    import sys
     for platform, ids in (("switch", {"sw_proximity_lock", "sw_proximity_at_home"}), ("number", {"num_proximity_radius"}),
                           ("select", {"sel_proximity_mode"}), ("time", {"time_proximity_from", "time_proximity_until"})):
         kept = {n: sys.modules.pop(f"geely_connect.{n}", None) for n in MODULES}
@@ -2421,7 +2424,7 @@ def _registry(*trackers):
 
 
 def _options(entry, *trackers):
-    """The options form of an entry, and what answers it."""
+    """The options of an entry: what answers them, and their first page."""
     from test_config_flow import _flow
     cf, flow = _flow()
     flow.hass.data = {"entity_registry": _registry(*trackers)}
@@ -2431,11 +2434,148 @@ def _options(entry, *trackers):
     opts.handler, opts.hass = entry.entry_id, flow.hass
     flow.hass.config_entries.async_get_known_entry = lambda _id: entry
     opts.async_show_form = flow.async_show_form
+    opts.async_show_menu = lambda **kw: {"type": "menu", **kw}
     opts.async_create_entry = lambda **kw: {"type": "create_entry", **kw}
     return opts, asyncio.run(opts.async_step_init(None))["data_schema"]
 
 
 REST = {"poll_mode": "normal", "pressure_unit": "psi", "full_exposure": False}
+
+
+def _beta_page(entry, *trackers):
+    """The page behind the box for beta features and the yes to it."""
+    opts, schema = _options(entry, *trackers)
+    said = asyncio.run(opts.async_step_init(schema({**REST, "beta_features": True})))
+    assert said["type"] == "menu" and said["menu_options"] == ["beta", "beta_no"], said
+    return opts, asyncio.run(opts.async_step_beta(None))["data_schema"]
+
+
+def test_what_is_still_being_tested_is_shown_to_who_asked_for_it():
+    """Nobody comes by Proximity Lock through a slip: there is a box for it, a
+    question whether that is meant, and only then its settings."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    mine = _tracker(PHONE, "1")
+    mine.device_id = None
+    said_yes = {"beta_features": True}
+    for phones, more, ticked, asked in ((None, {}, False, True), (None, said_yes, True, False), (["1"], said_yes, True, False),
+                                        (["1"], {}, True, True), (None, {"beta_features": False}, False, True)):
+        entry = _Entry(phones, **more)
+        opts, schema = _options(entry, mine)
+        assert not any("proximity" in str(k) for k in schema.schema), "not a word of it on the first page"
+        rest = schema(REST)
+        assert rest["beta_features"] is ticked, (phones, more)
+        # Not ticked, or not any more: nothing of it is kept.
+        saved = asyncio.run(opts.async_step_init({**rest, "beta_features": False}))
+        assert saved["type"] == "create_entry" and saved["data"] == {**rest, "beta_features": False}, saved
+        said = asyncio.run(opts.async_step_init({**rest, "beta_features": True}))
+        for step in (said["step_id"], *said.get("menu_options", ())):
+            assert callable(getattr(opts, f"async_step_{step}")), "Home Assistant refuses a page without one"
+        if asked:
+            assert (said["step_id"], said["menu_options"]) == ("beta_ask", ["beta", "beta_no"])
+            no = asyncio.run(opts.async_step_beta_no(None))
+            assert no["data"] == {**rest, "beta_features": False}
+            asyncio.run(opts.async_step_init({**rest, "beta_features": True}))
+            said = asyncio.run(opts.async_step_beta(None))
+        assert said["step_id"] == "beta" and [str(k) for k in said["data_schema"].schema] == ["proximity_phones"]
+        saved = asyncio.run(opts.async_step_beta({"proximity_phones": [PHONE]}))
+        since = saved["data"].pop("proximity_since", None)
+        assert saved["data"] == {**rest, "beta_features": True, "proximity_phones": ["1"]} and (since is None) is bool(phones)
+        assert asyncio.run(opts.async_step_beta({}))["data"] == {**rest, "beta_features": True}, "and no phone is one, too"
+
+
+def test_when_the_phones_were_chosen_is_kept_as_long_as_there_are_any():
+    """Of an entity that is gone Home Assistant remembers the last state for a week:
+    what it was before the phones were chosen is of another time."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    mine, other = _tracker(PHONE, "1"), _tracker(OTHER, "2")
+    mine.device_id = other.device_id = None
+
+    def saved(entry, *phones):
+        opts, schema = _options(entry, mine, other)
+        asyncio.run(opts.async_step_init(schema({**REST, "beta_features": True})))
+        return asyncio.run(opts.async_step_beta({"proximity_phones": list(phones)} if phones else {}))["data"]
+    before = datetime.now(timezone.utc)
+    first = saved(_Entry(beta_features=True), PHONE)
+    assert before <= datetime.fromisoformat(first["proximity_since"]) <= datetime.now(timezone.utc)
+    assert saved(_Entry(**first), OTHER)["proximity_since"] == first["proximity_since"], "another phone is no new beginning"
+    assert "proximity_since" not in saved(_Entry(**first)), "nor is there one without"
+    assert "proximity_since" not in saved(_Entry(["1"]), OTHER), "in v1.72.0 nobody wrote it down, and it goes on as it was"
+
+
+def test_nothing_of_before_the_phones_were_chosen_is_remembered():
+    """The box unticked and ticked again: Proximity Lock begins switched off, and by
+    the settings that it begins with, not by those of last time."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    from homeassistant.core import State
+    from homeassistant.helpers.restore_state import RestoreEntity
+    was = datetime(2026, 12, 30, 8, 0, tzinfo=timezone.utc)
+    real = RestoreEntity.async_get_last_state
+    states = {"sw_proximity_lock": "on", "sw_proximity_at_home": "on", "sel_proximity_mode": "Unlock only",
+              "time_proximity_from": "07:00:00", "time_proximity_until": "09:30:00", "num_proximity_radius": "200"}
+
+    async def last(self):
+        return State("x.y", states[self.unique_id[len("geely_V_"):]], last_updated=was)
+
+    async def number(self):
+        return types.SimpleNamespace(native_value=200)
+    for since, begins_anew in ((None, False), (was - timedelta(seconds=1), False), (was + timedelta(seconds=1), True)):
+        w = _World()
+        w.coordinator.config_entry.options = {"proximity_since": since.isoformat()} if since else {}
+
+        async def run(w=w, begins_anew=begins_anew):
+            with w.patched():
+                s, b = w.s, w.bundle
+                lock = w.p.GeelyProximityLock(w.hass, b, [PHONE], [])
+                entities = [lock, s.GeelyProximityAtHome(b), s.GeelyProximityMode(b), s.GeelyProximityHour(b, "from"),
+                            s.GeelyProximityHour(b, "until"), s.GeelyProximityRadius(b)]
+                for e in entities:
+                    e.async_write_ha_state = lambda: None
+                    await e.async_added_to_hass()
+                now = b["proximity"]
+                is_now = (lock.is_on, now.at_home, now.mode, *now.hours.values(), now.radius)
+                assert is_now == ((False, False, "Unlock and lock", time(0), time(0), 10) if begins_anew else (
+                    True, True, "Unlock only", time(7), time(9, 30), 200)), (since, is_now)
+        RestoreEntity.async_get_last_state = last
+        old, w.s.RestoreNumber.async_get_last_number_data = w.s.RestoreNumber.async_get_last_number_data, number
+        try:
+            asyncio.run(run())
+        finally:
+            RestoreEntity.async_get_last_state, w.s.RestoreNumber.async_get_last_number_data = real, old
+
+
+def test_nothing_is_changed_before_the_last_page_is_saved():
+    """The tires' unit is set in the entity registry, at once."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    opts, schema = _options(_Entry())
+    done, module = [], sys.modules[type(opts).__module__]
+    real, module._apply_pressure_unit = module._apply_pressure_unit, lambda hass, entry, unit: done.append(unit)
+    try:
+        asyncio.run(opts.async_step_init(schema({**REST, "pressure_unit": "bar", "beta_features": True})))
+        asyncio.run(opts.async_step_beta(None))
+        assert done == []
+        saved = asyncio.run(opts.async_step_beta({}))
+        assert done == ["bar"] and saved["data"]["pressure_unit"] == "bar"
+    finally:
+        module._apply_pressure_unit = real
+
+
+def test_the_pages_of_the_beta_have_their_words():
+    """All that the frontend looks for: the box, the question and both its answers,
+    and the fields behind them."""
+    root = os.path.dirname(load("const").__file__)
+    for name in ("strings.json", "translations/en.json"):
+        with open(os.path.join(root, name), encoding="utf-8") as f:
+            step = json.load(f)["options"]["step"]
+        assert "own risk" in step["init"]["data"]["beta_features"] and step["init"]["data_description"]["beta_features"]
+        assert set(step["beta_ask"]["menu_options"]) == {"beta", "beta_no"} and step["beta_ask"]["title"]
+        assert "at your own risk" in step["beta_ask"]["description"] and "Proximity Lock" in step["beta_ask"]["description"]
+        fields = {"proximity_phones", "proximity_bluetooth"}
+        assert set(step["beta"]["data"]) == set(step["beta"]["data_description"]) == fields
+        assert not fields & set(step["init"]["data"]) and "roximity" not in str(step["init"]), "nor on the first page"
 
 
 def test_the_options_form_offers_the_app_s_own_phones():
@@ -2445,14 +2585,14 @@ def test_the_options_form_offers_the_app_s_own_phones():
         skip("homeassistant not installed")
     mine, other = _tracker("device_tracker.new_name", "1"), _tracker(OTHER, "2")
     mine.device_id = other.device_id = None      # and so no Bluetooth sensor
-    opts, schema = _options(_Entry(["1", "gone"]), mine, other)
+    opts, schema = _beta_page(_Entry(["1", "gone"]), mine, other)
     field = next(k for k in schema.schema if str(k) == "proximity_phones")
     assert field.description == {"suggested_value": ["device_tracker.new_name"]}, "by the id it has now"
     config = schema.schema[field].config
     assert config["multiple"] is True and config["filter"] == [{"integration": "mobile_app", "domain": ["device_tracker"]}]
     # Emptied, the form can leave the field out: then there is no phone any more.
-    assert "proximity_phones" not in schema(REST)
-    saved = asyncio.run(opts.async_step_init(schema({**REST, "proximity_phones": [mine.entity_id, OTHER, OTHER]})))
+    assert "proximity_phones" not in schema({})
+    saved = asyncio.run(opts.async_step_beta(schema({"proximity_phones": [mine.entity_id, OTHER, OTHER]})))
     assert saved["data"]["proximity_phones"] == ["1", "2"], "by what a rename leaves alone, and once each"
 
 
@@ -2472,13 +2612,13 @@ def test_the_car_s_bluetooth_is_asked_for_where_a_phone_tells():
                 ([PHONE], ["Old car"], [sensor], ["11:22:33:44:55:67", "My car", "Old car"])):
             p.er = types.SimpleNamespace(async_get=lambda hass: registry, async_entries_for_device=lambda r, d, on_it=on_it: on_it)
             entry = _Entry(phones, **({"proximity_bluetooth": stored} if stored else {}))
-            opts, schema = _options(entry)
+            opts, schema = _beta_page(entry)
             field = next((k for k in schema.schema if str(k) == "proximity_bluetooth"), None)
             assert (field is not None) is (offers is not None), (phones, stored)
             if field is not None:
                 assert schema.schema[field].config["options"] == offers and field.description == {"suggested_value": stored or []}
-                assert "proximity_bluetooth" not in schema(REST)
-                saved = asyncio.run(opts.async_step_init(schema({**REST, "proximity_bluetooth": offers[:1]})))
+                assert "proximity_bluetooth" not in schema({})
+                saved = asyncio.run(opts.async_step_beta(schema({"proximity_bluetooth": offers[:1]})))
                 assert saved["data"]["proximity_bluetooth"] == offers[:1]
     finally:
         p.er = old

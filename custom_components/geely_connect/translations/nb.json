@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Brukbar batterikapasitet (kWh) - 0 beholder bilens eget anslag for Range At Full Charge",
           "exterior_temp_offset": "Korreksjon av utetemperaturen (°C) - grader som legges til Exterior Temperature, 0 som standard",
           "zeekr_enc_vin": "Bilens token for den nye plattformen (x-vin) - avansert. Utledes vanligvis automatisk under oppsettet; fyll ut feltet bare for å overstyre tokenet, eller hvis appversjonen din ikke er kjent ennå",
+          "beta_features": "Betafunksjoner før alle andre (på eget ansvar)"
+        },
+        "data_description": {
+          "beta_features": "For dem som vil ha nye funksjoner tidlig. De testes fortsatt og kan ha feil og funksjonsfeil. Så lenge denne boksen ikke er krysset av, er ingenting av dem der."
+        }
+      },
+      "beta_ask": {
+        "title": "Er du sikker?",
+        "description": "Betafunksjoner testes fortsatt. De kan ha feil og funksjonsfeil, gjøre noe annet enn du forventer, endre seg eller forsvinne igjen, og de kan styre bilen din på egen hånd.\n\nI betaen nå: «Proximity Lock», som låser opp bilen når telefonen din nærmer seg, og låser den når du går.\n\nVed å fortsette bekrefter du at du vet dette, og at du bruker dem på eget ansvar.",
+        "menu_options": {
+          "beta": "Ja, jeg bruker dem på eget ansvar",
+          "beta_no": "Nei, uten betafunksjoner"
+        }
+      },
+      "beta": {
+        "title": "Betafunksjoner",
+        "description": "Innstillingene for funksjonene som fortsatt testes. Du bruker dem på eget ansvar. Vil du slå av alle, åpner du innstillingene igjen, fjerner krysset for betafunksjoner og lagrer.",
+        "data": {
           "proximity_phones": "Telefoner for Proximity Lock (beta)",
           "proximity_bluetooth": "Bilen blant telefonens Bluetooth-enheter"
         },

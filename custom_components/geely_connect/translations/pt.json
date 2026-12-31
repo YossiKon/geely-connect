@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Capacidade útil da bateria (kWh) - 0 mantém Range At Full Charge na estimativa do próprio carro",
           "exterior_temp_offset": "Ajuste da temperatura externa (°C) - graus somados a Exterior Temperature, 0 por padrão",
           "zeekr_enc_vin": "Token do veículo para a nova plataforma (x-vin) - avançado. Geralmente derivado automaticamente na configuração; defina isso apenas para substituí-lo ou se a versão (build) do seu aplicativo ainda não for suportada",
+          "beta_features": "Recursos beta antes de todo mundo (por sua conta e risco)"
+        },
+        "data_description": {
+          "beta_features": "Para quem quer os novos recursos mais cedo. Eles ainda estão em teste e podem ter erros e falhas. Enquanto esta caixa não estiver marcada, nada deles aparece."
+        }
+      },
+      "beta_ask": {
+        "title": "Tem certeza?",
+        "description": "Os recursos beta ainda estão em teste. Eles podem ter erros e falhas, fazer algo diferente do que você espera, mudar ou deixar de existir, e podem agir sobre o seu carro por conta própria.\n\nNa beta agora: \"Proximity Lock\", que destrava o carro quando o seu telefone se aproxima e trava quando você se afasta.\n\nAo continuar, você confirma que sabe disso e que os usa por sua conta e risco.",
+        "menu_options": {
+          "beta": "Sim, uso por minha conta e risco",
+          "beta_no": "Não, sem os recursos beta"
+        }
+      },
+      "beta": {
+        "title": "Recursos beta",
+        "description": "As configurações dos recursos que ainda estão em teste. Você os usa por sua conta e risco. Para desligar todos, abra as configurações de novo, desmarque a caixa dos recursos beta e salve.",
+        "data": {
           "proximity_phones": "Telefones para o Proximity Lock (beta)",
           "proximity_bluetooth": "O carro entre os dispositivos Bluetooth do telefone"
         },

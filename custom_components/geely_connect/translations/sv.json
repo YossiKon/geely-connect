@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Användbar batterikapacitet (kWh) - med 0 fortsätter Range At Full Charge att använda bilens egen uppskattning",
           "exterior_temp_offset": "Korrigering av yttertemperaturen (°C) - antal grader som läggs till Exterior Temperature, 0 som standard",
           "zeekr_enc_vin": "Fordonstoken för den nya plattformen (x-vin) - avancerat. Härleds normalt automatiskt vid konfigurationen; fyll bara i detta för att ersätta den, eller om versionen av din Geely-app ännu inte är känd",
+          "beta_features": "Betafunktioner före alla andra (på egen risk)"
+        },
+        "data_description": {
+          "beta_features": "För den som vill ha nya funktioner tidigt. De testas fortfarande och kan ha fel och brister. Så länge rutan inte är markerad finns inget av dem."
+        }
+      },
+      "beta_ask": {
+        "title": "Är du säker?",
+        "description": "Betafunktioner testas fortfarande. De kan ha fel och brister, göra något annat än du väntar dig, ändras eller försvinna igen, och de kan styra din bil på egen hand.\n\nI betan just nu: ”Proximity Lock”, som låser upp bilen när din telefon kommer nära och låser den när du går.\n\nGenom att fortsätta bekräftar du att du vet detta och att du använder dem på egen risk.",
+        "menu_options": {
+          "beta": "Ja, jag använder dem på egen risk",
+          "beta_no": "Nej, utan betafunktioner"
+        }
+      },
+      "beta": {
+        "title": "Betafunktioner",
+        "description": "Inställningarna för funktionerna som fortfarande testas. Du använder dem på egen risk. Om du vill stänga av alla öppnar du inställningarna igen, avmarkerar rutan för betafunktioner och sparar.",
+        "data": {
           "proximity_phones": "Telefoner för Proximity Lock (beta)",
           "proximity_bluetooth": "Bilen bland telefonens Bluetooth-enheter"
         },

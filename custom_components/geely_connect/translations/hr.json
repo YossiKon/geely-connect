@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Iskoristivi kapacitet baterije (kWh) - 0 znači da Range At Full Charge ostaje na procjeni samog vozila",
           "exterior_temp_offset": "Korekcija vanjske temperature (°C) - stupnjevi koji se dodaju na Exterior Temperature, zadano 0",
           "zeekr_enc_vin": "Token vozila za novu platformu (x-vin) - napredno. Obično se automatski određuje pri postavljanju; unesite ga samo ako želite zamijeniti automatski određen token ili ako verzija vaše aplikacije još nije poznata",
+          "beta_features": "Beta značajke prije svih ostalih (na vlastitu odgovornost)"
+        },
+        "data_description": {
+          "beta_features": "Za one koji nove značajke žele ranije. Još se testiraju i mogu imati pogreške i kvarove. Dok ovaj okvir nije označen, ništa od njih se ne prikazuje."
+        }
+      },
+      "beta_ask": {
+        "title": "Jeste li sigurni?",
+        "description": "Beta značajke još se testiraju. Mogu imati pogreške i kvarove, učiniti nešto drugo od očekivanog, promijeniti se ili nestati, a mogu i same upravljati vašim automobilom.\n\nTrenutačno u beti: „Proximity Lock”, koji otključava automobil kada se vaš telefon približi, a zaključava ga kada se udaljite.\n\nNastavkom potvrđujete da to znate i da ih koristite na vlastitu odgovornost.",
+        "menu_options": {
+          "beta": "Da, koristim ih na vlastitu odgovornost",
+          "beta_no": "Ne, bez beta značajki"
+        }
+      },
+      "beta": {
+        "title": "Beta značajke",
+        "description": "Postavke značajki koje se još testiraju. Koristite ih na vlastitu odgovornost. Da biste ih sve isključili, ponovno otvorite postavke, uklonite oznaku s okvira za beta značajke i spremite.",
+        "data": {
           "proximity_phones": "Telefoni za Proximity Lock (beta)",
           "proximity_bluetooth": "Automobil među Bluetooth uređajima telefona"
         },

@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Kullanılabilir batarya kapasitesi (kWh) - 0 değerinde Range At Full Charge aracın kendi tahmininde kalır",
           "exterior_temp_offset": "Dış sıcaklık düzeltmesi (°C) - Exterior Temperature değerine eklenen derece, varsayılan 0",
           "zeekr_enc_vin": "Yeni platform için araç belirteci (x-vin) - gelişmiş. Genellikle kurulumda otomatik olarak oluşturulur; bu alanı yalnızca onu değiştirmek için veya Geely uygulamanızın sürümü henüz tanınmıyorsa doldurun",
+          "beta_features": "Beta özellikler, herkesten önce (sorumluluk size aittir)"
+        },
+        "data_description": {
+          "beta_features": "Yeni özellikleri erken isteyenler için. Hâlâ test ediliyorlar; hataları ve arızaları olabilir. Bu kutu işaretli olmadığı sürece hiçbiri görünmez."
+        }
+      },
+      "beta_ask": {
+        "title": "Emin misiniz?",
+        "description": "Beta özellikler hâlâ test ediliyor. Hataları ve arızaları olabilir, beklediğinizden farklı davranabilir, değişebilir veya kaldırılabilirler ve aracınızı kendiliğinden kontrol edebilirler.\n\nŞu anda betada: telefonunuz yaklaştığında aracın kilidini açan, siz uzaklaştığınızda kilitleyen “Proximity Lock”.\n\nDevam ederek bunu bildiğinizi ve bu özellikleri kendi sorumluluğunuzda kullandığınızı onaylarsınız.",
+        "menu_options": {
+          "beta": "Evet, kendi sorumluluğumda kullanıyorum",
+          "beta_no": "Hayır, beta özellikler olmadan"
+        }
+      },
+      "beta": {
+        "title": "Beta özellikler",
+        "description": "Hâlâ test edilen özelliklerin ayarları. Bunları kendi sorumluluğunuzda kullanırsınız. Hepsini kapatmak için ayarları yeniden açın, beta özellikler kutusunun işaretini kaldırın ve kaydedin.",
+        "data": {
           "proximity_phones": "Proximity Lock (beta) için telefonlar",
           "proximity_bluetooth": "Telefonun Bluetooth cihazları arasındaki araç"
         },

@@ -151,6 +151,12 @@ CONF_BATTERY_KWH = "battery_capacity_kwh"
 # everyone had to be retracted once already (v1.21.5). This lets an owner who has
 # measured their own car against its cluster apply what they measured.
 CONF_EXTERIOR_TEMP_OFFSET = "exterior_temp_offset"
+# Whether the owner has asked for what is still being tested, and said yes to its
+# being so: until then none of it is shown (config_flow.py).
+CONF_BETA_FEATURES = "beta_features"
+# When its phones were chosen, where there were none before: what is remembered of
+# Proximity Lock from before that is of another time (proximity_settings.py).
+CONF_PROXIMITY_SINCE = "proximity_since"
 # The phones Proximity Lock goes by (proximity.py), each by the entity registry's
 # own id for it (helpers.by_registry_id). None by default, and then neither its
 # switch nor its radius is there.

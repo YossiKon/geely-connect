@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "可用電池容量（kWh） - 填 0 時，Range At Full Charge 維持使用車輛本身的估算值",
           "exterior_temp_offset": "車外溫度校正（°C） - 加到 Exterior Temperature 上的度數，預設為 0",
           "zeekr_enc_vin": "新平台的車輛權杖（x-vin） - 進階。通常會在設定時自動產生；只有在要取代它，或是您的 Geely App 版本尚未被識別時才需要填寫",
+          "beta_features": "Beta 功能，搶先體驗（風險自負）"
+        },
+        "data_description": {
+          "beta_features": "供想提早使用新功能的使用者選用。這些功能仍在測試中，可能有錯誤和故障。未勾選此方塊時，它們完全不會出現。"
+        }
+      },
+      "beta_ask": {
+        "title": "確定嗎？",
+        "description": "Beta 功能仍在測試中。它們可能有錯誤和故障，表現可能與您的預期不同，可能會變更或被移除，並且可能自行操控您的車輛。\n\n目前處於 Beta 階段的功能：「Proximity Lock」，在您的手機靠近時解鎖車輛，在您離開時鎖上車輛。\n\n繼續即表示您確認已了解以上內容，並自行承擔使用風險。",
+        "menu_options": {
+          "beta": "是，我自行承擔風險",
+          "beta_no": "否，不使用 Beta 功能"
+        }
+      },
+      "beta": {
+        "title": "Beta 功能",
+        "description": "仍在測試中的功能的設定。使用風險由您自行承擔。要全部關閉，請再次開啟設定，取消勾選 Beta 功能並儲存。",
+        "data": {
           "proximity_phones": "用於 Proximity Lock (beta) 的手機",
           "proximity_bluetooth": "手機藍牙裝置清單中的車輛"
         },

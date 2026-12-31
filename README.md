@@ -68,7 +68,7 @@ a tank gets the fuel and engine ones on top.
 - [Installation](#-installation) · [Updating](#-updating)
 - [Dashboard cards](#%EF%B8%8F-dashboards--cards)
 - [Sensors](#-what-you-can-see-sensors) · [Controls](#%EF%B8%8F-what-you-can-do-controls) · [Proximity Lock (beta)](#-proximity-lock-beta---a-phone-as-the-key-optional)
-- [Polling modes](#-efficient-adaptive-polling) · [Changing settings later](#%EF%B8%8F-changing-settings-later)
+- [Polling modes](#-efficient-adaptive-polling) · [Changing settings later](#%EF%B8%8F-changing-settings-later) · [Beta features](#-beta-features)
 - [Automations, dashboards & widgets](#-automations-dashboards--widgets)
 - [The Geely EM platform](#the-new-geely-em-zeekr-platform--a-different-experimental-model) · [Supported regions](#-supported-regions)
 - [Security](#-security) · [Troubleshooting & debugging](#-troubleshooting--debugging)
@@ -808,9 +808,11 @@ and nobody gets it without asking for it.
 > a restart: it says when the phone came and left, how far from the car it was, and
 > what was made of that.
 
-1. **Configure** → *Phones for Proximity Lock*: choose one phone or more with
+1. **Configure** → tick *Beta features, before everybody else (at your own risk)*,
+   submit, and say yes to the question that follows ([why](#-beta-features)).
+2. On the page after it, *Phones for Proximity Lock*: choose one phone or more with
    the Home Assistant app, and allow the app the precise location at all times.
-2. Turn on **Proximity Lock (beta)**, which starts off. While it is off nothing
+3. Turn on **Proximity Lock (beta)**, which starts off. While it is off nothing
    is checked and nothing is sent.
 
 | Entity | What it sets |
@@ -867,8 +869,9 @@ two apps gave this; a real street can be worse:
   battery. Without it, turn on *Single accurate location* there, so that Home
   Assistant can ask the phone where it is after you have parked.
 - *Bluetooth, on Android:* turn on the app's *Bluetooth connection* sensor, and
-  open **Configure** again once the phone is chosen and saved: it has one more
-  field then, for the car among the phone's Bluetooth devices. As the phone loses
+  open **Configure** again once the phone is chosen and saved: the page of the beta
+  features has one more field then, for the car among the phone's Bluetooth
+  devices. As the phone loses
   that connection the car is looked at right away, and where no location is exact,
   in a garage, it is locked two minutes later. While the phone is connected, the
   ten minutes above are thirty. The connection never unlocks the car: a locked
@@ -987,10 +990,24 @@ at any time - no reinstall, no restart:
 - **Exterior temperature offset** - degrees added to that one entity, 0 by
   default. Only worth setting if you have compared your own car against its own
   cluster; see [Outside temperature](#outside-temperature).
-- **Phones for Proximity Lock** - none by default. Choosing one adds a switch,
-  off to begin with, and its settings; see
-  [Proximity Lock](#-proximity-lock-beta---a-phone-as-the-key-optional).
 - **Full exposure** of every raw field - see [above](#-full-exposure-optional).
+- **Beta features (at your own risk)** - off by default; see [below](#-beta-features).
+
+### 🧪 Beta features
+
+What is still being tested is not for everybody, so it is behind a box of its own:
+**Configure** → *Beta features, before everybody else (at your own risk)*. As you
+tick it and submit, you are asked once whether you mean it. Only after your yes are
+the settings of those features there, on the next page; without it nothing of them
+is to be seen. They can have errors and faults, do something other than you expect,
+change or go away again, and they can act on your car by themselves: you use them
+at your own risk. Untick the box and submit, and they are gone with their entities
+and with what those were set to: ticked again, they begin anew, switched off.
+
+![The question that follows the box for beta features](docs/images/beta-question.png)
+
+In it now: [Proximity Lock](#-proximity-lock-beta---a-phone-as-the-key-optional), which locks the car as your phone leaves it and
+unlocks it as the phone comes near.
 
 ### Which entities appear
 
@@ -1014,7 +1031,7 @@ at startup from your account's `powerType` and the car's own telemetry.
   [#72](https://github.com/YossiKon/geely-connect/issues/72)). On any other car
   these stay when the catalogue does not name them.
 - **Proximity Lock (beta)** and its five settings appear once a phone is chosen
-  for it under Configure, and go when none is.
+  for it among the [beta features](#-beta-features), and go when none is.
 - **Plugged In (reported)** appears only on cars whose catalogue declares the
   E2's charging scheme ([#129](https://github.com/YossiKon/geely-connect/issues/129)).
 
@@ -1361,7 +1378,7 @@ Geely's captcha names an image host of GeeTest, the captcha's provider
 | **Stored secrets** | The mTLS private key is created `0600` from the first byte, inside a `0700` directory |
 | **Identifiers** | VIN and user ID must match a strict charset before they reach a filesystem path or a request line |
 | **Re-authentication** | Signing in as a different Geely account is refused rather than silently rebinding the entry |
-| **Proximity Lock (beta)** | Not there until its owner chooses a phone, and off then. It goes by the phone's place in Home Assistant, so whoever holds the phone, or can set that place, can open the car; who can set it there can press Unlock there as well. No place and no phone's name goes into the log or a diagnostics report, only when a phone came or left and how far from the car it was |
+| **Proximity Lock (beta)** | Not there until its owner asks for beta features, confirms that and chooses a phone, and off then. It goes by the phone's place in Home Assistant, so whoever holds the phone, or can set that place, can open the car; who can set it there can press Unlock there as well. No place and no phone's name goes into the log or a diagnostics report, only when a phone came or left and how far from the car it was |
 
 **If Geely ever rotates a gateway's key**, you will see a `GeelyTLSPinError`
 naming the host and the key it presented. That is the pin doing its job: it

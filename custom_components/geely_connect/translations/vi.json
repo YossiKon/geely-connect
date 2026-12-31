@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Dung lượng pin khả dụng (kWh) - với giá trị 0, Range At Full Charge vẫn theo ước tính của chính xe",
           "exterior_temp_offset": "Mức bù nhiệt độ ngoài xe (°C) - số độ được cộng vào Exterior Temperature, mặc định là 0",
           "zeekr_enc_vin": "Token xe cho nền tảng mới (x-vin) - nâng cao. Thường được tạo tự động khi thiết lập; chỉ điền trường này khi cần thay token đó, hoặc nếu phiên bản ứng dụng Geely của bạn chưa được nhận biết",
+          "beta_features": "Tính năng beta, trước mọi người (bạn tự chịu rủi ro)"
+        },
+        "data_description": {
+          "beta_features": "Dành cho ai muốn có tính năng mới sớm. Chúng vẫn đang được thử nghiệm và có thể có lỗi và trục trặc. Khi ô này chưa được đánh dấu, không có gì của chúng xuất hiện."
+        }
+      },
+      "beta_ask": {
+        "title": "Bạn có chắc không?",
+        "description": "Các tính năng beta vẫn đang được thử nghiệm. Chúng có thể có lỗi và trục trặc, làm điều khác với bạn mong đợi, thay đổi hoặc bị gỡ bỏ, và có thể tự điều khiển xe của bạn.\n\nHiện có trong bản beta: “Proximity Lock”, mở khóa xe khi điện thoại của bạn đến gần và khóa xe khi bạn đi xa.\n\nKhi tiếp tục, bạn xác nhận rằng bạn biết điều này và tự chịu rủi ro khi sử dụng.",
+        "menu_options": {
+          "beta": "Có, tôi tự chịu rủi ro",
+          "beta_no": "Không, không dùng tính năng beta"
+        }
+      },
+      "beta": {
+        "title": "Tính năng beta",
+        "description": "Cài đặt của các tính năng vẫn đang được thử nghiệm. Bạn tự chịu rủi ro khi sử dụng. Để tắt tất cả, hãy mở lại phần cài đặt, bỏ đánh dấu ô tính năng beta và lưu.",
+        "data": {
           "proximity_phones": "Điện thoại cho Proximity Lock (beta)",
           "proximity_bluetooth": "Xe trong danh sách thiết bị Bluetooth của điện thoại"
         },

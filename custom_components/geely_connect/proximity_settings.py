@@ -4,7 +4,7 @@ who has chosen a phone."""
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import time
+from datetime import datetime, time
 from typing import Any
 
 from homeassistant.components.number import NumberDeviceClass, NumberMode, RestoreNumber
@@ -12,11 +12,12 @@ from homeassistant.components.select import SelectEntity
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.time import TimeEntity
 from homeassistant.const import STATE_ON, UnitOfLength
+from homeassistant.core import State
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import CONF_PROXIMITY_SINCE, DOMAIN
 
 # The entities below without which it cannot tell what it is to do, each by its
 # platform and the end of its unique id.
@@ -31,7 +32,9 @@ MODES = {"Unlock and lock": (True, True), "Lock only": (False, True), "Unlock on
 class ProximitySettings:
     """What the switch and the entities beside it share."""
 
-    def __init__(self) -> None:
+    def __init__(self, since: datetime | None = None) -> None:
+        # When the phones were chosen; None: in v1.72.0.
+        self.since = since
         # The car opens in the last metres before the door then. Any less, and most
         # who come wait there for it.
         self.radius: float = 10
@@ -55,7 +58,23 @@ class ProximitySettings:
 
 def proximity_settings(bundle: dict) -> ProximitySettings:
     """A car's own, made by whichever of its entities comes first."""
-    return bundle.setdefault("proximity", ProximitySettings())
+    if "proximity" not in bundle:
+        since = bundle["coordinator"].config_entry.options.get(CONF_PROXIMITY_SINCE)
+        bundle["proximity"] = ProximitySettings(dt_util.parse_datetime(since) if since else None)
+    return bundle["proximity"]
+
+
+class Remembered(RestoreEntity):
+    """Kept over a restart, but not from before the phones were chosen. Home
+    Assistant remembers an entity that is gone for a week: with the box for beta
+    features unticked and ticked again, Proximity Lock would be on before its owner
+    turned it on, by the settings of last time."""
+
+    _settings: ProximitySettings
+
+    async def async_get_last_state(self) -> State | None:
+        last, since = await super().async_get_last_state(), self._settings.since
+        return last if last is None or since is None or last.last_updated >= since else None
 
 
 class _Setting:
@@ -74,7 +93,7 @@ class _Setting:
             name=bundle.get("device_name") or f"Geely ({vin})")
 
 
-class GeelyProximityRadius(_Setting, RestoreNumber):
+class GeelyProximityRadius(_Setting, Remembered, RestoreNumber):
     """How near a phone has to be for the car to unlock, and how far for it to
     lock."""
 
@@ -97,7 +116,7 @@ class GeelyProximityRadius(_Setting, RestoreNumber):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        last = await self.async_get_last_number_data()
+        last = await self.async_get_last_number_data() if await self.async_get_last_state() else None
         if last is not None and last.native_value is not None:
             self._settings.radius = last.native_value
             self._settings.changed()
@@ -108,7 +127,7 @@ class GeelyProximityRadius(_Setting, RestoreNumber):
         self.async_write_ha_state()
 
 
-class GeelyProximityMode(_Setting, RestoreEntity, SelectEntity):
+class GeelyProximityMode(_Setting, Remembered, SelectEntity):
     """Whether it unlocks the car, locks it, or both."""
 
     _attr_name = "Proximity Lock Mode"
@@ -136,7 +155,7 @@ class GeelyProximityMode(_Setting, RestoreEntity, SelectEntity):
         self.async_write_ha_state()
 
 
-class GeelyProximityAtHome(_Setting, RestoreEntity, SwitchEntity):
+class GeelyProximityAtHome(_Setting, Remembered, SwitchEntity):
     """Whether it unlocks the car at home as well. Off, it only locks it there."""
 
     _attr_name = "Proximity Unlock At Home"
@@ -169,7 +188,7 @@ class GeelyProximityAtHome(_Setting, RestoreEntity, SwitchEntity):
         self.async_write_ha_state()
 
 
-class GeelyProximityHour(_Setting, RestoreEntity, TimeEntity):
+class GeelyProximityHour(_Setting, Remembered, TimeEntity):
     """When Proximity Lock begins to work, or ends, while it is on."""
 
     def __init__(self, bundle: dict, which: str) -> None:

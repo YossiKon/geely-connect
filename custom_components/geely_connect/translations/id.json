@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Kapasitas baterai yang dapat digunakan (kWh) - dengan 0, Range At Full Charge tetap memakai perkiraan mobil itu sendiri",
           "exterior_temp_offset": "Koreksi suhu luar (°C) - derajat yang ditambahkan ke Exterior Temperature, default 0",
           "zeekr_enc_vin": "Token mobil untuk platform baru (x-vin) - lanjutan. Biasanya dibuat otomatis saat penyiapan; isi kolom ini hanya untuk menggantinya, atau jika versi aplikasi Geely Anda belum dikenal",
+          "beta_features": "Fitur beta lebih awal dari yang lain (dengan risiko sendiri)"
+        },
+        "data_description": {
+          "beta_features": "Bagi yang ingin fitur baru lebih awal. Fitur ini masih diuji dan bisa mengandung kesalahan dan gangguan. Selama kotak ini tidak dicentang, tidak ada satu pun yang muncul."
+        }
+      },
+      "beta_ask": {
+        "title": "Anda yakin?",
+        "description": "Fitur beta masih diuji. Fitur ini bisa mengandung kesalahan dan gangguan, melakukan hal yang berbeda dari yang Anda harapkan, berubah atau dihapus lagi, dan bisa mengendalikan mobil Anda dengan sendirinya.\n\nSaat ini dalam beta: “Proximity Lock”, yang membuka kunci mobil saat ponsel Anda mendekat dan menguncinya saat Anda menjauh.\n\nDengan melanjutkan, Anda menyatakan bahwa Anda mengetahui hal ini dan menggunakannya dengan risiko Anda sendiri.",
+        "menu_options": {
+          "beta": "Ya, saya menggunakannya dengan risiko sendiri",
+          "beta_no": "Tidak, tanpa fitur beta"
+        }
+      },
+      "beta": {
+        "title": "Fitur beta",
+        "description": "Pengaturan fitur yang masih diuji. Anda menggunakannya dengan risiko sendiri. Untuk mematikan semuanya, buka lagi pengaturan, hapus centang pada kotak fitur beta, lalu simpan.",
+        "data": {
           "proximity_phones": "Ponsel untuk Proximity Lock (beta)",
           "proximity_bluetooth": "Mobil di antara perangkat Bluetooth ponsel"
         },

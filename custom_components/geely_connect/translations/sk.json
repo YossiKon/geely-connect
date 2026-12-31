@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Využiteľná kapacita batérie (kWh) - 0 znamená, že Range At Full Charge zostane na odhade samotného auta",
           "exterior_temp_offset": "Korekcia vonkajšej teploty (°C) - stupne pripočítané k Exterior Temperature, predvolená hodnota 0",
           "zeekr_enc_vin": "Token auta pre novú platformu (x-vin) - pokročilé. Zvyčajne sa odvodí automaticky pri nastavení; zadajte ho, len ak chcete odvodený token nahradiť alebo ak verzia vašej aplikácie ešte nie je známa",
+          "beta_features": "Beta funkcie skôr než ostatní (na vlastné riziko)"
+        },
+        "data_description": {
+          "beta_features": "Pre tých, ktorí chcú nové funkcie skôr. Ešte sa testujú a môžu v nich byť chyby a poruchy. Kým toto políčko nie je zaškrtnuté, nič z nich sa neobjaví."
+        }
+      },
+      "beta_ask": {
+        "title": "Naozaj?",
+        "description": "Beta funkcie sa ešte testujú. Môžu v nich byť chyby a poruchy, môžu urobiť niečo iné, než čakáte, zmeniť sa alebo zase zmiznúť a môžu samy ovládať vaše auto.\n\nTeraz je v beta verzii: „Proximity Lock“, ktorý auto odomkne, keď sa váš telefón priblíži, a zamkne, keď odídete.\n\nPokračovaním potvrdzujete, že to viete a že ich používate na vlastné riziko.",
+        "menu_options": {
+          "beta": "Áno, používam ich na vlastné riziko",
+          "beta_no": "Nie, bez beta funkcií"
+        }
+      },
+      "beta": {
+        "title": "Beta funkcie",
+        "description": "Nastavenia funkcií, ktoré sa ešte testujú. Používate ich na vlastné riziko. Ak ich chcete všetky vypnúť, otvorte nastavenia znova, zrušte zaškrtnutie políčka beta funkcií a uložte.",
+        "data": {
           "proximity_phones": "Telefóny pre Proximity Lock (beta)",
           "proximity_bluetooth": "Auto medzi zariadeniami Bluetooth v telefóne"
         },

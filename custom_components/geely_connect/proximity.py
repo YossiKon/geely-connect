@@ -42,7 +42,6 @@ from homeassistant.helpers.event import (
     async_track_time_change,
     async_track_time_interval,
 )
-from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util, slugify
 
 from .const import DOMAIN
@@ -59,7 +58,7 @@ from .proximity_logic import (
     metres_between,
     read_car,
 )
-from .proximity_settings import MODES, SETTINGS, proximity_settings
+from .proximity_settings import MODES, SETTINGS, Remembered, proximity_settings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -116,7 +115,7 @@ def bluetooth_names(state: State | None, which: str) -> set[str]:
             for one in (listed if isinstance(listed, (list, tuple)) else ())}
 
 
-class GeelyProximityLock(SwitchEntity, RestoreEntity):
+class GeelyProximityLock(SwitchEntity, Remembered):
     """Unlocks the car as a chosen phone comes near and locks it as the phone
     leaves, while it is on."""
 

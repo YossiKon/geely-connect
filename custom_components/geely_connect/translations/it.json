@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Capacità utilizzabile della batteria (kWh) - con 0, Range At Full Charge continua a usare la stima dell'auto stessa",
           "exterior_temp_offset": "Correzione della temperatura esterna (°C) - gradi aggiunti a Exterior Temperature, 0 per impostazione predefinita",
           "zeekr_enc_vin": "Token del veicolo per la nuova piattaforma (x-vin) - avanzato. Di solito viene ricavato automaticamente durante la configurazione; compila questo campo solo per sostituirlo, o se la versione della tua app Geely non è ancora nota",
+          "beta_features": "Funzioni beta prima di tutti (a tuo rischio)"
+        },
+        "data_description": {
+          "beta_features": "Per chi vuole le nuove funzioni in anticipo. Sono ancora in prova e possono avere errori e malfunzionamenti. Finché questa casella non è spuntata, non ne compare nessuna."
+        }
+      },
+      "beta_ask": {
+        "title": "Confermi?",
+        "description": "Le funzioni beta sono ancora in prova. Possono avere errori e malfunzionamenti, fare qualcosa di diverso da quello che ti aspetti, cambiare o sparire, e possono agire sulla tua auto da sole.\n\nOra nella beta: «Proximity Lock», che sblocca l'auto quando il tuo telefono si avvicina e la blocca quando ti allontani.\n\nContinuando confermi di saperlo e di usarle a tuo rischio.",
+        "menu_options": {
+          "beta": "Sì, le uso a mio rischio",
+          "beta_no": "No, senza funzioni beta"
+        }
+      },
+      "beta": {
+        "title": "Funzioni beta",
+        "description": "Le impostazioni delle funzioni ancora in prova. Le usi a tuo rischio. Per disattivarle tutte, riapri le impostazioni, togli la spunta dalla casella delle funzioni beta e salva.",
+        "data": {
           "proximity_phones": "Telefoni per Proximity Lock (beta)",
           "proximity_bluetooth": "L'auto tra i dispositivi Bluetooth del telefono"
         },

@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Akun käytettävissä oleva kapasiteetti (kWh) - kun arvo on 0, Range At Full Charge perustuu edelleen auton omaan arvioon",
           "exterior_temp_offset": "Ulkolämpötilan korjaus (°C) - asteet, jotka lisätään arvoon Exterior Temperature, oletus 0",
           "zeekr_enc_vin": "Auton token uutta alustaa varten (x-vin) - edistyneille. Muodostetaan yleensä automaattisesti käyttöönotossa; täytä tämä vain, jos haluat korvata sen tai jos sovelluksesi versiota ei vielä tunneta",
+          "beta_features": "Beta-ominaisuudet ennen muita (omalla vastuulla)"
+        },
+        "data_description": {
+          "beta_features": "Niille, jotka haluavat uudet ominaisuudet varhain. Niitä testataan vielä, ja niissä voi olla virheitä ja häiriöitä. Kun tätä ruutua ei ole valittu, mitään niistä ei näy."
+        }
+      },
+      "beta_ask": {
+        "title": "Oletko varma?",
+        "description": "Beta-ominaisuuksia testataan vielä. Niissä voi olla virheitä ja häiriöitä, ne voivat toimia toisin kuin odotat, muuttua tai poistua, ja ne voivat ohjata autoasi itsestään.\n\nBetassa nyt: ”Proximity Lock”, joka avaa auton lukituksen, kun puhelimesi tulee lähelle, ja lukitsee auton, kun lähdet.\n\nJatkamalla vahvistat, että tiedät tämän ja käytät niitä omalla vastuullasi.",
+        "menu_options": {
+          "beta": "Kyllä, käytän niitä omalla vastuullani",
+          "beta_no": "Ei, ilman beta-ominaisuuksia"
+        }
+      },
+      "beta": {
+        "title": "Beta-ominaisuudet",
+        "description": "Vielä testattavien ominaisuuksien asetukset. Käytät niitä omalla vastuullasi. Jos haluat poistaa ne kaikki käytöstä, avaa asetukset uudelleen, poista beta-ominaisuuksien ruudun valinta ja tallenna.",
+        "data": {
           "proximity_phones": "Puhelimet Proximity Lock (beta) -toimintoa varten",
           "proximity_bluetooth": "Auto puhelimen Bluetooth-laitteiden joukossa"
         },

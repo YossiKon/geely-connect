@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Usable battery capacity (kWh) - 0 keeps Range At Full Charge on the car's own estimate",
           "exterior_temp_offset": "Exterior temperature offset (°C) - degrees added to Exterior Temperature, 0 by default",
           "zeekr_enc_vin": "Vehicle token for the new platform (x-vin) - advanced. Usually derived automatically at setup; set this only to override it, or if your app build is not yet known",
+          "beta_features": "Beta features, before everybody else (at your own risk)"
+        },
+        "data_description": {
+          "beta_features": "For those who want new features early. They are still being tested and can have errors and faults. While this box is not ticked, nothing of them is there."
+        }
+      },
+      "beta_ask": {
+        "title": "Are you sure?",
+        "description": "Beta features are still being tested. They can have errors and faults, do something other than you expect, change or go away again, and they can act on your car by themselves.\n\nIn the beta now: “Proximity Lock”, which unlocks the car as your phone comes near and locks it as you leave.\n\nBy going on you confirm that you know this, and that you use them at your own risk.",
+        "menu_options": {
+          "beta": "Yes, I use them at my own risk",
+          "beta_no": "No, without beta features"
+        }
+      },
+      "beta": {
+        "title": "Beta features",
+        "description": "The settings of the features that are still being tested. You use them at your own risk. To turn them all off, open Configure again, untick the box for beta features and save.",
+        "data": {
           "proximity_phones": "Phones for Proximity Lock (beta)",
           "proximity_bluetooth": "The car among the phone's Bluetooth devices"
         },

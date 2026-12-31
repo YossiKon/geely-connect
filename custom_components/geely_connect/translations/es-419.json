@@ -95,6 +95,24 @@
           "battery_capacity_kwh": "Capacidad útil de la batería (kWh) - con 0, Range At Full Charge sigue usando la estimación del propio vehículo",
           "exterior_temp_offset": "Ajuste de la temperatura exterior (°C) - grados que se suman a Exterior Temperature, 0 de forma predeterminada",
           "zeekr_enc_vin": "Token del vehículo para la nueva plataforma (x-vin) - avanzado. Normalmente se obtiene de forma automática durante la configuración; rellena este campo solo para reemplazarlo, o si la versión de tu aplicación de Geely aún no se conoce",
+          "beta_features": "Funciones beta antes que nadie (bajo tu propia responsabilidad)"
+        },
+        "data_description": {
+          "beta_features": "Para quien quiera las funciones nuevas cuanto antes. Todavía se están probando y pueden tener errores y fallos. Mientras esta casilla no esté marcada, no aparece nada de ellas."
+        }
+      },
+      "beta_ask": {
+        "title": "¿Seguro?",
+        "description": "Las funciones beta todavía se están probando. Pueden tener errores y fallos, hacer algo distinto de lo que esperas, cambiar o desaparecer, y pueden actuar sobre tu coche por sí solas.\n\nAhora en la beta: «Proximity Lock», que desbloquea el coche cuando se acerca tu teléfono y lo bloquea cuando te alejas.\n\nAl continuar confirmas que lo sabes y que las usas bajo tu propia responsabilidad.",
+        "menu_options": {
+          "beta": "Sí, las uso bajo mi propia responsabilidad",
+          "beta_no": "No, sin funciones beta"
+        }
+      },
+      "beta": {
+        "title": "Funciones beta",
+        "description": "Los ajustes de las funciones que todavía se están probando. Las usas bajo tu propia responsabilidad. Para desactivarlas todas, vuelve a abrir la configuración, desmarca la casilla de funciones beta y guarda.",
+        "data": {
           "proximity_phones": "Teléfonos para Proximity Lock (beta)",
           "proximity_bluetooth": "El coche entre los dispositivos Bluetooth del teléfono"
         },
