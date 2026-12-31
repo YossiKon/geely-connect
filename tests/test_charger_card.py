@@ -1,186 +1,61 @@
-"""Home charger detection and card config, with a mocked hass only.
+"""The optional home charger panel, with a mocked hass only.
 
-The helpers live in geely-card.js between CHARGER_HELPERS_BEGIN and
-CHARGER_HELPERS_END. These cases extract that block and run it in Node, so
-detection and config parsing are checked without a browser and without
-calling any Home Assistant service.
+The panel lives in geely-card-charger.js and is asked for only when a card's
+config has `charger:`. These cases check config parsing, that a card without
+`charger:` never asks for the file, and that Start / Stop use the cards'
+two-tap confirmation. No Home Assistant service is called for real.
 """
 import json
 import os
 import subprocess
-import textwrap
 
 from conftest import PKG
 
 CARD = os.path.join(PKG, "geely-card.js")
+CHARGER = os.path.join(PKG, "geely-card-charger.js")
 
 
-def _helpers():
-    src = open(CARD, encoding="utf-8").read()
-    start = src.index("/* CHARGER_HELPERS_BEGIN")
-    end = src.index("/* CHARGER_HELPERS_END */")
-    return src[start:end]
+def _source(path):
+    return open(path, encoding="utf-8").read()
 
 
-def _run(script):
-    body = _helpers() + "\n" + script
-    got = subprocess.run(["node", "-e", body], check=True, capture_output=True, text=True)
+def _parse(config):
+    src = _source(CHARGER)
+    start = src.index("const KEYS")
+    end = src.index("const stateOf")
+    script = src[start:end] + f"\nconsole.log(JSON.stringify(parse({json.dumps(config)})));"
+    got = subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True)
     return json.loads(got.stdout)
 
 
-def _hass(entities, states, devices=None):
-    return {"entities": entities, "states": states, "devices": devices or {}}
+def test_charger_config_is_read_only_from_charger():
+    assert _parse({}) is None
+    assert _parse({"charger": False}) is None
+    assert _parse({"charger_switch": "switch.wallbox"}) is None
+    got = _parse({"charger": {
+        "switch": "switch.wallbox", "status": "sensor.wallbox_status",
+        "power": "sensor.wallbox_power", "energy": "sensor.wallbox_energy",
+        "current": "number.wallbox_current",
+    }})
+    assert got == {
+        "switch": "switch.wallbox", "status": "sensor.wallbox_status",
+        "power": "sensor.wallbox_power", "energy": "sensor.wallbox_energy",
+    }
+    assert _parse({"charger": {"switch": "not an id"}}) is None
 
 
-def test_explicit_config_is_parsed_and_wins_over_detection():
-    hass = _hass(
-        {
-            "switch.wallbox": {"platform": "wallbox", "device_id": "wb", "translation_key": "charging"},
-            "sensor.wallbox_status": {"platform": "wallbox", "device_id": "wb", "translation_key": "status"},
-            "sensor.wallbox_power": {"platform": "wallbox", "device_id": "wb", "translation_key": "power"},
-        },
-        {
-            "switch.wallbox": {"state": "off", "attributes": {}},
-            "sensor.wallbox_status": {"state": "Available", "attributes": {}},
-            "sensor.wallbox_power": {"state": "0", "attributes": {"unit_of_measurement": "kW", "device_class": "power"}},
-            "switch.other": {"state": "on", "attributes": {}},
-            "sensor.other_status": {"state": "Charging", "attributes": {}},
-        },
-        {"wb": {"manufacturer": "Wallbox", "name": "Wallbox"}},
-    )
-    got = _run(textwrap.dedent(f"""
-        const hass = {json.dumps(hass)};
-        const auto = resolveCharger(hass, {{}});
-        const off = resolveCharger(hass, {{ charger: false }});
-        const named = resolveCharger(hass, {{ charger: {{ switch: "switch.other", status: "sensor.other_status" }} }});
-        const flat = parseChargerConfig({{ charger_switch: "switch.other", charger_status: "sensor.other_status" }});
-        const bad = parseChargerConfig({{ charger: {{ switch: "not an id" }} }});
-        console.log(JSON.stringify({{ auto, off, named, flat, bad }}));
-    """))
-    assert got["auto"]["switch"] == "switch.wallbox"
-    assert got["off"] is None
-    assert got["named"]["switch"] == "switch.other"
-    assert got["named"]["status"] == "sensor.other_status"
-    assert "power" not in got["named"]
-    assert got["flat"]["switch"] == "switch.other"
-    assert got["bad"]["auto"] is True
+def test_the_charger_file_has_no_detection_or_current_control():
+    src = _source(CHARGER) + _source(CARD)
+    for word in ("detectCharger", "chargerStatusKind", "charger_current", "CHARGER_PLATFORMS"):
+        assert word not in src, word
+    assert "formatEntityState" in _source(CHARGER)
+    assert "geely-card-charger.js" in _source(CARD)
 
 
-def test_nothing_configured_and_nothing_reliable_is_left_alone():
-    hass = _hass(
-        {"sensor.house_power": {"platform": "mqtt", "device_id": "meter", "translation_key": ""}},
-        {"sensor.house_power": {"state": "420", "attributes": {"unit_of_measurement": "W", "device_class": "power"}}},
-        {"meter": {"manufacturer": "Shelly", "name": "House meter"}},
-    )
-    got = _run(textwrap.dedent(f"""
-        const hass = {json.dumps(hass)};
-        console.log(JSON.stringify({{
-          none: resolveCharger(hass, {{}}),
-          missing: resolveCharger(hass, {{ charger: {{ switch: "switch.gone" }} }}),
-          empty: parseChargerConfig({{}}),
-        }}));
-    """))
-    assert got["none"] is None
-    assert got["missing"] is None
-    assert got["empty"]["auto"] is True
-
-
-def test_a_known_wallbox_device_is_detected():
-    hass = _hass(
-        {
-            "switch.easee": {"platform": "easee", "device_id": "e1", "translation_key": "enabled"},
-            "sensor.easee_status": {"platform": "easee", "device_id": "e1", "translation_key": "status"},
-            "sensor.easee_power": {"platform": "easee", "device_id": "e1", "translation_key": "power"},
-            "sensor.easee_session": {"platform": "easee", "device_id": "e1", "translation_key": "session_energy"},
-            "number.easee_current": {"platform": "easee", "device_id": "e1", "translation_key": "max_current"},
-            "sensor.car_charging_power": {"platform": "geely_connect", "device_id": "car"},
-        },
-        {
-            "switch.easee": {"state": "off", "attributes": {}},
-            "sensor.easee_status": {"state": "ready", "attributes": {}},
-            "sensor.easee_power": {"state": "0", "attributes": {"device_class": "power", "unit_of_measurement": "kW"}},
-            "sensor.easee_session": {"state": "0", "attributes": {"device_class": "energy", "unit_of_measurement": "kWh"}},
-            "number.easee_current": {"state": "16", "attributes": {"unit_of_measurement": "A"}},
-            "sensor.car_charging_power": {"state": "0", "attributes": {"device_class": "power", "unit_of_measurement": "kW"}},
-        },
-        {"e1": {"manufacturer": "Easee", "name": "Easee Home"}, "car": {"name": "Geely"}},
-    )
-    got = _run(f"console.log(JSON.stringify(detectCharger({json.dumps(hass)})));")
-    assert got["switch"] == "switch.easee"
-    assert got["status"] == "sensor.easee_status"
-    assert got["power"] == "sensor.easee_power"
-    assert got["energy"] == "sensor.easee_session"
-    assert got["current"] == "number.easee_current"
-
-
-def test_two_chargers_are_ambiguous_and_are_not_shown():
-    def device(prefix, platform, device_id):
-        ents = {
-            f"switch.{prefix}": {"platform": platform, "device_id": device_id, "translation_key": "charging"},
-            f"sensor.{prefix}_status": {"platform": platform, "device_id": device_id, "translation_key": "status"},
-            f"sensor.{prefix}_power": {"platform": platform, "device_id": device_id, "translation_key": "power"},
-        }
-        states = {
-            f"switch.{prefix}": {"state": "off", "attributes": {}},
-            f"sensor.{prefix}_status": {"state": "Available", "attributes": {}},
-            f"sensor.{prefix}_power": {"state": "0", "attributes": {"device_class": "power", "unit_of_measurement": "kW"}},
-        }
-        return ents, states
-
-    e1, s1 = device("one", "openevse", "d1")
-    e2, s2 = device("two", "ocpp", "d2")
-    hass = _hass({**e1, **e2}, {**s1, **s2}, {
-        "d1": {"manufacturer": "OpenEVSE"},
-        "d2": {"manufacturer": "OCPP"},
-    })
-    got = _run(f"console.log(JSON.stringify(detectCharger({json.dumps(hass)})));")
-    assert got is None
-
-
-def test_start_and_stop_buttons_count_as_control():
-    hass = _hass(
-        {
-            "button.zaptec_start": {"platform": "zaptec", "device_id": "z", "translation_key": "start"},
-            "button.zaptec_stop": {"platform": "zaptec", "device_id": "z", "translation_key": "stop"},
-            "sensor.zaptec_status": {"platform": "zaptec", "device_id": "z", "translation_key": "status"},
-        },
-        {
-            "button.zaptec_start": {"state": "unknown", "attributes": {}},
-            "button.zaptec_stop": {"state": "unknown", "attributes": {}},
-            "sensor.zaptec_status": {"state": "connected_charging", "attributes": {}},
-        },
-        {"z": {"manufacturer": "Zaptec"}},
-    )
-    got = _run(f"console.log(JSON.stringify(detectCharger({json.dumps(hass)})));")
-    assert got["start"] == "button.zaptec_start"
-    assert got["stop"] == "button.zaptec_stop"
-    assert "switch" not in got
-
-
-def test_status_words_map_to_the_panel_states():
-    got = _run("""
-        const words = ["Available", "Preparing", "Charging", "Finishing", "Faulted",
-                       "ready", "connected", "completed", "error", "B", "C"];
-        console.log(JSON.stringify(Object.fromEntries(words.map((w) => [w, chargerStatusKind(w)]))));
-    """)
-    assert got["Available"] == "available"
-    assert got["Preparing"] == "plugged"
-    assert got["Charging"] == "charging"
-    assert got["Finishing"] == "finished"
-    assert got["Faulted"] == "fault"
-    assert got["ready"] == "available"
-    assert got["connected"] == "plugged"
-    assert got["completed"] == "finished"
-    assert got["error"] == "fault"
-    assert got["B"] == "plugged"
-    assert got["C"] == "charging"
-
-
-def test_the_card_file_still_has_no_optional_chaining():
-    src = open(CARD, encoding="utf-8").read()
-    assert "CHARGER_HELPERS_BEGIN" in src
-    assert "resolveCharger" in src
-    assert "charger_start" in src
+def test_the_charger_file_parses_where_the_cards_do():
+    import re
+    for number, line in enumerate(_source(CHARGER).split("\n"), 1):
+        assert not re.search(r"\?\.(?!\d)|\?\?", line), (number, line.strip())
 
 
 _WALLBOX = """
@@ -190,59 +65,102 @@ window.addWallbox = (hass, status, power, energy, sw) => {
   put("sensor.wallbox_status", status);
   put("sensor.wallbox_power", String(power), { unit_of_measurement: "kW", device_class: "power" });
   put("sensor.wallbox_energy", String(energy), { unit_of_measurement: "kWh", device_class: "energy" });
-  hass.entities["switch.wallbox"] = { platform: "wallbox", device_id: "wb", translation_key: "charging" };
-  hass.entities["sensor.wallbox_status"] = { platform: "wallbox", device_id: "wb", translation_key: "status" };
-  hass.entities["sensor.wallbox_power"] = { platform: "wallbox", device_id: "wb", translation_key: "power" };
-  hass.entities["sensor.wallbox_energy"] = { platform: "wallbox", device_id: "wb", translation_key: "session_energy" };
-  hass.devices.wb = { manufacturer: "Wallbox", name: "Wallbox" };
   hass.callService = (d, s, data) => { hass.serviceCalls.push([d, s, data]); return Promise.resolve(); };
+  hass.formatEntityState = (st) => `HA:${st.state}`;
   return hass;
+};
+window.chargerConfig = {
+  switch: "switch.wallbox", status: "sensor.wallbox_status",
+  power: "sensor.wallbox_power", energy: "sensor.wallbox_energy",
+};
+window.readyCharger = async (el) => {
+  const until = Date.now() + 2000;
+  while (!el.shadowRoot.querySelector("[data-charger]") && Date.now() < until) {
+    await new Promise((ok) => setTimeout(ok, 20));
+  }
 };
 """
 
 
-def test_the_compact_card_hides_the_panel_when_no_charger_is_found():
-    from test_cards_in_a_browser import _evaluate
-    got = _evaluate("""() => {
+def _page(script):
+    """Load the card the way the other browser cases do, and serve the charger file."""
+    from test_cards_in_a_browser import _HASS_FACTORY, _source as card_source
+    from run import skip
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        skip("playwright not installed")
+    pw = sync_playwright().start()
+    try:
+        browser = pw.chromium.launch(headless=True)
+    except Exception as e:
+        pw.stop()
+        skip(f"chromium unavailable: {str(e)[:60]}")
+    try:
+        page = browser.new_page()
+        asked = []
+        page.route("**/geely-card-charger.js*", lambda route: (
+            asked.append(route.request.url),
+            route.fulfill(status=200, content_type="text/javascript", body=_source(CHARGER)),
+        ))
+        page.set_content("<!DOCTYPE html><html><head><meta charset='utf-8'>"
+                         "<script src='http://ha.test/geely_connect/geely-card.js?v=9.9.9&m=1'></script>"
+                         "</head><body></body></html>")
+        # The tag above is not fetched: the card is injected, as the other cases do.
+        page.add_script_tag(content=_HASS_FACTORY)
+        page.add_script_tag(content=card_source(CARD))
+        page.add_script_tag(content=_WALLBOX)
+        page.wait_for_function("() => window.mkHass && !!customElements.get('geely-card-compact')")
+        value = page.evaluate(script)
+        return value, asked
+    finally:
+        browser.close()
+        pw.stop()
+
+
+def test_a_card_without_charger_does_not_ask_for_the_file():
+    got, asked = _page("""async () => {
         const el = document.createElement("geely-card-compact");
         document.body.appendChild(el);
         el.setConfig({});
-        el.hass = window.mkHass({});
-        return [!!el.shadowRoot.querySelector("[data-charger]"), el.shadowRoot.textContent.includes("Home charger")];
+        el.hass = addWallbox(window.mkHass({}), "Available", 0, 0, "off");
+        await new Promise((ok) => setTimeout(ok, 200));
+        return !!el.shadowRoot.querySelector("[data-charger]");
     }""")
-    assert got == [False, False]
+    assert got is False
+    assert asked == []
 
 
-def test_the_compact_card_shows_a_detected_charger_and_does_not_start_on_render():
-    from test_cards_in_a_browser import _evaluate
-    got = _evaluate(_WALLBOX + """() => {
+def test_the_panel_shows_home_assistant_state_and_does_not_start_on_render():
+    got, asked = _page("""async () => {
         const el = document.createElement("geely-card-compact");
         document.body.appendChild(el);
-        el.setConfig({});
-        const hass = addWallbox(window.mkHass({}), "Available", 0, 0, "off");
+        el.setConfig({ charger: chargerConfig });
+        const hass = addWallbox(window.mkHass({}), "ready_to_charge", 0, 0, "off");
         el.hass = hass;
+        await readyCharger(el);
         const panel = el.shadowRoot.querySelector("[data-charger]");
         return {
-          shown: !!panel,
           text: panel && panel.textContent.replace(/\\s+/g, " ").trim(),
           calls: hass.serviceCalls.slice(),
+          asked: true,
         };
     }""")
-    assert got["shown"] is True
     assert "Home charger" in got["text"]
-    assert "Available" in got["text"]
+    assert "HA:ready_to_charge" in got["text"]
+    assert "HA:0" in got["text"]
     assert got["calls"] == []
+    assert asked, "charger: set must ask for the panel's file"
 
 
 def test_start_needs_a_second_tap_after_the_confirm_gap():
-    from test_cards_in_a_browser import _evaluate
-    got = _evaluate(_WALLBOX + """() => {
+    got, _asked = _page("""async () => {
         const el = document.createElement("geely-card-compact");
         document.body.appendChild(el);
-        el.setConfig({ charger: { switch: "switch.wallbox", status: "sensor.wallbox_status",
-                                  power: "sensor.wallbox_power", energy: "sensor.wallbox_energy" } });
+        el.setConfig({ charger: chargerConfig });
         const hass = addWallbox(window.mkHass({}), "Available", 0, 0, "off");
         el.hass = hass;
+        await readyCharger(el);
         const start = () => el.shadowRoot.querySelector('[data-act="charger_start"]');
         start().click();
         const armed = start().textContent;
@@ -255,15 +173,3 @@ def test_start_needs_a_second_tap_after_the_confirm_gap():
     assert "sure?" in got["armed"]
     assert got["afterDouble"] == []
     assert got["afterConfirm"] == [["switch", "turn_on", {"entity_id": "switch.wallbox"}]]
-
-
-def test_charger_false_hides_a_detected_charger():
-    from test_cards_in_a_browser import _evaluate
-    got = _evaluate(_WALLBOX + """() => {
-        const el = document.createElement("geely-card-compact");
-        document.body.appendChild(el);
-        el.setConfig({ charger: false });
-        el.hass = addWallbox(window.mkHass({}), "Charging", 7.4, 12.3, "on");
-        return !!el.shadowRoot.querySelector("[data-charger]");
-    }""")
-    assert got is False

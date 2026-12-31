@@ -122,7 +122,8 @@ def _browse(run, *, missing=(), context=None, before=""):
             route.fulfill(status=200, content_type="text/html; charset=utf-8", body=(
                 "<!DOCTYPE html><html><body style='margin:0'><script type='module' "
                 f"src='/geely_connect/geely-card.js{QUERY}'></script></body></html>"))
-        elif name in ("geely-card.js", "geely-card-3d.js", "geely-card-form.js") and name not in missing:
+        elif name in ("geely-card.js", "geely-card-3d.js", "geely-card-form.js",
+                      "geely-card-charger.js") and name not in missing:
             route.fulfill(status=200, content_type="text/javascript; charset=utf-8",
                           body=_source(os.path.join(PKG, name)))
         elif "/card_words/" in path and name in os.listdir(os.path.join(PKG, "card_words")):

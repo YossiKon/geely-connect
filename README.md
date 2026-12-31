@@ -525,14 +525,13 @@ Everything else is optional:
 | `car_image:` | *none* | Path or URL to your own photo of the car (e.g. `/local/geely/mycar.png` for a file in `config/www/geely/`). It replaces the drawn car on the side-view cards and keeps the live overlay: headlights, tail lights, charge port and the open-panel markers. Use a transparent PNG/WebP, side-on, cropped at the tyres |
 | `car_image_facing:` | `left` | Which way the car in your image points. Set `right` for an image facing the other way, and the overlay is mirrored to match. Positions you set in `car_image_hotspots` are used as given |
 | `car_image_hotspots:` | *sensible defaults* | Fine-tune where the overlay lights sit on your image, as percentages - e.g. `{headlight: [8, 46], taillight: [94, 37], port: [86, 40]}`. `ground` (default `[50, 100]`, the bottom edge) is where the shadow sits |
-| `charger:` | *auto* | Home charger on the full, top, compact and 3D cards. Unset, the card looks for one charging station in Home Assistant and shows a compact panel only when that find is reliable. `false` hides it. An object names the entities: `switch` (start/stop), or `start` and `stop` buttons, plus `status`, `power`, `energy` and optionally `current`. Explicit config always wins over detection |
-| `charger_switch:` | *none* | Start/stop switch of the home charger, if you would rather not nest it under `charger:` |
-| `charger_start:` | *none* | Start button of the home charger, used with `charger_stop:` when there is no switch |
+| `charger:` | *none* | Home charger on the full, top, compact and 3D cards. Shown only when this is set. An object names the entities below. Without it the cards look as they always did, and the charger panel's file is not loaded |
+| `charger_switch:` | *none* | Start/stop switch of the home charger, written as `charger: { switch: ... }` |
+| `charger_start:` | *none* | Start button of the home charger, used with the stop button when there is no switch |
 | `charger_stop:` | *none* | Stop button of the home charger |
 | `charger_status:` | *none* | Status sensor or binary sensor of the home charger |
-| `charger_power:` | *none* | Power sensor of the home charger (W or kW) |
-| `charger_energy:` | *none* | Session energy sensor of the home charger (Wh or kWh) |
-| `charger_current:` | *none* | Charging-current number entity of the home charger |
+| `charger_power:` | *none* | Power sensor of the home charger |
+| `charger_energy:` | *none* | Session energy sensor of the home charger |
 
 ```yaml
 type: custom:geely-card
@@ -564,27 +563,14 @@ control, because the car's cloud API has none.
 ### Home charger
 
 The full, top, compact and 3D cards can show a compact **Home charger** panel:
-status (available, plugged, charging, finished, fault), power, session energy,
-and Start / Stop. Start and Stop arm on the first tap and fire on a second one
+the charger's state in Home Assistant's own words, power, session energy, and
+Start / Stop. Start and Stop arm on the first tap and fire on a second one
 at least half a second later, the same confirmation the cards use for Unlock.
 A double tap does not confirm, and nothing is sent when the card is drawn.
 
-The panel is shown only when a charging station is available. If nothing is
-configured and nothing reliable is found, the card looks exactly as it does
-without this feature: no empty section and no error.
-
-**Automatic detection** is conservative. It groups Home Assistant entities by
-device and looks at the integration (`platform`), the device manufacturer /
-model / identifiers, entity domain, `device_class`, unit and `translation_key`.
-It does not key off friendly names. Known charger integrations include
-OpenEVSE, OCPP, Wallbox, Easee, Zaptec, go-e and BENY. A known charger device
-needs a start/stop control (a switch, or a start button and a stop button) and
-a status or power reading. An unknown device is accepted only when it has a
-charging switch, a status sensor and a power sensor together. The car's own
-Geely entities are never treated as the wallbox. If two devices both look like
-chargers, nothing is shown automatically.
-
-**Manual configuration** always wins:
+The panel is shown only when `charger:` is set. Without it the cards look
+exactly as they did before, and the panel's file is not loaded. The same
+fields are in the card editor.
 
 ```yaml
 type: custom:geely-card-compact
@@ -593,10 +579,7 @@ charger:
   status: sensor.wallbox_status
   power: sensor.wallbox_power
   energy: sensor.wallbox_session_energy
-  current: number.wallbox_current  # optional
 ```
-
-`charger: false` turns the panel off. The same fields are in the card editor.
 
 ### If a card ever misbehaves
 
@@ -1646,6 +1629,7 @@ custom_components/geely_connect/   the integration itself (what gets installed)
 ├── geely-card.js                  the built-in dashboard cards
 ├── geely-card-3d.js               the 3D card's model, drawing and words
 ├── geely-card-form.js            the form for a card's options in the card editor
+├── geely-card-charger.js         the home charger panel, loaded only when `charger:` is set
 ├── card_words/                    the cards' other languages, a file each
 ├── manifest.json                  integration metadata
 └── *.py                           platforms, API client, config flow, …
