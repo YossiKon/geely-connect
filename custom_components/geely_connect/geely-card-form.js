@@ -72,6 +72,15 @@
       "form.cooldown": "Pause after each command",
       "form.cooldown.help": "The car carries out one at a time",
       "form.driving_lock": "Lock the buttons while driving",
+      "form.charger": "Home charger",
+      "form.charger.help": "Automatic finds one charging station. Off hides it",
+      "form.charger_switch": "Charger start/stop switch",
+      "form.charger_start": "Charger start button",
+      "form.charger_stop": "Charger stop button",
+      "form.charger_status": "Charger status",
+      "form.charger_power": "Charger power",
+      "form.charger_energy": "Charger session energy",
+      "form.charger_current": "Charger current",
     },
     th: {
       "form.auto": "อัตโนมัติ",
@@ -132,6 +141,15 @@
       "form.cooldown": "เวลารอหลังแต่ละคำสั่ง",
       "form.cooldown.help": "รถทำตามคำสั่งได้ทีละคำสั่ง",
       "form.driving_lock": "ล็อกปุ่มขณะขับรถ",
+      "form.charger": "เครื่องชาร์จที่บ้าน",
+      "form.charger.help": "อัตโนมัติจะหาสถานีชาร์จหนึ่งแห่ง ปิดเพื่อซ่อน",
+      "form.charger_switch": "สวิตช์เริ่ม/หยุดของเครื่องชาร์จ",
+      "form.charger_start": "ปุ่มเริ่มของเครื่องชาร์จ",
+      "form.charger_stop": "ปุ่มหยุดของเครื่องชาร์จ",
+      "form.charger_status": "สถานะเครื่องชาร์จ",
+      "form.charger_power": "กำลังของเครื่องชาร์จ",
+      "form.charger_energy": "พลังงานของรอบชาร์จ",
+      "form.charger_current": "กระแสของเครื่องชาร์จ",
     },
     it: {
       "form.auto": "Automatico",
@@ -192,6 +210,15 @@
       "form.cooldown": "Pausa dopo ogni comando",
       "form.cooldown.help": "L'auto esegue un comando alla volta",
       "form.driving_lock": "Blocca i pulsanti durante la marcia",
+      "form.charger": "Caricatore di casa",
+      "form.charger.help": "Automatico trova una stazione di ricarica. Spento la nasconde",
+      "form.charger_switch": "Interruttore avvio/stop del caricatore",
+      "form.charger_start": "Pulsante di avvio del caricatore",
+      "form.charger_stop": "Pulsante di stop del caricatore",
+      "form.charger_status": "Stato del caricatore",
+      "form.charger_power": "Potenza del caricatore",
+      "form.charger_energy": "Energia della sessione",
+      "form.charger_current": "Corrente del caricatore",
     },
     bg: {
       "form.auto": "Автоматично",
@@ -252,6 +279,15 @@
       "form.cooldown": "Пауза след всяка команда",
       "form.cooldown.help": "Колата изпълнява командите една по една",
       "form.driving_lock": "Заключване на бутоните при движение",
+      "form.charger": "Домашно зарядно",
+      "form.charger.help": "Автоматично намира една зарядна станция. Изключено я скрива",
+      "form.charger_switch": "Ключ старт/стоп на зарядното",
+      "form.charger_start": "Бутон старт на зарядното",
+      "form.charger_stop": "Бутон стоп на зарядното",
+      "form.charger_status": "Състояние на зарядното",
+      "form.charger_power": "Мощност на зарядното",
+      "form.charger_energy": "Енергия за сесията",
+      "form.charger_current": "Ток на зарядното",
     },
     pt: {
       "form.auto": "Automático",
@@ -312,6 +348,15 @@
       "form.cooldown": "Pausa após cada comando",
       "form.cooldown.help": "O carro executa um comando por vez",
       "form.driving_lock": "Bloquear botões com o carro em movimento",
+      "form.charger": "Carregador de casa",
+      "form.charger.help": "Automático encontra uma estação de carga. Desligado a oculta",
+      "form.charger_switch": "Interruptor iniciar/parar do carregador",
+      "form.charger_start": "Botão iniciar do carregador",
+      "form.charger_stop": "Botão parar do carregador",
+      "form.charger_status": "Estado do carregador",
+      "form.charger_power": "Potência do carregador",
+      "form.charger_energy": "Energia da sessão",
+      "form.charger_current": "Corrente do carregador",
     },
     he: {
       "form.auto": "אוטומטי",
@@ -372,6 +417,15 @@
       "form.cooldown": "המתנה אחרי כל פקודה",
       "form.cooldown.help": "הרכב מבצע פקודה אחת בכל פעם",
       "form.driving_lock": "חסימת הכפתורים בזמן נסיעה",
+      "form.charger": "עמדת טעינה ביתית",
+      "form.charger.help": "אוטומטי מוצא עמדת טעינה אחת. כבוי מסתיר אותה",
+      "form.charger_switch": "מתג התחלה/עצירה של העמדה",
+      "form.charger_start": "כפתור התחלה של העמדה",
+      "form.charger_stop": "כפתור עצירה של העמדה",
+      "form.charger_status": "מצב עמדת הטעינה",
+      "form.charger_power": "הספק עמדת הטעינה",
+      "form.charger_energy": "אנרגיית הטעינה הנוכחית",
+      "form.charger_current": "זרם עמדת הטעינה",
     },
   };
 
@@ -383,7 +437,13 @@
     nav: ["maps", "waze"], nav_mode: "navigate", nav_travel: "auto", hide: [], buttons: [],
     battery_size: 0, battery_bold: true, show_parked: false, charging_countdown: false,
     charge_time_format: "min", cooldown: 3, driving_lock: true, paint: [143, 153, 164],
+    charger: true, charger_switch: "", charger_start: "", charger_stop: "",
+    charger_status: "", charger_power: "", charger_energy: "", charger_current: "",
   };
+  const CHARGER_FIELDS = ["charger_switch", "charger_start", "charger_stop",
+    "charger_status", "charger_power", "charger_energy", "charger_current"];
+  const CHARGER_FORM = ["charger", "charger_switch", "charger_start", "charger_stop",
+    "charger_status", "charger_power", "charger_energy", "charger_current"];
   const BUTTONS = {
     "geely-card-strip": ["lock", "heat", "cool", "trunk", "find"],
     "geely-card-mini": ["lock", "heat", "cool"],
@@ -402,7 +462,7 @@
    * no title, and names in a list of their own share a line. */
   const COMMANDS = ["commands", "mdi:car-key", ["cooldown", "driving_lock"]];
   const LINKS = ["buttons", "mdi:gesture-tap-button", ["hide", "nav", "nav_mode", "nav_travel"]];
-  const CHARGING = ["battery", "mdi:battery-charging", ["charge_time_format"]];
+  const CHARGING = ["battery", "mdi:battery-charging", ["charge_time_format", ...CHARGER_FORM]];
   const looks = (...names) => ["looks", "mdi:palette", names];
   const ABOVE = ["animations", "rhd", "boot", ["tire_low", "tire_flat"]];
   const TITLE = ["", "", ["prefix", "name", "hide_name", "language"]];
@@ -414,7 +474,8 @@
       LINKS, CHARGING, COMMANDS],
     "geely-card-compact": [TITLE, looks("car_image", "car_image_facing", "boot"),
       ["buttons", LINKS[1], PRESSED],
-      ["battery", CHARGING[1], ["battery_size", "battery_bold", "show_parked", "charging_countdown"]],
+      ["battery", CHARGING[1], ["battery_size", "battery_bold", "show_parked", "charging_countdown",
+        ...CHARGER_FORM]],
       COMMANDS],
     "geely-card-strip": [["", "", ["prefix", "language", ...PRESSED]], looks("boot"), COMMANDS],
     "geely-card-mini": [["", "", [...TITLE[2], ...PRESSED]], looks("boot"), COMMANDS],
@@ -504,9 +565,22 @@
 
       /* Every option of this card as its field shows it: what is set, read as
        * the card reads it, or what holds without. */
+      _chargerValue(name) {
+        const raw = this._config.charger;
+        if (name === "charger") return raw === false ? false : true;
+        const key = name.slice("charger_".length);
+        if (raw && typeof raw === "object" && raw[key]) return String(raw[key]);
+        if (this._config[name]) return String(this._config[name]);
+        return "";
+      }
+
       _data() {
         const c = { ...this._config, paint: this._config.color && rgb(String(this._config.color)) }, data = {};
         for (const name of FORMS[this.card].flatMap(([, , names]) => names.flat())) {
+          if (name === "charger" || CHARGER_FIELDS.includes(name)) {
+            data[name] = this._chargerValue(name);
+            continue;
+          }
           const v = c[name], none = name === this._empty ? undefined : this._unset(name);
           data[name] = v === undefined || v === null || v === "" ? none
             : name === "paint" ? v
@@ -585,6 +659,14 @@
           battery_size: () => number(120, "px"),
           battery_bold: () => data.battery_size > 0 && { boolean: {} },
           cooldown: () => number(60, "s", "any"),
+          charger: () => ({ boolean: {} }),
+          charger_switch: () => data.charger !== false && { entity: { domain: "switch" } },
+          charger_start: () => data.charger !== false && { entity: { domain: "button" } },
+          charger_stop: () => data.charger !== false && { entity: { domain: "button" } },
+          charger_status: () => data.charger !== false && { entity: { domain: ["sensor", "binary_sensor"] } },
+          charger_power: () => data.charger !== false && { entity: { domain: "sensor" } },
+          charger_energy: () => data.charger !== false && { entity: { domain: "sensor" } },
+          charger_current: () => data.charger !== false && { entity: { domain: "number" } },
         }[name] || (() => (CHOICES[name] ? pick(CHOICES[name], own) : { boolean: {} }));
         const made = selector();
         return made ? [{ name, selector: made }] : [];
@@ -621,12 +703,28 @@
           if (typeof this._unset(name) === "number" && (v === undefined || v === null)) this._emptied(name);
           else if (name === this._empty) this._empty = null;
           if (name === "paint" && v) config.color = `#${v.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+          else if (name === "charger" || CHARGER_FIELDS.includes(name)) this._writeCharger(config, name, v);
           else if (v === undefined || v === null || v === "" || same(v, this._unset(name))) delete config[name];
           else config[name] = CHOICES[name] && /^(true|false)$/.test(v) ? v === "true" : v;
         }
         if (same(config, this._config)) return;
         this._config = config;
         this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+      }
+
+      _writeCharger(config, name, value) {
+        CHARGER_FIELDS.forEach((field) => { delete config[field]; });
+        if (name === "charger") {
+          if (value === false) config.charger = false;
+          else if (config.charger === false) delete config.charger;
+          return;
+        }
+        const key = name.slice("charger_".length);
+        const next = (config.charger && typeof config.charger === "object") ? { ...config.charger } : {};
+        if (value === undefined || value === null || value === "") delete next[key];
+        else next[key] = String(value);
+        if (Object.keys(next).length) config.charger = next;
+        else if (config.charger !== false) delete config.charger;
       }
     }
     // The cards' own way to their words and their car; the language is the

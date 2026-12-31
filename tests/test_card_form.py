@@ -177,6 +177,18 @@ _SNAP = """([tag, config, engine = "Off"]) => {
     put("sensor.car_charging_power", "7.2", { unit_of_measurement: "kW" });
     put("sensor.car_charge_complete", "2026-12-30T08:00:00+00:00", { device_class: "timestamp" });
     put("sensor.car_charger_connection", "Charging");
+    put("switch.wallbox", "off");
+    put("switch.other_wallbox", "on");
+    put("button.wallbox_start", "unknown");
+    put("button.wallbox_stop", "unknown");
+    put("sensor.wallbox_status", "Available");
+    put("sensor.wallbox_power", "0", { unit_of_measurement: "kW", device_class: "power" });
+    put("sensor.wallbox_energy", "0", { unit_of_measurement: "kWh", device_class: "energy" });
+    put("number.wallbox_current", "16", { unit_of_measurement: "A" });
+    h.entities["switch.wallbox"] = { platform: "wallbox", device_id: "wb", translation_key: "charging" };
+    h.entities["sensor.wallbox_status"] = { platform: "wallbox", device_id: "wb", translation_key: "status" };
+    h.entities["sensor.wallbox_power"] = { platform: "wallbox", device_id: "wb", translation_key: "power" };
+    h.devices.wb = { name: "Wallbox", manufacturer: "Wallbox" };
     h.locale = { language: "en", time_format: "24", time_zone: "local" };
     h.config = { country: "IL", time_zone: "UTC" };
     el.hass = h;
@@ -192,6 +204,10 @@ _OTHER = {
     "hide": ["trunk"], "nav": ["here"], "nav_mode": "locate", "nav_travel": "walking", "buttons": ["find", "maps"],
     "charge_time_format": "hm", "battery_size": 30, "battery_bold": False, "show_parked": True,
     "charging_countdown": True, "cooldown": 9, "driving_lock": False,
+    "charger": False, "charger_switch": "switch.wallbox", "charger_start": "button.wallbox_start",
+    "charger_stop": "button.wallbox_stop", "charger_status": "sensor.wallbox_status",
+    "charger_power": "sensor.wallbox_power", "charger_energy": "sensor.wallbox_energy",
+    "charger_current": "number.wallbox_current",
 }
 _WITH = {"car_image_facing": {"car_image": "/local/x.png"}, "battery_bold": {"battery_size": 30}}
 

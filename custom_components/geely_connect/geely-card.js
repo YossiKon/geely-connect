@@ -325,6 +325,19 @@
       "toast.retry_driving": "{command} was not retried: the car is being driven",
       "toast.busy": "{command} was not carried out: the car is still busy with the previous command. Try again in about a minute",
       "topview.tire_flat": "FLAT",
+      "section.home_charger": "Home charger",
+      "charger.available": "Available",
+      "charger.plugged": "Plugged",
+      "charger.charging": "Charging",
+      "charger.finished": "Finished",
+      "charger.fault": "Fault",
+      "charger.start": "Start",
+      "charger.stop": "Stop",
+      "charger.ask_start": "Start the home charger?",
+      "charger.ask_stop": "Stop the home charger?",
+      "charger.power": "Power",
+      "charger.energy": "Session",
+      "charger.current": "Current",
     },
     th: {
       "action.charging": "ชาร์จ",
@@ -454,6 +467,19 @@
       "toast.retry_driving": "{command}: ไม่ได้ลองใหม่ เพราะกำลังขับอยู่",
       "toast.busy": "{command}: ไม่ได้ดำเนินการ เพราะรถยังทำคำสั่งก่อนหน้าอยู่ ลองอีกครั้งในอีกประมาณหนึ่งนาที",
       "topview.tire_flat": "แบน",
+      "section.home_charger": "เครื่องชาร์จที่บ้าน",
+      "charger.available": "พร้อมใช้",
+      "charger.plugged": "เสียบอยู่",
+      "charger.charging": "กำลังชาร์จ",
+      "charger.finished": "เสร็จแล้ว",
+      "charger.fault": "ขัดข้อง",
+      "charger.start": "เริ่ม",
+      "charger.stop": "หยุด",
+      "charger.ask_start": "เริ่มเครื่องชาร์จที่บ้านไหม?",
+      "charger.ask_stop": "หยุดเครื่องชาร์จที่บ้านไหม?",
+      "charger.power": "กำลัง",
+      "charger.energy": "รอบนี้",
+      "charger.current": "กระแส",
     },
     it: {
       "action.charging": "Ricarica",
@@ -583,6 +609,19 @@
       "toast.retry_driving": "{command}: nessun nuovo tentativo, l'auto è in marcia",
       "toast.busy": "{command}: non eseguito, perché l'auto è ancora occupata con il comando precedente. Riprovare tra circa un minuto",
       "topview.tire_flat": "FORATA",
+      "section.home_charger": "Caricatore di casa",
+      "charger.available": "Disponibile",
+      "charger.plugged": "Collegato",
+      "charger.charging": "In carica",
+      "charger.finished": "Completata",
+      "charger.fault": "Guasto",
+      "charger.start": "Avvia",
+      "charger.stop": "Ferma",
+      "charger.ask_start": "Avviare il caricatore di casa?",
+      "charger.ask_stop": "Fermare il caricatore di casa?",
+      "charger.power": "Potenza",
+      "charger.energy": "Sessione",
+      "charger.current": "Corrente",
     },
     bg: {
       "action.charging": "Зареждане",
@@ -712,6 +751,19 @@
       "toast.retry_driving": "{command}: без повторен опит, защото колата се движи",
       "toast.busy": "{command}: не е изпълнено, защото колата още изпълнява предишната команда. Опитайте отново след около минута",
       "topview.tire_flat": "СПУКАНА",
+      "section.home_charger": "Домашно зарядно",
+      "charger.available": "Свободно",
+      "charger.plugged": "Включено",
+      "charger.charging": "Зарежда",
+      "charger.finished": "Готово",
+      "charger.fault": "Повреда",
+      "charger.start": "Старт",
+      "charger.stop": "Стоп",
+      "charger.ask_start": "Да се пусне ли домашното зарядно?",
+      "charger.ask_stop": "Да се спре ли домашното зарядно?",
+      "charger.power": "Мощност",
+      "charger.energy": "Сесия",
+      "charger.current": "Ток",
     },
     pt: {
       "action.charging": "Carga",
@@ -841,6 +893,19 @@
       "toast.retry_driving": "{command}: sem nova tentativa, pois o carro está em movimento",
       "toast.busy": "{command}: não executado, pois o carro ainda está ocupado com o comando anterior. Tente de novo em cerca de um minuto",
       "topview.tire_flat": "FURADO",
+      "section.home_charger": "Carregador de casa",
+      "charger.available": "Disponível",
+      "charger.plugged": "Ligado",
+      "charger.charging": "Carregando",
+      "charger.finished": "Concluído",
+      "charger.fault": "Falha",
+      "charger.start": "Iniciar",
+      "charger.stop": "Parar",
+      "charger.ask_start": "Iniciar o carregador de casa?",
+      "charger.ask_stop": "Parar o carregador de casa?",
+      "charger.power": "Potência",
+      "charger.energy": "Sessão",
+      "charger.current": "Corrente",
     },
     he: {
       "action.charging": "טעינה",
@@ -970,6 +1035,19 @@
       "toast.retry_driving": "{command}: הפקודה לא בוצעה ולא תישלח שוב מעצמה, כי הרכב בנסיעה",
       "toast.busy": "{command}: הפקודה לא בוצעה, כי הרכב עדיין מבצע את הפקודה הקודמת. אפשר לנסות שוב בעוד כדקה",
       "topview.tire_flat": "תקר",
+      "section.home_charger": "עמדת טעינה ביתית",
+      "charger.available": "פנויה",
+      "charger.plugged": "מחוברת",
+      "charger.charging": "טוענת",
+      "charger.finished": "הסתיימה",
+      "charger.fault": "תקלה",
+      "charger.start": "התחלה",
+      "charger.stop": "עצירה",
+      "charger.ask_start": "להפעיל את עמדת הטעינה הביתית?",
+      "charger.ask_stop": "לעצור את עמדת הטעינה הביתית?",
+      "charger.power": "הספק",
+      "charger.energy": "הטעינה הנוכחית",
+      "charger.current": "זרם",
     },
   };
 
@@ -1142,6 +1220,256 @@
    * reads the park brake too, which every card watches for the driving lock. */
   const PHOTO_WATCHED = ["binary_sensor.charger_plug",
     "binary_sensor.plugged_in_reported"];
+
+  /* CHARGER_HELPERS_BEGIN
+   * Home EV charger (wallbox / EVSE) on the cards. Shown only when a charging
+   * station is available: explicit `charger:` config wins; otherwise a
+   * conservative auto-detect. Nothing reliable leaves the card as it was. */
+  const CHARGER_KEYS = ["switch", "start", "stop", "status", "power", "energy", "current"];
+  const CHARGER_PLATFORMS = {
+    openevse: 1, ocpp: 1, wallbox: 1, easee: 1, zaptec: 1,
+    goecharger: 1, goecharger_mqtt: 1, goecharger_api: 1, goe: 1,
+    beny: 1, beny_wifi: 1, keba: 1,
+  };
+  const CHARGER_MAKERS = [
+    "openevse", "open evse", "wallbox", "easee", "zaptec", "go-e", "goe charger",
+    "beny", "keba", "ocpp",
+  ];
+  const CHARGER_SWITCH_KEYS = {
+    charging: 1, charge: 1, enable: 1, enabled: 1, available: 1, charger: 1,
+    evse: 1, charge_control: 1, charging_enabled: 1,
+  };
+  const CHARGER_START_KEYS = { start: 1, start_charging: 1, resume: 1, remote_start: 1 };
+  const CHARGER_STOP_KEYS = { stop: 1, stop_charging: 1, pause: 1, remote_stop: 1 };
+  const CHARGER_STATUS_KEYS = {
+    status: 1, state: 1, charger_status: 1, ocpp_status: 1, charging_state: 1,
+    evse_status: 1, connector_status: 1,
+  };
+  const CHARGER_POWER_KEYS = {
+    power: 1, charging_power: 1, charge_power: 1, active_power: 1, current_power: 1,
+  };
+  const CHARGER_ENERGY_KEYS = {
+    session_energy: 1, energy_session: 1, current_session: 1, this_session: 1,
+    charging_energy: 1, session: 1,
+  };
+  const CHARGER_CURRENT_KEYS = {
+    current: 1, max_current: 1, charging_current: 1, charge_current: 1,
+    max_charging_current: 1,
+  };
+
+  const chargerId = (value) => {
+    if (typeof value !== "string") return "";
+    const id = value.trim().toLowerCase();
+    return /^[a-z0-9_]+\.[a-z0-9_]+$/.test(id) ? id : "";
+  };
+
+  const parseChargerConfig = (config) => {
+    const cfg = config || {};
+    const raw = cfg.charger;
+    if (raw === false || raw === "false" || raw === "off" || raw === "none") {
+      return { off: true };
+    }
+    const fromObject = (obj) => {
+      const out = { auto: false };
+      CHARGER_KEYS.forEach((key) => {
+        const id = chargerId(obj[key]);
+        if (id) out[key] = id;
+      });
+      return out;
+    };
+    let parsed = null;
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) parsed = fromObject(raw);
+    else if (typeof raw === "string") {
+      const id = chargerId(raw);
+      if (id) {
+        parsed = { auto: false };
+        const domain = id.split(".")[0];
+        if (domain === "switch" || domain === "input_boolean") parsed.switch = id;
+        else if (domain === "button") parsed.start = id;
+        else parsed.status = id;
+      }
+    }
+    CHARGER_KEYS.forEach((key) => {
+      const id = chargerId(cfg["charger_" + key]);
+      if (!id) return;
+      if (!parsed) parsed = { auto: false };
+      parsed.auto = false;
+      if (!parsed[key]) parsed[key] = id;
+    });
+    if (parsed && CHARGER_KEYS.some((key) => parsed[key])) return parsed;
+    return { auto: true };
+  };
+
+  const chargerState = (hass, id) => (hass && hass.states && id && hass.states[id]) || null;
+  const chargerReg = (hass, id) => ((hass && hass.entities) || {})[id] || null;
+  const chargerPlatform = (hass, id) => {
+    const reg = chargerReg(hass, id);
+    return String((reg && reg.platform) || "");
+  };
+  const chargerKey = (hass, id) => {
+    const reg = chargerReg(hass, id);
+    return String((reg && (reg.translation_key || "")) || "").toLowerCase();
+  };
+  const chargerClass = (hass, id) => {
+    const st = chargerState(hass, id);
+    return String(((st && st.attributes) || {}).device_class || "").toLowerCase();
+  };
+  const chargerUnit = (hass, id) => {
+    const st = chargerState(hass, id);
+    return String(((st && st.attributes) || {}).unit_of_measurement || "").toLowerCase();
+  };
+  const chargerDomain = (id) => String(id || "").split(".")[0];
+  const chargerDevice = (hass, id) => {
+    const reg = chargerReg(hass, id);
+    const devices = (hass && hass.devices) || {};
+    return (reg && reg.device_id && devices[reg.device_id]) || null;
+  };
+  const chargerMaker = (device) => {
+    if (!device) return "";
+    const ids = Array.isArray(device.identifiers)
+      ? device.identifiers.map((row) => (Array.isArray(row) ? row.join(" ") : String(row))).join(" ")
+      : "";
+    return [device.manufacturer, device.model, device.name, device.name_by_user, ids]
+      .join(" ").toLowerCase();
+  };
+  const chargerIsGeely = (hass, id) => chargerPlatform(hass, id) === "geely_connect";
+
+  const chargerDeviceLooksKnown = (hass, deviceId, ids) => {
+    if (ids.some((id) => chargerIsGeely(hass, id))) return false;
+    if (ids.some((id) => CHARGER_PLATFORMS[chargerPlatform(hass, id)])) return true;
+    const maker = chargerMaker(((hass && hass.devices) || {})[deviceId]);
+    return CHARGER_MAKERS.some((name) => maker.indexOf(name) !== -1);
+  };
+
+  const chargerPick = (hass, ids, test) => {
+    const hits = ids.filter(test);
+    return hits.length === 1 ? hits[0] : "";
+  };
+
+  const chargerCluster = (hass, ids, known) => {
+    const live = ids.filter((id) => chargerState(hass, id) && !chargerIsGeely(hass, id));
+    if (!live.length) return null;
+    const switches = live.filter((id) => chargerDomain(id) === "switch"
+      || chargerDomain(id) === "input_boolean");
+    const buttons = live.filter((id) => chargerDomain(id) === "button");
+    const sensors = live.filter((id) => chargerDomain(id) === "sensor");
+    const binaries = live.filter((id) => chargerDomain(id) === "binary_sensor");
+    const numbers = live.filter((id) => chargerDomain(id) === "number"
+      || chargerDomain(id) === "input_number");
+
+    let sw = chargerPick(hass, switches, (id) => CHARGER_SWITCH_KEYS[chargerKey(hass, id)]);
+    if (!sw && known && switches.length === 1) sw = switches[0];
+
+    let start = chargerPick(hass, buttons, (id) => CHARGER_START_KEYS[chargerKey(hass, id)]);
+    let stop = chargerPick(hass, buttons, (id) => CHARGER_STOP_KEYS[chargerKey(hass, id)]);
+
+    let status = chargerPick(hass, sensors, (id) => CHARGER_STATUS_KEYS[chargerKey(hass, id)]
+      || chargerClass(hass, id) === "enum");
+    if (!status) {
+      status = chargerPick(hass, binaries, (id) => chargerClass(hass, id) === "plug"
+        || chargerKey(hass, id) === "vehicle_connected" || chargerKey(hass, id) === "plug");
+    }
+
+    const powerHits = sensors.filter((id) => chargerClass(hass, id) === "power"
+      && /^(w|kw)$/.test(chargerUnit(hass, id)));
+    let power = chargerPick(hass, powerHits, (id) => CHARGER_POWER_KEYS[chargerKey(hass, id)]);
+    if (!power && powerHits.length === 1) power = powerHits[0];
+
+    const energyHits = sensors.filter((id) => chargerClass(hass, id) === "energy"
+      && /^(wh|kwh)$/.test(chargerUnit(hass, id)));
+    let energy = chargerPick(hass, energyHits, (id) => CHARGER_ENERGY_KEYS[chargerKey(hass, id)]);
+    if (!energy && energyHits.length === 1) energy = energyHits[0];
+
+    const currentHits = numbers.filter((id) => chargerUnit(hass, id) === "a"
+      || CHARGER_CURRENT_KEYS[chargerKey(hass, id)]);
+    let current = chargerPick(hass, currentHits, (id) => CHARGER_CURRENT_KEYS[chargerKey(hass, id)]);
+    if (!current && currentHits.length === 1) current = currentHits[0];
+
+    const control = !!(sw || (start && stop));
+    const reading = !!(status || power);
+    if (known) {
+      if (!control || !reading) return null;
+    } else if (!(sw && status && power)) {
+      return null;
+    }
+    const out = { auto: true };
+    if (sw) out.switch = sw;
+    if (start) out.start = start;
+    if (stop) out.stop = stop;
+    if (status) out.status = status;
+    if (power) out.power = power;
+    if (energy) out.energy = energy;
+    if (current) out.current = current;
+    return out;
+  };
+
+  const detectCharger = (hass) => {
+    if (!hass || !hass.states) return null;
+    const ents = hass.entities || {};
+    if (!Object.keys(ents).length) return null;
+    const byDevice = {};
+    Object.keys(ents).forEach((id) => {
+      const reg = ents[id];
+      if (!reg || !reg.device_id || !hass.states[id]) return;
+      (byDevice[reg.device_id] || (byDevice[reg.device_id] = [])).push(id);
+    });
+    const found = [];
+    Object.keys(byDevice).forEach((deviceId) => {
+      const ids = byDevice[deviceId];
+      const known = chargerDeviceLooksKnown(hass, deviceId, ids);
+      const cluster = chargerCluster(hass, ids, known);
+      if (cluster) found.push(cluster);
+    });
+    return found.length === 1 ? found[0] : null;
+  };
+
+  const resolveCharger = (hass, config) => {
+    const parsed = parseChargerConfig(config);
+    if (parsed.off) return null;
+    if (!parsed.auto) {
+      const present = CHARGER_KEYS.some((key) => parsed[key] && chargerState(hass, parsed[key]));
+      return present ? parsed : null;
+    }
+    return detectCharger(hass);
+  };
+
+  const chargerStatusKind = (raw) => {
+    const s = String(raw || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+    if (!s || s === "unknown" || s === "unavailable" || s === "none") return "";
+    if (s === "e" || s === "f" || /fault|error|fail|problem/.test(s)) return "fault";
+    if (s === "c" || s === "d" || ((/charg/.test(s) && !/not_charg|no_charg|await/.test(s)))) {
+      return "charging";
+    }
+    if (/finish|complet|done|ended/.test(s)) return "finished";
+    if (s === "b" || /plug|connect|prepar|vehicle|cable|occup|suspend|pause|wait_car|await/.test(s)) {
+      return "plugged";
+    }
+    if (s === "a" || /avail|ready|idle|disconnect|unplug|sleep|wait/.test(s)) return "available";
+    if (s === "on" || s === "true" || s === "1") return "plugged";
+    if (s === "off" || s === "false" || s === "0") return "available";
+    return "";
+  };
+
+  const chargerPowerText = (st) => {
+    if (!st || st.state === "unknown" || st.state === "unavailable") return "";
+    const n = Number(st.state);
+    if (!isFinite(n)) return "";
+    const unit = String((st.attributes || {}).unit_of_measurement || "kW");
+    const kw = /^w$/i.test(unit) ? n / 1000 : n;
+    const rounded = Math.round(kw * 10) / 10;
+    return `${rounded} kW`;
+  };
+
+  const chargerEnergyText = (st) => {
+    if (!st || st.state === "unknown" || st.state === "unavailable") return "";
+    const n = Number(st.state);
+    if (!isFinite(n)) return "";
+    const unit = String((st.attributes || {}).unit_of_measurement || "kWh");
+    const kwh = /^wh$/i.test(unit) ? n / 1000 : n;
+    const rounded = Math.round(kwh * 10) / 10;
+    return `${rounded} kWh`;
+  };
+  /* CHARGER_HELPERS_END */
 
   const ACCENT = "var(--geely-accent, #2fd6a4)";
   const AMBER = "var(--geely-warn, #e8a13a)";
@@ -2085,6 +2413,18 @@
                    padding:9px 2px; min-height:38px; cursor:pointer; width:74px; }
     .ctime input:focus { outline:none; }
     .ctime input::-webkit-calendar-picker-indicator { filter: invert(.5); cursor:pointer; }
+    .wallbox { margin:10px 0 4px; padding:10px 12px; border-radius:14px;
+      border:1px solid var(--divider-color, rgba(120,130,140,.22)); }
+    .wallbox .wb-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+    .wallbox .wb-head b { font-size:13px; font-weight:600; }
+    .wallbox .wb-state { font-size:12px; color: var(--secondary-text-color); }
+    .wallbox.charging .wb-state { color:${ON_TEXT}; font-weight:600; }
+    .wallbox.fault .wb-state { color:${BAD_TEXT}; font-weight:600; }
+    .wallbox .wb-read { display:flex; gap:12px; margin-top:4px; font-size:12px;
+      color: var(--secondary-text-color); }
+    .wallbox .wb-acts { display:flex; gap:8px; margin-top:8px; }
+    .wallbox .wb-acts .cbtn { flex:1; justify-content:center; }
+    .wallbox .cbtn.armed { border-color: color-mix(in srgb, ${AMBER} 70%, transparent); }
     .cmini { border:1px solid var(--divider-color, rgba(120,130,140,.3));
              background:none; color:var(--primary-text-color); font:inherit;
              font-size:11.5px; padding:8px 11px; min-height:34px; border-radius:10px;
@@ -3025,7 +3365,19 @@
         })
         .join("|") + `|${this._armed || ""}|${this._pendingTemp}`
         + `|${this._waiting() ? "wait" : ""}|${this._lang(hass)}${STR[this._lang(hass)] ? "" : "?"}`
-        + `|${JSON.stringify([this._clockLang(hass), this._clockOptions(hass)])}`;
+        + `|${JSON.stringify([this._clockLang(hass), this._clockOptions(hass)])}`
+        + `|${this._chargerSignature(hass)}`;
+    }
+
+    _chargerSignature(hass) {
+      const charger = resolveCharger(hass, this._config);
+      if (!charger) return "";
+      return CHARGER_KEYS.map((key) => {
+        const id = charger[key];
+        const st = id && hass.states[id];
+        if (!st) return "-";
+        return `${id}:${st.state}~${(st.attributes || {}).unit_of_measurement || ""}`;
+      }).join(",");
     }
 
     /* Whether two of the frontend's formatters print each entity the card
@@ -3803,6 +4155,10 @@
      * compact card's windows menu - so the card does not ask for another.
      * `at` is when the tap happened (see _guarded). */
     _onAction(key, confirmed = false, at = performance.now()) {
+      if (String(key || "").indexOf("charger_") === 0) {
+        this._onChargerAction(key, confirmed, at);
+        return;
+      }
       // The buttons are disabled while driving, but a disabled button is a
       // styling promise, not a lock: keyboard activation and anything that
       // reaches this method another way would still fire a command the car is
@@ -4151,7 +4507,8 @@
       const driving = this._isDriving();
       const waiting = this._controlsHeld();
       this.shadowRoot.querySelectorAll("[data-act]").forEach((el) => {
-        const off = waiting || (driving && el.dataset.act !== "refresh");
+        const charger = String(el.dataset.act || "").indexOf("charger_") === 0;
+        const off = charger ? false : waiting || (driving && el.dataset.act !== "refresh");
         el.toggleAttribute("disabled", off);
         el.classList.toggle("blocked", off);
         if (off) el.setAttribute("aria-disabled", "true");
@@ -4209,6 +4566,116 @@
         ${schedOn ? timeBox("scheduled_charging_start", this._t("label.start", "Start")) : ""}
         ${schedOn ? timeBox("scheduled_charging_end", this._t("label.end", "End")) : ""}
       </div>`;
+    }
+
+    _charger() {
+      return resolveCharger(this._hass, this._config);
+    }
+
+    _chargerKind(charger) {
+      const st = charger && charger.status && chargerState(this._hass, charger.status);
+      if (st) {
+        const kind = chargerStatusKind(st.state);
+        if (kind) return kind;
+      }
+      const sw = charger && charger.switch && chargerState(this._hass, charger.switch);
+      if (sw && sw.state === "on") return "charging";
+      if (sw && sw.state === "off") return "available";
+      return "";
+    }
+
+    _chargerPanel() {
+      const charger = this._charger();
+      if (!charger) return "";
+      const kind = this._chargerKind(charger);
+      const stateWord = kind === "available" ? this._t("charger.available", "Available")
+        : kind === "plugged" ? this._t("charger.plugged", "Plugged")
+        : kind === "charging" ? this._t("charger.charging", "Charging")
+        : kind === "finished" ? this._t("charger.finished", "Finished")
+        : kind === "fault" ? this._t("charger.fault", "Fault")
+        : this._t("state.unknown", "Unknown");
+      const power = charger.power ? chargerPowerText(chargerState(this._hass, charger.power)) : "";
+      const energy = charger.energy ? chargerEnergyText(chargerState(this._hass, charger.energy)) : "";
+      const currentSt = charger.current ? chargerState(this._hass, charger.current) : null;
+      const current = currentSt && currentSt.state !== "unknown" && currentSt.state !== "unavailable"
+        ? `${currentSt.state} A` : "";
+      const sure = this._t("action.confirm_tap", "sure?");
+      const startArmed = this._armed === "charger_start";
+      const stopArmed = this._armed === "charger_stop";
+      const canStart = !!(charger.switch || charger.start);
+      const canStop = !!(charger.switch || charger.stop);
+      const showStart = canStart && kind !== "charging";
+      const showStop = canStop && (kind === "charging" || kind === "plugged" || !kind || !canStart);
+      const btn = (key, label, armed) => `<button class="cbtn${armed ? " armed" : ""}" data-act="${key}">
+          <span>${esc(armed ? sure : label)}</span></button>`;
+      const reads = [
+        power ? `${esc(this._t("charger.power", "Power"))} ${esc(power)}` : "",
+        energy ? `${esc(this._t("charger.energy", "Session"))} ${esc(energy)}` : "",
+        current ? `${esc(this._t("charger.current", "Current"))} ${esc(current)}` : "",
+      ].filter(Boolean).join(" · ");
+      const currentBtns = charger.current && currentSt ? `<div class="wb-acts">
+          <button class="cbtn" data-act="charger_current_down"><span>−</span></button>
+          <button class="cbtn" data-act="charger_current_up"><span>+</span></button>
+        </div>` : "";
+      return `<div class="wallbox ${esc(kind)}" data-charger="1">
+        <div class="wb-head">
+          <b>${esc(this._t("section.home_charger", "Home charger"))}</b>
+          <span class="wb-state">${esc(stateWord)}</span>
+        </div>
+        ${reads ? `<div class="wb-read">${reads}</div>` : ""}
+        ${(showStart || showStop) ? `<div class="wb-acts">
+          ${showStart ? btn("charger_start", this._t("charger.start", "Start"), startArmed) : ""}
+          ${showStop ? btn("charger_stop", this._t("charger.stop", "Stop"), stopArmed) : ""}
+        </div>` : ""}
+        ${currentBtns}
+      </div>`;
+    }
+
+    _sendCharger(domain, service, entity, data) {
+      if (!this._hass || typeof this._hass.callService !== "function" || !entity) return;
+      const payload = { entity_id: entity };
+      if (data) Object.keys(data).forEach((k) => { payload[k] = data[k]; });
+      try {
+        const out = this._hass.callService(domain, service, payload, undefined, false);
+        if (out && typeof out.then === "function") {
+          out.catch((err) => this._toast(String((err && (err.message || err.error)) || "command failed")));
+        }
+      } catch (err) {
+        this._toast(String((err && err.message) || err));
+      }
+    }
+
+    _onChargerAction(key, confirmed, at) {
+      const charger = this._charger();
+      if (!charger) return;
+      const guarded = (k, fire) => (confirmed ? fire() : this._guarded(k, fire, at));
+      if (key === "charger_start") {
+        guarded("charger_start", () => {
+          if (charger.switch) this._sendCharger(chargerDomain(charger.switch), "turn_on", charger.switch);
+          else if (charger.start) this._sendCharger("button", "press", charger.start);
+        });
+        return;
+      }
+      if (key === "charger_stop") {
+        guarded("charger_stop", () => {
+          if (charger.switch) this._sendCharger(chargerDomain(charger.switch), "turn_off", charger.switch);
+          else if (charger.stop) this._sendCharger("button", "press", charger.stop);
+        });
+        return;
+      }
+      if (key === "charger_current_up" || key === "charger_current_down") {
+        const st = charger.current && chargerState(this._hass, charger.current);
+        if (!st) return;
+        const a = st.attributes || {};
+        const step = Number(a.step) || 1;
+        const min = a.min != null ? Number(a.min) : 0;
+        const max = a.max != null ? Number(a.max) : 32;
+        const now = Number(st.state);
+        if (!isFinite(now)) return;
+        const next = Math.min(max, Math.max(min, now + (key === "charger_current_up" ? step : -step)));
+        if (next === now) return;
+        this._sendCharger(chargerDomain(charger.current), "set_value", charger.current, { value: next });
+      }
     }
 
     /* The full climate panel: temperature stepper, the car's own rapid
@@ -4460,6 +4927,7 @@
     _chargingSection(s) {
       return `<p class="micro">${icon("charge")} ${esc(this._t("section.charging", "Charging"))}</p>
           ${this._chargingControls()}
+          ${this._chargerPanel()}
           ${this._chargingRows(s)}
 
           ${s.hybrid ? `
@@ -5227,6 +5695,7 @@
           </div>
           <div style="margin:2px 0 10px">${this._bars(s)}</div>
           <div class="chips" style="margin-bottom:12px">${chips || `<span class="chip">${driving ? esc(drivingWord) : esc(parkedWord)}</span>`}</div>
+          ${this._chargerPanel()}
           <div class="actions line">${actions}</div>
         </div>`;
       this._wire();
