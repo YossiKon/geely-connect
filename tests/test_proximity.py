@@ -2519,9 +2519,14 @@ def test_nothing_of_before_the_phones_were_chosen_is_remembered():
     async def last(self):
         return State("x.y", states[self.unique_id[len("geely_V_"):]], last_updated=was)
 
+    async def nothing(self):
+        return None
+
     async def number(self):
         return types.SimpleNamespace(native_value=200)
-    for since, begins_anew in ((None, False), (was - timedelta(seconds=1), False), (was + timedelta(seconds=1), True)):
+    for since, begins_anew, last in (
+            (None, False, last), (was - timedelta(seconds=1), False, last), (was + timedelta(seconds=1), True, last),
+            (was, True, nothing), (None, True, nothing)):
         w = _World()
         w.coordinator.config_entry.options = {"proximity_since": since.isoformat()} if since else {}
 
