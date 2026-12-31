@@ -1209,8 +1209,8 @@ class CommandTrail:
 
         The faults that cost this integration the most are invisible after the
         fact: a command rejected with "the last request has not yet been
-        executed" is not queued, it is lost, and the only trace is a debug line
-        the reporter would have had to enable *before* it happened. Nobody does.
+        executed" is not queued there, and the only trace is a debug line the
+        reporter would have had to enable *before* it happened. Nobody does.
         So the last few commands and their outcomes are kept here, and the
         diagnostics download can answer "what did the car accept, in what order,
         and how long apart" on its own.

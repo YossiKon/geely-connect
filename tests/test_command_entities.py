@@ -370,9 +370,12 @@ def test_a_busy_car_is_said_in_the_user_s_language():
 def test_every_refused_command_is_raised_by_car_refused():
     """The platforms' and the services' alike: an `except GeelyControlError`
     that raises an error of its own would show the server's English for a busy
-    car (test_a_busy_car_is_said_in_the_user_s_language)."""
+    car (test_a_busy_car_is_said_in_the_user_s_language). The order of commands
+    in helpers.py hands its own to the entity that asked, which words it so."""
     raised = {}
     for path in sorted(glob.glob(os.path.join(os.path.dirname(load("helpers").__file__), "*.py"))):
+        if os.path.basename(path) == "helpers.py":
+            continue
         with open(path, encoding="utf-8") as f:
             tree = ast.parse(f.read())
         for node in ast.walk(tree):

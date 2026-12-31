@@ -165,6 +165,8 @@ CONF_BETA_FEATURES = "beta_features"
 # Each of them has a tick of its own beside that. Whether the session is renewed
 # with its refresh token (#101).
 CONF_SESSION_RENEWAL = "session_renewal"
+# Whether the commands wait for each other (helpers.py, #137).
+CONF_COMMANDS_IN_TURN = "commands_in_turn"
 # When its phones were chosen, where there were none before: what is remembered of
 # Proximity Lock from before that is of another time (proximity_settings.py).
 CONF_PROXIMITY_SINCE = "proximity_since"

@@ -61,7 +61,14 @@ from .const import (
     SEAT_REAR_RIGHT,
     SERVICE_CLIMATE,
 )
-from .helpers import walk as _walk, car_refused, quote_failure, schedule_refresh
+from .helpers import (
+    NOT_SENT,
+    car_refused,
+    quote_failure,
+    schedule_refresh,
+    send_to_cabin,
+    walk as _walk,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -205,10 +212,8 @@ class GeelySeatLevel(CoordinatorEntity, SelectEntity):
         # This avoids the UI lying when a command is rate-limited (8070)
         # or otherwise rejected.
         try:
-            resp = await self._hass.async_add_executor_job(
-                self._api.control, SERVICE_CLIMATE, params, command,
-                RCE_DURATION_SECONDS,
-            )
+            resp = await send_to_cabin(self, lambda: self._api.control(
+                SERVICE_CLIMATE, params, command, RCE_DURATION_SECONDS), ends=level == 0)
         except GeelyControlError as e:
             raise car_refused(
                 f"Geely seat {self._mode} ({self._seat_name}): {e.message}", e.code
@@ -219,6 +224,8 @@ class GeelySeatLevel(CoordinatorEntity, SelectEntity):
             raise HomeAssistantError(
                 f"Geely seat {self._mode} failure: {said}"
             ) from None
+        if resp is NOT_SENT:
+            return
         _LOGGER.debug(
             "Geely seat %s seat=%s level=%d response=%s",
             self._mode, self._seat_name, level,

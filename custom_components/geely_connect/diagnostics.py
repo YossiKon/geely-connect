@@ -212,9 +212,9 @@ async def async_get_config_entry_diagnostics(
         # integration is talking to the car at all. A stale reading and a failing
         # fetch look identical in `status` alone, which is how #21 stayed open.
         "polling": _polling(bundle, coordinator, held),
-        # The last commands sent and what came back. A command rejected because
-        # the car was still busy is dropped, not retried, and leaves no trace
-        # anywhere else unless debug logging happened to be on beforehand.
+        # The last commands sent and what came back, each try of one that was
+        # sent again. A command rejected because the car was still busy leaves
+        # no trace anywhere else unless debug logging was on beforehand.
         "recent_commands": _clean(list(
             getattr(bundle.get("api"), "command_trail", None) or [])),
         # What Proximity Lock was asked for and what came of it, on a car whose

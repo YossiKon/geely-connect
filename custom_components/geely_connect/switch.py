@@ -66,6 +66,7 @@ from .const import (
     SERVICE_WINDOW_1_0,
 )
 from .helpers import (
+    NOT_SENT,
     api_can_send,
     api_serves,
     car_refused,
@@ -77,6 +78,8 @@ from .helpers import (
     quote_failure,
     redraw_schedule,
     schedule_lock,
+    send_ahead,
+    send_to_cabin,
     slot_2_is_on,
     slot_2_window_now,
     watch_schedule,
@@ -309,9 +312,8 @@ class GeelySwitch(_OptimisticHold, CoordinatorEntity, SwitchEntity):
 
     async def _fire(self, params: list[dict], command: str) -> None:
         try:
-            resp = await self._hass.async_add_executor_job(
-                self._api.control, self._service_id, params, command,
-            )
+            resp = await send_ahead(
+                self, lambda: self._api.control(self._service_id, params, command))
         except GeelyControlError as e:
             raise car_refused(f"Geely {self._service_id}: {e.message}", e.code) from e
         except Exception as e:
@@ -396,15 +398,16 @@ class GeelyGCleanSwitch(_OptimisticHold, CoordinatorEntity, SwitchEntity):
 
     async def _fire(self, command: str) -> None:
         try:
-            resp = await self._hass.async_add_executor_job(
-                self._api.control, SERVICE_GCLEAN, SERVICE_GCLEAN_PARAMS,
-                command, SERVICE_GCLEAN_DURATION,
-            )
+            resp = await send_to_cabin(self, lambda: self._api.control(
+                SERVICE_GCLEAN, SERVICE_GCLEAN_PARAMS, command, SERVICE_GCLEAN_DURATION),
+                ends=command == "stop")
         except GeelyControlError as e:
             raise car_refused(f"Geely G-Clean: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "g-clean %s", command)
             raise HomeAssistantError(f"Geely G-Clean failure: {said}") from None
+        if resp is NOT_SENT:
+            return
         _LOGGER.debug("Geely g-clean %s response=%s", command,
                       self._api.without_secrets(redact(resp)))
         self._hold(command == "start")
@@ -455,14 +458,16 @@ class GeelyDefrostSwitch(_OptimisticHold, CoordinatorEntity, SwitchEntity):
             {"key": RCE_KEY_LEVEL, "value": "2"},
         ]
         try:
-            resp = await self._hass.async_add_executor_job(
-                self._api.control, SERVICE_CLIMATE, params, command, duration,
-            )
+            resp = await send_to_cabin(
+                self, lambda: self._api.control(SERVICE_CLIMATE, params, command, duration),
+                ends=command == "stop")
         except GeelyControlError as e:
             raise car_refused(f"Geely Defrost: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "defrost %s", command)
             raise HomeAssistantError(f"Geely Defrost failure: {said}") from None
+        if resp is NOT_SENT:
+            return
         _LOGGER.debug("Geely defrost %s response=%s", command,
                       self._api.without_secrets(redact(resp)))
         self._hold(command == "start")
@@ -532,14 +537,16 @@ class GeelySteeringWheelHeatSwitch(CoordinatorEntity, SwitchEntity):
     async def _fire(self, command: str, duration: int) -> None:
         params = [{"key": RCE_KEY_HEAT, "value": RCE_VAL_STEERING_WHEEL}]
         try:
-            resp = await self._hass.async_add_executor_job(
-                self._api.control, SERVICE_CLIMATE, params, command, duration,
-            )
+            resp = await send_to_cabin(
+                self, lambda: self._api.control(SERVICE_CLIMATE, params, command, duration),
+                ends=command == "stop")
         except GeelyControlError as e:
             raise car_refused(f"Geely Steering Wheel Heat: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "steering wheel heat %s", command)
             raise HomeAssistantError(f"Geely Steering Wheel Heat failure: {said}") from None
+        if resp is NOT_SENT:
+            return
         _LOGGER.debug("Geely steering wheel heat %s response=%s", command,
                       self._api.without_secrets(redact(resp)))
         # Server accepted: show the requested state at once (the field lags),
@@ -766,9 +773,9 @@ class GeelyWindowVentilationSwitch(_OptimisticHold, CoordinatorEntity, SwitchEnt
         if self._scheme_1_0:
             service_id, params = SERVICE_WINDOW_1_0, [{"key": RWS_1_0_KEY, "value": RWS_1_0_VENT}]
         try:
-            resp = await self._hass.async_add_executor_job(
-                self._api.control, service_id, params, command,
-            )
+            resp = await send_ahead(
+                self, lambda: self._api.control(service_id, params, command),
+                thing="windows", tries=3 if command == "stop" else 1)
         except GeelyControlError as e:
             raise car_refused(f"Geely Window Ventilation: {e.message}", e.code) from e
         except Exception as e:

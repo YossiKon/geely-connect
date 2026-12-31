@@ -91,8 +91,12 @@ from .helpers import (
     number,
     car_refused,
     exterior_temp_is_stale,
+    in_turn,
+    NOT_SENT,
     quote_failure,
     schedule_refresh,
+    send_ahead,
+    send_to_cabin,
     steering_wheel_fitted,
 )
 
@@ -238,6 +242,9 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         # Until when a temperature belongs to an Off (_OFF_KEEPS_S); 0 once a
         # start was asked for.
         self._off_until: float = 0.0
+        # The last start that is still on its way to the car, and its number,
+        # where commands wait their turn.
+        self._starting: tuple[object, float] | None = None
 
     @property
     def extra_restore_state_data(self) -> GeelyClimateExtraData:
@@ -380,19 +387,26 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         # command doesn't leave the UI showing a state the car never reached.
         if hvac_mode == HVACMode.HEAT_COOL:
             self._off_until = 0.0
-            await self._fire_ac("start", self._cached_target_temp)
-            self._commands_accepted += 1
+            # It goes out instead of a start that still waits for the car, so it
+            # has the number that one was asked for with.
+            waiting = self._starting
+            temp = waiting[1] if waiting else self._cached_target_temp
+            if not await self._start(temp):
+                return
+            if waiting:
+                self._cached_target_temp = temp
             self._set_optimistic(HVACMode.HEAT_COOL)
         elif hvac_mode == HVACMode.OFF:
             self._off_until, taken = time.monotonic() + _OFF_KEEPS_S, False
             try:
-                await self._fire_ac("stop", self._cached_target_temp)
-                taken = True
+                taken = await self._fire_ac("stop", self._cached_target_temp)
             finally:
                 if not taken:
                     self._off_until = 0.0
                 elif self._off_until:
                     self._off_until = time.monotonic() + _OFF_KEEPS_S
+            if not taken:
+                return
             self._commands_accepted += 1
             # One command, and no optimistic Off while the defroster is still
             # running. This used to chain a second stop for the defroster, so
@@ -441,8 +455,8 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         # Fire FIRST - only update cached target + optimistic action if
         # the server accepts. Avoids the UI showing a temp the car never
         # received.
-        await self._fire_ac("start", clamped)
-        self._commands_accepted += 1
+        if not await self._start(clamped):
+            return
         # The setpoint goes out as a start, so on a car that was off it turns
         # the climate on. Without this the entity went on saying Off, and
         # hvac_action - which answers OFF whenever the mode is Off - hid the
@@ -461,6 +475,18 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
             self._optimistic_action_until = time.time() + 60
         self._cached_target_temp = clamped
         self.async_write_ha_state()
+
+    async def _start(self, temp: float) -> bool:
+        """The AC on at `temp`. False if a newer command took its place."""
+        mine = self._starting = (object(), temp) if in_turn(self.coordinator) else None
+        try:
+            taken = await self._fire_ac("start", temp)
+        finally:
+            if self._starting is mine:
+                self._starting = None
+        if taken:
+            self._commands_accepted += 1
+        return taken
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         if preset_mode == PRESET_RAPID_WARMING:
@@ -502,17 +528,27 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         # appeared and the seats still warmed.
         wheel = warming and steering_wheel_fitted(
             self._caps, self.coordinator.data)
-        try:
-            resp = await self._hass.async_add_executor_job(
-                lambda: self._api.rapid_climate(
-                    ac=True,
-                    temp=_fmt_temp(target),
-                    heat_seats=["11", "19"] if warming else None,
-                    vent_seats=None if warming else ["11", "19"],
-                    vlt=not warming,
-                    sw=True if wheel else None,
-                )
+        def call():
+            return self._api.rapid_climate(
+                ac=True,
+                temp=_fmt_temp(target),
+                heat_seats=["11", "19"] if warming else None,
+                vent_seats=None if warming else ["11", "19"],
+                vlt=not warming,
+                sw=True if wheel else None,
             )
+        try:
+            if warming:
+                resp = await send_to_cabin(self, call, rapid=True)
+                if resp is NOT_SENT:
+                    return
+            else:
+                # It can open the windows a crack, so it does not wait its turn.
+                # The front seats are in the request: what of theirs still waits
+                # is older, and would undo it.
+                resp = await send_ahead(self, call, thing="windows", rapid=True, covers=[
+                    self.unique_id, *(f"geely_{self._vin}_sel_seat_{what}_{seat}"
+                                      for what in ("heat", "vent") for seat in ("driver", "passenger"))])
         except GeelyControlError as e:
             raise car_refused(f"Geely rapid {('warming' if warming else 'cooling')}: {e.message}", e.code) from e
         except Exception as e:
@@ -662,17 +698,17 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         self._optimistic_hvac_mode = mode
         self._optimistic_until = time.time() + 30
 
-    async def _fire_ac(self, command: str, temp: float) -> None:
-        """The AC request, in the scheme this car's catalogue speaks.
+    async def _fire_ac(self, command: str, temp: float) -> bool:
+        """The AC request, in the scheme this car's catalogue speaks. False if a
+        newer command took its place.
 
         The 1.0 one is an E2 app's own (#72): one parameter, the setpoint as a
         whole number, and duration 60 on the stop as well as the start.
         """
         if self._scheme_1_0:
-            await self._fire(command, [{"key": RCE_1_0_KEY, "value": str(round(temp))}],
-                             RCE_1_0_DURATION_SEC, SERVICE_CLIMATE_1_0)
-            return
-        await self._fire(
+            return await self._fire(command, [{"key": RCE_1_0_KEY, "value": str(round(temp))}],
+                                    RCE_1_0_DURATION_SEC, SERVICE_CLIMATE_1_0)
+        return await self._fire(
             command,
             [
                 {"key": RCE_KEY_CONDITIONER, "value": RCE_VAL_AC},
@@ -682,18 +718,20 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         )
 
     async def _fire(self, command: str, params: list[dict], duration: int,
-                    service_id: str = SERVICE_CLIMATE) -> None:
+                    service_id: str = SERVICE_CLIMATE) -> bool:
         # Callers set optimistic state AFTER awaiting this method, so on
         # error there's nothing to clean up here - just surface the error.
         try:
-            resp = await self._hass.async_add_executor_job(
-                self._api.control, service_id, params, command, duration,
-            )
+            resp = await send_to_cabin(
+                self, lambda: self._api.control(service_id, params, command, duration),
+                ends=command == "stop")
         except GeelyControlError as e:
             raise car_refused(f"Geely climate: {e.message}", e.code) from e
         except Exception as e:
             said = quote_failure(_LOGGER, self._api, e, "climate %s", command)
             raise HomeAssistantError(f"Geely climate failure: {said}") from None
+        if resp is NOT_SENT:
+            return False
         _LOGGER.debug(
             "Geely climate %s params=%s duration=%d response=%s",
             command, redact(params), duration,
@@ -701,6 +739,7 @@ class GeelyClimate(CoordinatorEntity, ClimateEntity, RestoreEntity):
         )
 
         schedule_refresh(self._hass, self.coordinator, 8)
+        return True
 
 
 def _fmt_temp(t: float) -> str:

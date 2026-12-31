@@ -4,13 +4,15 @@ These were each copied into six to eight platform modules before this file
 existed - `_walk` alone had eight definitions - so a change to any of them
 had to be made everywhere or the copies drifted apart silently.
 
-Nothing here talks to the car. It is all shaping of data the coordinator has
-already fetched, plus two Home Assistant conveniences.
+Nothing here talks to the car by itself. It is the shaping of data the
+coordinator has already fetched, two Home Assistant conveniences, and the order
+in which the entities' commands go out (send_to_cabin, send_ahead).
 """
 from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import logging
 import math
@@ -25,6 +27,7 @@ import homeassistant.util.yaml as yaml_util
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
+from .api import GeelyControlError
 from .const import (
     CONF_BETA_FEATURES,
     CONF_CERT_PATH,
@@ -697,6 +700,228 @@ def by_registry_id(hass: HomeAssistant, entities: Iterable[str]) -> list[str]:
     return list(dict.fromkeys(
         found.id if (found := registry.async_get(one)) is not None else one.replace(".", " ")
         for one in entities))
+
+
+# What the gateway refuses a command with while the car has not carried out the
+# one before it: "The last request has not yet been executed". It keeps none.
+_BUSY_CODE = "8070"
+# In seconds. The least between a command the car took and the next one for the
+# cabin; the same between a rapid preset and what is not the climate's own,
+# because a seat sent right behind one left the climate not running (#19); after
+# what times a command refused as busy is sent again, one for the cabin after the
+# last of them from then on; how long that goes on with a car that takes nothing;
+# and how long the cabin's line stands back for a command the car was too busy
+# for, so that a second press of it finds the car free, and Proximity Lock's second
+# try, ten seconds and a reading of the car later.
+_GAP_S = 3
+_RAPID_GAP_S = 30
+_WAITS_S = (3, 6, 10, 15)
+_PATIENCE_S = 90
+_STAND_BACK_S = 15
+# What send_to_cabin() returns for a command that a newer one took the place of.
+NOT_SENT = object()
+
+
+class _Lane:
+    """One car's commands: the line of those for the cabin, and the others, which
+    go ahead of it. Kept on the coordinator, as the schedule's lock is, so each
+    car has its own."""
+
+    def __init__(self) -> None:
+        self.line: list[object] = []           # those for the cabin, in turn
+        self.sending = False                   # one of them is on its way
+        self.ahead = 0                         # how many of the others are
+        self.not_before = float("-inf")        # when the line may go on
+        self.took_at = float("-inf")           # when the car took the last one
+        self.preset = ("", float("-inf"))      # whose rapid preset it was, and
+        #                                        when the rest of the cabin may
+        self.newest: dict[str, object] = {}    # the last command, of each thing
+        self.shut: dict[str, object] = {}      # the last Lock or Close that was
+        #                                        taken, of each entity
+        self.closed = False                    # the entry was unloaded
+        self._news = asyncio.Event()
+
+    def tell(self) -> None:
+        """Something changed: all who wait in the line look again."""
+        self._news.set()
+        self._news = asyncio.Event()
+
+    async def news(self, seconds: float) -> None:
+        news = self._news
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(seconds):
+                await news.wait()
+
+    def stand_back(self, until: float) -> None:
+        self.not_before = max(self.not_before, until)
+
+    def goes_at(self, whose: str) -> float:
+        """When a command of this entity may go out."""
+        return max(self.not_before, self.preset[1] if whose != self.preset[0] else 0)
+
+
+def in_turn(coordinator) -> bool:
+    """Whether the owner asked for this line: a beta feature. Without it every
+    command goes out as it is given, once."""
+    return getattr(coordinator, "geely_in_turn", False)
+
+
+def _lane(coordinator) -> _Lane:
+    lane = getattr(coordinator, "geely_lane", None)
+    if lane is None:
+        lane = coordinator.geely_lane = _Lane()
+    return lane
+
+
+def close_lane(coordinator) -> None:
+    """The entry is unloaded: what still waits is not sent."""
+    lane = _lane(coordinator)
+    lane.closed = True
+    lane.tell()
+
+
+def _still_busy(seconds: float) -> GeelyControlError:
+    """A command is given up. With a code and words of its own: at the gateway's
+    (car_refused) a card sends the command once more by itself."""
+    return GeelyControlError("still_busy", "the car was still busy with an earlier command "
+                             f"after {seconds:.0f} seconds")
+
+
+async def send_to_cabin(entity: Any, call: Callable[[], Any], *,
+                        ends: bool = False, rapid: bool = False) -> Any:
+    """Send one command for the cabin in its turn, and again while the car is busy.
+
+    The climate, the seats, the steering wheel, the defroster and the air
+    cleaning. The car carries out one command at a time and refuses the next, so
+    a scene, a script, or one action on both front seats lost all but the first:
+    they are asked for within the time the car needs for one. Two projects built
+    on this integration each wrote a queue of their own for that (#137).
+
+    So they go out one after the other, in the order they were asked for, and
+    one refused as busy is sent again before the next. When an entity is given a
+    newer command, one of its own that still waits is not sent any more and comes
+    back as NOT_SENT: a start must not follow the Off that was meant to end it.
+    An Off, which `ends` something, goes out in its place; anything else goes to
+    the end of the line, behind what was asked for before it. The caller waits
+    until its command is taken, or given up as the car has taken none for a
+    minute and a half: one that sleeps can need more than one to wake up for the
+    first.
+
+    What opens or locks the car does not wait here (send_ahead).
+    """
+    if not in_turn(entity.coordinator):
+        return await entity._hass.async_add_executor_job(call)
+    lane, clock = _lane(entity.coordinator), asyncio.get_running_loop().time
+    whose, me = entity.unique_id, object()
+    asked_at, due, waits = clock(), float("-inf"), iter(_WAITS_S)
+    before = lane.newest.get(whose)
+    if ends and before in lane.line:
+        lane.line[lane.line.index(before)] = me
+    else:
+        lane.line.append(me)
+    lane.newest[whose] = me
+    lane.tell()
+    try:
+        while True:
+            if lane.closed:
+                raise GeelyControlError(
+                    "closed", "not sent, the integration was reloaded or removed meanwhile")
+            if lane.newest[whose] is not me:
+                return NOT_SENT
+            waited = clock() - max(asked_at, lane.took_at)
+            if waited >= _PATIENCE_S:
+                raise _still_busy(clock() - asked_at)
+            # While a preset holds the rest of the line, the climate's own command
+            # does not stand behind them.
+            first = lane.line[0] is me or (
+                whose == lane.preset[0] and clock() < lane.preset[1])
+            my_turn = first and not lane.sending and not lane.ahead
+            wait = max(due, lane.goes_at(whose)) - clock() if my_turn else _PATIENCE_S
+            if wait > 0:
+                await lane.news(min(wait, _PATIENCE_S - waited))
+                continue
+            lane.sending = True
+            try:
+                resp = await entity._hass.async_add_executor_job(call)
+                lane.took_at = clock()
+                lane.stand_back(lane.took_at + _GAP_S)
+                if rapid or whose == lane.preset[0]:
+                    lane.preset = (whose, clock() + _RAPID_GAP_S if rapid else 0)
+                return resp
+            except GeelyControlError as err:
+                if str(err.code) != _BUSY_CODE:
+                    raise
+                # For a command that takes this one's place meanwhile as well.
+                lane.stand_back(clock() + _GAP_S)
+                due = clock() + next(waits, _WAITS_S[-1])
+            finally:
+                lane.sending = False
+    finally:
+        if me in lane.line:
+            lane.line.remove(me)
+        lane.tell()
+
+
+async def send_ahead(entity: Any, call: Callable[[], Any], *, thing: str = "",
+                     tries: int = 1, rapid: bool = False,
+                     covers: Iterable[str] = ()) -> Any:
+    """Send one command at once, ahead of the cabin's line, which stands back.
+
+    What opens the car goes out once, as it always did: sent later than it was
+    asked for, it could open the car again after a Lock. What secures it, a Lock
+    or a Close, has more `tries` while the car is busy: a line that keeps it busy
+    would leave the car open. But not once something that opens the same `thing`
+    was asked for; geely-card.js has the same pairs (SECURING). A Lock has three
+    more, some twenty seconds. A Close has two, about twelve, before somebody
+    leans in at the window.
+
+    Once it is taken, a command of an entity it `covers`, by unique id, that was
+    asked for before it and still waits in the line is not sent on top of it.
+    """
+    if not in_turn(entity.coordinator):
+        return await entity._hass.async_add_executor_job(call)
+    lane, clock = _lane(entity.coordinator), asyncio.get_running_loop().time
+    me, asked_at = object(), clock()
+    if tries == 1:
+        lane.newest[thing] = me
+    opened, shut = lane.newest.get(thing), lane.shut.get(entity.unique_id)
+    older = {whose: lane.newest.get(whose) for whose in covers}
+    waits = iter(_WAITS_S[:tries - 1])
+    lane.ahead += 1
+    lane.tell()
+    try:
+        while True:
+            try:
+                resp = await entity._hass.async_add_executor_job(call)
+                lane.took_at = clock()
+                lane.stand_back(lane.took_at + _GAP_S)
+                if rapid:
+                    lane.preset = (entity.unique_id, clock() + _RAPID_GAP_S)
+                for whose, was in older.items():
+                    if lane.newest.get(whose) is was:
+                        lane.newest[whose] = me
+                if tries > 1:
+                    lane.shut[entity.unique_id] = me
+                return resp
+            except GeelyControlError as err:
+                if str(err.code) != _BUSY_CODE:
+                    raise
+                lane.stand_back(clock() + _STAND_BACK_S)
+                if tries == 1:
+                    raise
+                wait = next(waits, None)
+                if wait is not None:
+                    await asyncio.sleep(wait)
+                if lane.newest.get(thing) is not opened:
+                    raise GeelyControlError(
+                        "overtaken", "not sent again, a newer command came meanwhile") from err
+                if lane.shut.get(entity.unique_id) is not shut:
+                    return NOT_SENT                 # the same from another caller was taken
+                if wait is None or lane.closed:
+                    raise _still_busy(clock() - asked_at) from err
+    finally:
+        lane.ahead -= 1
+        lane.tell()
 
 
 def schedule_intent(coordinator, now: float) -> bool | None:

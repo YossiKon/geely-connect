@@ -52,6 +52,7 @@ from .const import (
     CLIENT_ID,
     VEHICLE_SERIES,
     CONF_ACCESS_TOKEN,
+    CONF_COMMANDS_IN_TURN,
     CONF_COUNTRY_CODE,
     CONF_CERT_PATH,
     CONF_CIDPSSO_TOKEN,
@@ -93,7 +94,7 @@ from .const import (
     region_config,
 )
 from .helpers import (api_can_send, api_reads_charge_server, api_serves,
-                      by_registry_id, car_refused, in_beta,
+                      by_registry_id, car_refused, close_lane, in_beta,
                       legacy_material_dirs, password_decrypt, password_seal,
                       vehicle_metadata, schedule_refresh, speed_is_stale,
                       schedule_read_due, schedule_read_missed,
@@ -1371,6 +1372,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     coordinator.geely_status_success = False
     coordinator.geely_last_successful_contact = None
+    coordinator.geely_in_turn = in_beta(entry, CONF_COMMANDS_IN_TURN)
     await coordinator.async_config_entry_first_refresh()
 
     # Fetch the per-vehicle capability catalog once at setup. Used by
@@ -1831,7 +1833,9 @@ def _register_debug_service(hass: HomeAssistant) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
-        hass.data[DOMAIN].pop(entry.entry_id, None)
+        bundle = hass.data[DOMAIN].pop(entry.entry_id, None) or {}
+        if bundle.get("coordinator"):
+            close_lane(bundle["coordinator"])
         return True
     return False
 
