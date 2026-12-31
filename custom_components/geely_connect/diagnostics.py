@@ -23,6 +23,7 @@ from .const import (
     DEFAULT_PLATFORM,
     DOMAIN,
     PLATFORM_ZEEKR,
+    SESSION_TRAILS,
 )
 from .helpers import api_serves
 
@@ -245,6 +246,12 @@ async def async_get_config_entry_diagnostics(
         "charge_server": await _charge_server(hass, entry, api, seen, deadline),
         # The charge limit and the discharge floor - see _CHARGE_SOC_SETTINGS.
         "charge_soc": await _charge_soc(hass, entry, api, seen, deadline),
+        # How the original platform's session has been renewed since Home
+        # Assistant started (#101), with its refresh token or by login codes:
+        # counts, times and answer codes, none of its values. Also while a
+        # setup fails, when there is no client to ask; and after the reads
+        # above, which can renew it themselves.
+        "session": _clean((hass.data.get(SESSION_TRAILS) or {}).get(entry.entry_id) or {}),
         # Whether the dashboard cards are actually being served, and from
         # where: the first thing to check when a card reads "Custom element
         # not found" but the vehicle itself is fine.

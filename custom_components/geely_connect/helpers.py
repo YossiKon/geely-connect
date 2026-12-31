@@ -26,6 +26,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import (
+    CONF_BETA_FEATURES,
     CONF_CERT_PATH,
     CONF_KEY_PATH,
     CONF_LEGACY_CERT_PATHS,
@@ -678,6 +679,12 @@ def schedule_lock(coordinator) -> asyncio.Lock:
     if lock is None:
         lock = coordinator.geely_schedule_lock = asyncio.Lock()
     return lock
+
+
+def in_beta(entry: Any, feature: str) -> bool:
+    """Whether the owner asked for this one of the beta features: said yes to
+    them, and ticked it on the page behind that (config_flow.py)."""
+    return bool(entry.options.get(CONF_BETA_FEATURES) and entry.options.get(feature))
 
 
 def by_registry_id(hass: HomeAssistant, entities: Iterable[str]) -> list[str]:

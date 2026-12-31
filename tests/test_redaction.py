@@ -310,6 +310,7 @@ _A_REPORT_MAY_SHOW = {
     "pressure_unit", "poll_mode", "full_exposure",
     "battery_capacity_kwh", "exterior_temp_offset",
     "beta_features", "proximity_since",       # a yes, and when it was
+    "session_renewal",
 }
 _A_REPORT_MUST_HIDE = {
     "email", "user_id", "vin", "device_id", "device_idfa", "device_idfv",

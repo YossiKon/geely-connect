@@ -106,9 +106,14 @@ _AUTH_FAILURE_CODES: set = {
 _REFRESH_REFUSED_CODES: set = {1402, 1403, 1404, 1408,
                                "1402", "1403", "1404", "1408"}
 
-# Seconds after a restart during which an odd answer to the PUT is retried, as
-# the kept JWT may still live; and the wait before retrying a failed renewal.
-_RESTORED_GRACE = 600
+# Once the account's login token is dead, only the owner can start a session.
+# For how many seconds an odd answer to the refresh token's PUT, counted from
+# the first, is taken for a server that is unwell and not for a refusal; and
+# for how many none at all is, from the first time the login token was refused
+# beside one. Both begin again with Home Assistant.
+_ODD_ANSWERS_GRACE = 600
+_NO_ANSWER_GRACE = 21600
+# The first wait, in seconds, before a failed renewal is tried again.
 _RENEW_RETRY = 300
 
 # Codes we treat as "command accepted by the server".
@@ -1269,13 +1274,20 @@ class GeelyApi(CommandTrail):
     """Holds the long-lived cidpsso token + per-vehicle cert/key, plus a
     rotating JWT for apis.ecloudeu.com calls."""
 
-    # The session's refresh token (#101), when to renew the JWT it renews
-    # (None: expiry minus a minute), the session a restart kept, whose expiry
-    # is unknown, and a renewed session awaiting the entry.
+    # The session's refresh token (#101), held only where the owner asked for
+    # it, and when to renew the JWT it renews (None: expiry minus a minute).
+    _renews = False
     _rt: str | None = None
     _jwt_renew_at: int | None = None
-    _restored_until: float = 0
-    _pending_pair: tuple[str, str, str] | None = None
+    # Renewals that failed in a row, login codes spent, and whether the server
+    # has refused the session (1402) with none started since.
+    _odd_in_a_row = 0
+    _login_codes = 0
+    _ended = False
+    # Told of each renewed session, on the thread that renewed it: the JWT, its
+    # refresh token and the user id it was issued to; three empty strings where
+    # the gateway gave no refresh token, so that a kept session is cleared.
+    on_renewed: Callable[[tuple[str, str, str]], None] | None = None
 
     def __init__(
         self,
@@ -1294,9 +1306,11 @@ class GeelyApi(CommandTrail):
         control_host: str = "apis.ecloudeu.com",
         email: str | None = None,
         mint_host: str | None = None,
+        renews: bool = False,
         access_token: str | None = None,
         refresh_token: str | None = None,
         session_user_id: str | None = None,
+        session_trail: dict | None = None,
     ) -> None:
         self.app_id = app_id
         self.app_secret = app_secret
@@ -1327,13 +1341,22 @@ class GeelyApi(CommandTrail):
         self._jwt_uid: str | None = None
         self._jwt_exp: int = 0   # unix ms
         self._jwt_lock = threading.Lock()
+        # Whether to renew the session with its refresh token, a beta feature.
+        # Without it none is kept, and each renewal takes a login code.
+        self._renews = renews
         # The session a restart kept. Its expiry is unknown, so the first call
-        # renews it, and for a while an odd answer is retried, not a refusal.
-        if access_token and refresh_token:
+        # renews it.
+        if renews and access_token and refresh_token:
             self._jwt = access_token
             self._rt = refresh_token
             self._jwt_uid = session_user_id or None
-            self._restored_until = time.time() + _RESTORED_GRACE
+        # What became of the session: counts, times and codes for the
+        # diagnostics report, none of its values, and since when the PUT gets
+        # odd answers or none. The caller's to keep (const.SESSION_TRAILS):
+        # counted by each new client, those two whiles would never end.
+        self.session_trail: dict[str, Any] = (
+            session_trail if session_trail is not None else {})
+        self.session_trail["began_with_a_kept_session"] = bool(self._rt)
 
     # ---- what error text leaves out ----
 
@@ -1572,11 +1595,32 @@ class GeelyApi(CommandTrail):
             self._jwt_exp = int(time.time()) + _lifetime(d.get("expiresIn"), 7200)
             return d
         # A held refresh token renews without spending the cidpsso token; the
-        # login code exchange below is the fallback when the gateway refuses.
+        # login code exchange below is the fallback when the gateway refuses,
+        # and once the JWT's time is over also when it gives no answer to go
+        # by. On one car a PUT nine minutes late got none, and the refresh
+        # token was refused from then on.
+        lost: Exception | None = None
         if self._rt and self._jwt:
-            d = self._renew_with_refresh_token()
+            try:
+                d = self._renew_with_refresh_token()
+            except (OSError, RuntimeError) as e:
+                if self._jwt_live():
+                    raise
+                d, lost = None, e
             if d is not None:
                 return d
+        try:
+            return self._exchange_login_code()
+        except GeelyAuthError:
+            # The login token is dead, and the refresh token was not refused:
+            # it may well renew the session once the server is itself again.
+            if lost is not None and self._may_yet_renew(lost):
+                raise lost from None
+            self._drop_refresh_token()
+            raise
+
+    def _exchange_login_code(self) -> dict:
+        """Start a session with a one-time code from the account's login."""
         # The code must be minted by the SAME regional backend that will
         # exchange it - the rule the APAC path already documents. A Brazilian
         # account resolved to NA proved the EU-minted default fails the
@@ -1616,10 +1660,30 @@ class GeelyApi(CommandTrail):
         self._jwt = d["accessToken"]
         self._jwt_uid = d["userId"]
         rt = d.get("refreshToken")
-        self._rt = rt if isinstance(rt, str) and rt else None
+        self._rt = rt if self._renews and isinstance(rt, str) and rt else None
         self._set_jwt_lifetime(d)
         self._publish_pair()
+        self._login_codes += 1
+        self._note_session("login_codes")
         return d
+
+    def _note_session(self, what: str, **answer: Any) -> None:
+        """Count one more of `what` in the trail, with its time and, for an
+        answer, its code and HTTP status: numbers, and nothing else a server
+        may put there."""
+        row = self.session_trail.setdefault(what, {"times": 0})
+        row["times"] += 1
+        row["at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        for name, said in answer.items():
+            row[name] = str(said) if re.fullmatch(r"\d{1,8}", str(said)) else "not a number"
+
+    def _may_yet_renew(self, lost: Exception) -> bool:
+        """Whether a PUT that failed like this says nothing yet of the refresh
+        token: an odd answer not for a while, and no answer not for hours."""
+        now, trail = int(time.time()), self.session_trail
+        if isinstance(lost, OSError):
+            return now < trail.setdefault("no_answer_since", now) + _NO_ANSWER_GRACE
+        return now < trail.get("odd_answers_since", 0) + _ODD_ANSWERS_GRACE
 
     def _set_jwt_lifetime(self, d: dict) -> None:
         """Record the session's expiry; with a refresh token, renew at half of
@@ -1628,14 +1692,20 @@ class GeelyApi(CommandTrail):
         now = int(time.time())
         self._jwt_exp = now + life
         self._jwt_renew_at = now + life // 2 if self._rt else None
-        self._restored_until = 0
+        self._odd_in_a_row = 0
+        self._ended = False
+        for since in ("odd_answers_since", "no_answer_since"):
+            self.session_trail.pop(since, None)
 
     def _retry_renewal_later(self) -> None:
         """After a failed early renewal, wait before the next PUT rather than
-        sending one ahead of every call, but never past expiry."""
+        sending one ahead of every call, longer each time, but never past
+        expiry: a gateway that does not know the PUT is asked a few times in
+        each session and not at every turn."""
+        self._odd_in_a_row += 1
         if self._jwt_renew_at is not None:
-            self._jwt_renew_at = min(int(time.time()) + _RENEW_RETRY,
-                                     self._jwt_exp - 60)
+            wait = _RENEW_RETRY * 2 ** min(self._odd_in_a_row - 1, 6)
+            self._jwt_renew_at = min(int(time.time()) + wait, self._jwt_exp - 60)
 
     def _renew_due(self) -> bool:
         if not self._jwt:
@@ -1647,22 +1717,24 @@ class GeelyApi(CommandTrail):
         return bool(self._jwt) and time.time() <= self._jwt_exp - 60
 
     def _drop_refresh_token(self) -> None:
-        """Forget a refused refresh token; renewal returns to expiry, and a
-        pair not yet written to the entry is abandoned with it."""
+        """Forget a refused refresh token; renewal returns to expiry."""
         self._rt = None
         self._jwt_renew_at = None
-        vars(self).pop("_pending_pair", None)
 
     def _renew_with_refresh_token(self) -> dict | None:
         """Renew the JWT with PUT session/secure, as the app does (#101).
 
-        A PUT while the session lives answers with the same JWT and extends
-        the session. None when the gateway refuses (1402, 1403, 1404, 1408,
-        or no token in a success): refresh_jwt then runs the login code
-        exchange. Any other answer is RuntimeError while the JWT lives, or
-        for a while after a restart, so it is kept and retried later; once
-        it has expired, a refusal. A transport fault propagates."""
+        A PUT while the session lives answers with the same JWT: on one car a
+        session renewed so every hour was still good after 19 days. None when
+        the gateway refuses (1402, 1403, 1404, 1408, or no token in a
+        success): refresh_jwt then exchanges a login code. Any other answer is
+        a RuntimeError and none at all an OSError: neither says that the
+        refresh token is dead, and what follows is the caller's to decide."""
         sent = (self._jwt, self._rt)
+        # For the trail: a PUT on a session that lives, on one the server has
+        # ended, on one a start took from the entry, or past the two hours.
+        when = ("" if self._jwt_live() else "_after_1402" if self._ended
+                else "_past_its_time" if self._jwt_exp else "_at_the_start")
         body = json.dumps({"refreshToken": self._rt}).encode()
         try:
             status, resp = self._mtls_send(
@@ -1671,6 +1743,7 @@ class GeelyApi(CommandTrail):
             )
         except OSError:
             self._retry_renewal_later()
+            self._note_session("unanswered" + when)
             raise
         try:
             j = json.loads(resp)
@@ -1691,35 +1764,28 @@ class GeelyApi(CommandTrail):
                 self._jwt_uid = uid
             self._set_jwt_lifetime(d)
             self._publish_pair()
+            self._note_session("renewed" + when)
             _LOGGER.debug("JWT renewed with the session refresh token "
                           "(expiresIn=%s)", _lifetime(d.get("expiresIn"), 7200))
             return d
         refused = (code in _REFRESH_REFUSED_CODES or code in (1000, "1000")
                    or _is_auth_failure(j))
-        if not refused and (self._jwt_live()
-                            or time.time() < self._restored_until):
+        if not refused:
+            self.session_trail.setdefault("odd_answers_since", int(time.time()))
             self._retry_renewal_later()
+            self._note_session("odd_answers" + when, code=code, http=status)
             raise RuntimeError(
                 f"session refresh failed: {self._said(j, *sent)}")
-        _LOGGER.warning("session refresh token refused; a login code exchange "
-                        "replaces it: %s", self._said(j, *sent))
+        self._note_session("refused" + when, code=code, http=status)
+        _LOGGER.info("session refresh token refused; a login code exchange "
+                     "replaces it: %s", cut_short(self._said(j, *sent)))
         self._drop_refresh_token()
         return None
 
     def _publish_pair(self) -> None:
-        # One assignment, so take_renewed_jwt on the event loop never reads
-        # a JWT from one renewal beside the refresh token of another.
-        self._pending_pair = ((self._jwt, self._rt, self._jwt_uid or "")
-                              if self._rt else ("", "", ""))
-
-    def take_renewed_jwt(self) -> tuple[str, str, str] | None:
-        """The JWT, its refresh token and the user id the session was issued
-        to, once per renewal, for the entry; empty strings when the gateway
-        gave no refresh token, so a stale session is cleared. Not
-        take_renewed_session: that is the Geely EM adapter's."""
-        # dict.pop is one step under the GIL: a renewal landing meanwhile is
-        # either taken now or left for the next call, never lost.
-        return vars(self).pop("_pending_pair", None)
+        if self.on_renewed is not None:
+            self.on_renewed((self._jwt, self._rt, self._jwt_uid or "")
+                            if self._rt else ("", "", ""))
 
     def holds_refresh_token(self) -> bool:
         """Whether the session renews with a refresh token: any backend whose
@@ -1727,13 +1793,14 @@ class GeelyApi(CommandTrail):
         return bool(self._rt) and self.control_host != "apis.ecloudkr.com"
 
     def session_keepalive_applies(self) -> bool:
-        """Whether this backend's exchange may return a refresh token: every
-        one but APAC's. Each keepalive tick still needs one held."""
-        return self.control_host != "apis.ecloudkr.com"
+        """Whether one may come to be held: where the owner asked for that, on
+        every backend but APAC's, whose exchange returns none. Each keepalive
+        tick still needs one held."""
+        return self._renews and self.control_host != "apis.ecloudkr.com"
 
     def keep_session_alive(self) -> None:
         """Renew a due JWT with the refresh token's PUT and nothing else, so a
-        poll interval past half the grant (Super Eco, Manual) finds it alive.
+        poll interval past half the grant (Super Eco's) finds it alive.
         Never the login code exchange: a new session signs the phone app out.
         A refusal drops the token; the next poll or command exchanges a code."""
         if not self.holds_refresh_token():
@@ -1762,10 +1829,15 @@ class GeelyApi(CommandTrail):
 
         Double-checked: the fast path stays lock-free once a valid token is
         cached, and the second thread re-tests expiry inside the lock so it
-        reuses what the first one just fetched.
+        reuses what the first one just fetched. While the JWT still has time
+        left nobody waits for the lock: a press does not hang behind a renewal
+        that gets no answer.
         """
         if not self._renew_due():
             return self._jwt
+        live = self._jwt if self._jwt_live() else None
+        if live and self._jwt_lock.locked():
+            return live
         with self._jwt_lock:
             if self._renew_due():
                 try:
@@ -1800,18 +1872,34 @@ class GeelyApi(CommandTrail):
     def _authed_apis_call(self, method: str, path: str, body: bytes) -> dict:
         """Call apis.ecloudeu.com with JWT. On code 1402 (JWT invalidated -
         most commonly because another client like the iOS app just logged
-        in), auto-refresh the JWT once and retry. Only escalates to
-        GeelyAuthError when the cidpsso token itself has been revoked."""
-        headers = self._headers_with_jwt()
+        in), renew the session and send again: with the refresh token's PUT
+        where one is held, and with a login code if that did not do. So at
+        most two renewals and three sends. Only escalates to GeelyAuthError
+        when the cidpsso token itself has been revoked."""
         # Every token this call carries, for a refusal that repeats one.
-        sent = [headers["Authorization"]]
-        status, resp = self._mtls_send(
-            self.control_host, method, path, body, extra_headers=headers,
-        )
-        j = json.loads(resp)
-        if j.get("code") in {1402, "1402"}:
+        sent: list[str] = []
+
+        def send() -> dict:
+            # A command goes out with the JWT it finds while that is good: the
+            # polls after it renew, and it does not wait for one that hangs.
+            jwt = self._jwt
+            headers = (self._jwt_headers(jwt) if jwt and method != "GET" and self._jwt_live()
+                       else self._headers_with_jwt())
+            sent.append(headers["Authorization"])
+            _, resp = self._mtls_send(
+                self.control_host, method, path, body, extra_headers=headers,
+            )
+            return json.loads(resp)
+
+        j = send()
+        # A refresh token's PUT may hand the same JWT back: whether that revives
+        # the session is the next answer's to say, and a login code is spent
+        # when it does not.
+        for by_code in (False, True):
+            if j.get("code") not in {1402, "1402"}:
+                break
             _LOGGER.info("JWT invalidated mid-call (likely another client "
-                         "logged in); refreshing and retrying once")
+                         "logged in); renewing the session and sending again")
             # Under the same lock as _ensure_jwt, and only while the cached
             # token is still the one this call was refused with. A poll and a
             # command that met the same 1402 each refreshed: the second
@@ -1819,31 +1907,29 @@ class GeelyApi(CommandTrail):
             # token met 1402 again, and that reads as a dead login - a
             # re-authentication on good credentials. A GeelyAuthError from the
             # refresh still means the cidpsso token is dead too.
+            by_put = False
             with self._jwt_lock:
-                refused = headers["Authorization"]
-                if self._jwt == refused:
-                    # The refresh token's PUT has to carry the refused JWT.
-                    had_rt = bool(self._rt)
-                    if not had_rt:
-                        self._jwt = None
-                    self._jwt_exp = 0
-                    self._jwt_renew_at = None
-                    self._restored_until = 0
-                    self.refresh_jwt()
-                    if had_rt and self._jwt == refused:
-                        # The PUT handed the refused token back: it cannot
-                        # renew this session, so exchange a login code.
-                        _LOGGER.info("session refresh returned the refused "
-                                     "token; exchanging a login code")
+                renewable = self.holds_refresh_token()
+                if self._jwt == sent[-1]:
+                    self._note_session("ended_by_1402")
+                    self._ended = True
+                    if by_code:
+                        _LOGGER.info("session refresh did not bring the "
+                                     "session back; exchanging a login code")
                         self._drop_refresh_token()
+                    if not self._rt:
                         self._jwt = None
-                        self.refresh_jwt()
-            retry = self._headers_with_jwt()
-            sent.append(retry["Authorization"])
-            status, resp = self._mtls_send(
-                self.control_host, method, path, body, extra_headers=retry,
-            )
-            j = json.loads(resp)
+                    # The refresh token's PUT has to carry the refused JWT.
+                    self._jwt_exp = 0
+                    codes = self._login_codes
+                    self.refresh_jwt()
+                    by_code = by_code or self._login_codes > codes
+                    by_put = not by_code and self.holds_refresh_token()
+            j = send()
+            if by_put and j.get("code") not in {1402, "1402"}:
+                self._note_session("alive_again_after_1402")
+            if by_code or not renewable:
+                break
         if _is_auth_failure(j):
             # mask_path takes out VIN-shaped segments only; the status read's
             # query carries the user id, which can be any length. The answer

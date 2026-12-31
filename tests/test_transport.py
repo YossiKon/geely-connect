@@ -258,6 +258,7 @@ def test_generic_constants_come_from_homeassistant_const():
 
 def _api_with(jwt, exp):
     a = api.GeelyApi.__new__(api.GeelyApi)
+    a.session_trail = {}
     a._jwt, a._jwt_exp, a._jwt_lock = jwt, exp, threading.Lock()
     return a
 

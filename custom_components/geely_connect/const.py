@@ -94,6 +94,9 @@ CONF_USER_ID            = "user_id"
 CONF_ACCESS_TOKEN       = "access_token"
 CONF_REFRESH_TOKEN      = "refresh_token"
 CONF_SESSION_USER_ID    = "session_user_id"
+# What became of that session, by entry id (GeelyApi.session_trail). In
+# hass.data: every try at a setup that fails builds a new client.
+SESSION_TRAILS          = "geely_connect_session_trails"
 CONF_VIN                = "vin"
 CONF_DEVICE_ID          = "device_id"
 CONF_CERT_PATH          = "cert_path"
@@ -159,6 +162,9 @@ CONF_EXTERIOR_TEMP_OFFSET = "exterior_temp_offset"
 # Whether the owner has asked for what is still being tested, and said yes to its
 # being so: until then none of it is shown (config_flow.py).
 CONF_BETA_FEATURES = "beta_features"
+# Each of them has a tick of its own beside that. Whether the session is renewed
+# with its refresh token (#101).
+CONF_SESSION_RENEWAL = "session_renewal"
 # When its phones were chosen, where there were none before: what is remembered of
 # Proximity Lock from before that is of another time (proximity_settings.py).
 CONF_PROXIMITY_SINCE = "proximity_since"

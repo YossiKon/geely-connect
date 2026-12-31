@@ -18,7 +18,7 @@ USER_ID = "8817263412"
 LAT, LON = 32.0853123, 34.7817456
 
 
-def _report(**coordinator):
+def _report(without_a_client=False, **coordinator):
     """The report for one original-platform car; `coordinator` sets or
     overrides attributes on its coordinator."""
     diag = load("diagnostics")
@@ -87,7 +87,11 @@ def _report(**coordinator):
                  "vin": FAKE_VIN},
             ]}}}
 
-    return asyncio.run(diag.async_get_config_entry_diagnostics(Hass(), Entry()))
+    hass = Hass()
+    hass.data = {**Hass.data, "geely_connect_session_trails": {"e1": dict(_TRAIL)}}
+    if without_a_client:
+        hass.data["geely_connect"] = {}
+    return asyncio.run(diag.async_get_config_entry_diagnostics(hass, Entry()))
 
 
 def test_nothing_identifying_survives_the_report():
@@ -217,11 +221,36 @@ def test_the_report_is_still_worth_reading():
         skip("homeassistant not installed")
     r = _report()
     assert set(r) == {"entry_data", "options", "vehicle_token", "polling",
-                      "recent_commands", "proximity", "logging", "capabilities",
+                      "recent_commands", "proximity", "session",
+                      "logging", "capabilities",
                       "capabilities_raw", "capabilities_new_raw", "catalogue_kept", "status",
                       "charge_server", "charge_soc", "cards"}
     assert r["options"]["pressure_unit"] == "psi"
     assert r["status"]["_state"]["parkComfortState"] == "1"
+    # What became of the session, for whoever tries its renewal (#101).
+    assert r["session"] == _TRAIL, r["session"]
+
+
+def test_the_session_is_told_of_after_the_report_s_own_reads():
+    """They can renew it: in Manual the first report after some hours did, and
+    said nothing of it."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    kept = list(_report())
+    assert kept.index("session") > max(kept.index("charge_server"), kept.index("charge_soc"))
+
+
+def test_the_session_is_told_of_while_a_setup_fails():
+    """There is no client then, and it is when the question is asked."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    r = _report(without_a_client=True)
+    assert r["session"] == _TRAIL and r["recent_commands"] == []
+
+
+_TRAIL = {"began_with_a_kept_session": True, "odd_answers_since": 1786093200,
+          "renewed": {"times": 29, "at": "2026-08-07T08:00:00Z"},
+          "refused_at_the_start": {"times": 1, "at": "2026-08-07T09:00:00Z", "code": "1404"}}
 
 
 def test_the_report_lists_the_card_resource_when_lovelace_has_one():
@@ -658,7 +687,7 @@ def test_the_kept_session_pair_and_the_live_one_never_reach_the_report():
                      vin=FAKE_VIN, cidpsso_token=TOKEN, client_id="CLIENT",
                      vehicle_series="E245", vehicle_model="E245-J1",
                      device_id="dev", cert_path="", key_path="", email=EMAIL,
-                     access_token=kept_jwt, refresh_token=kept_rt)
+                     renews=True, access_token=kept_jwt, refresh_token=kept_rt)
     a._jwt, a._rt = live_jwt, live_rt
     a._headers_with_jwt = lambda: {"Authorization": a._jwt}
     words = f"sessions {kept_jwt} {kept_rt} {live_jwt} {live_rt} refused"

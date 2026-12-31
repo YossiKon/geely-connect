@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import functools
 import logging
 import os
@@ -65,6 +66,7 @@ from .const import (
     CONF_PROXIMITY_PHONES,
     CONF_REFRESH_TOKEN,
     CONF_REGION,
+    CONF_SESSION_RENEWAL,
     CONF_SESSION_USER_ID,
     CONF_USER_ID,
     CONF_VEHICLE_MODEL_CODE,
@@ -85,12 +87,13 @@ from .const import (
     PLATFORM_ZEEKR,
     POLL_PROFILES,
     SERIES_TO_FRIENDLY_NAME,
+    SESSION_TRAILS,
     SERVICE_PARKING_COMFORT,
     LOCAL_KEY_REGIONS,
     region_config,
 )
 from .helpers import (api_can_send, api_reads_charge_server, api_serves,
-                      by_registry_id, car_refused,
+                      by_registry_id, car_refused, in_beta,
                       legacy_material_dirs, password_decrypt, password_seal,
                       vehicle_metadata, schedule_refresh, speed_is_stale,
                       schedule_read_due, schedule_read_missed,
@@ -108,8 +111,7 @@ PLATFORMS: list[str] = [
 ]
 
 # How often the session keepalive asks whether the JWT is due (#101); a tick
-# not due is a clock read. Due at minute 60 of 120, a renewal that keeps
-# failing is retried about every 5 minutes until expiry.
+# not due is a clock read. It is due at minute 60 of 120.
 _SESSION_KEEPALIVE = timedelta(minutes=10)
 
 
@@ -669,6 +671,17 @@ def _keep_phones_by_id(hass: HomeAssistant, entry: ConfigEntry) -> None:
             entry, options={**entry.options, CONF_PROXIMITY_PHONES: by_id})
 
 
+_SESSION_KEYS = (CONF_ACCESS_TOKEN, CONF_REFRESH_TOKEN, CONF_SESSION_USER_ID)
+
+
+def _forget_session(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Where the session is not renewed with its refresh token, nothing of one
+    stays in the entry: its owner had that ticked before, or tried its branch."""
+    if not in_beta(entry, CONF_SESSION_RENEWAL) and any(key in entry.data for key in _SESSION_KEYS):
+        hass.config_entries.async_update_entry(entry, data={
+            key: value for key, value in entry.data.items() if key not in _SESSION_KEYS})
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Geely (international) from a config entry."""
     await cards.async_register_cards(hass)
@@ -680,6 +693,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _purge_obsolete_entities(hass, entry)
     _refresh_device_name(hass, entry)
     _keep_phones_by_id(hass, entry)
+    _forget_session(hass, entry)
 
     d = entry.data
     series_code = (
@@ -881,9 +895,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             control_host=backend["control_host"],
             email=d.get(CONF_EMAIL),
             mint_host=backend.get("mint_host"),
+            renews=in_beta(entry, CONF_SESSION_RENEWAL),
             access_token=d.get(CONF_ACCESS_TOKEN),
             refresh_token=d.get(CONF_REFRESH_TOKEN),
             session_user_id=d.get(CONF_SESSION_USER_ID),
+            session_trail=hass.data.setdefault(SESSION_TRAILS, {}).setdefault(
+                entry.entry_id, {}),
         )
 
     _SUCCESS_CODES = SUCCESS_CODES
@@ -998,23 +1015,53 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except Exception:  # noqa: BLE001
             pass
 
-    def _keep_jwt_pair() -> None:
+    def _session_in(data) -> tuple:
+        return tuple(data.get(key) or "" for key in _SESSION_KEYS)
+
+    # The session this setup began with, or put into the entry since, and
+    # whether the setup is through.
+    kept_session = {"now": _session_in(d), "through": False}
+
+    def _keep_session(session: tuple[str, str, str]) -> None:
         """Write the original platform's renewed JWT, refresh token and the
         user id they were issued to into the entry (#101), so a restart renews
         with them instead of spending the cidpsso token. Only a changed
-        session is written, flagged so the update listener skips its reload."""
-        take_jwt = getattr(api, "take_renewed_jwt", None)
-        session = take_jwt() if take_jwt is not None else None
-        keys = (CONF_ACCESS_TOKEN, CONF_REFRESH_TOKEN, CONF_SESSION_USER_ID)
-        kept = tuple(entry.data.get(key, "") for key in keys)
-        if session is not None and session != kept:
-            new_data = dict(entry.data)
-            new_data.update(zip(keys, session))
-            bucket = hass.data.get(DOMAIN, {}).get(entry.entry_id)
-            if isinstance(bucket, dict):
-                bucket["_skip_reload_once"] = True
-            hass.config_entries.async_update_entry(entry, data=new_data)
-            _LOGGER.debug("session renewed; entry updated")
+        session is written, flagged so the update listener skips its reload.
+
+        Not into an entry that was removed while the call was out, one that was
+        signed in again, or one that runs on another client by now. One that
+        was only unloaded keeps it, unless a newer session is in it: the next
+        start needs it, for the server takes the refresh token with the newest
+        JWT alone."""
+        held = _session_in(entry.data)
+        if session == held:
+            return
+        bundle = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+        # While this setup is under way its client is the newest there is. The
+        # one before it can still put a renewal of its own in on the way out.
+        ours = (bundle.get("api") is api if isinstance(bundle, dict)
+                else not kept_session["through"] or held == kept_session["now"])
+        if (not ours or hass.config_entries.async_get_entry(entry.entry_id) is not entry
+                or entry.data.get(CONF_CIDPSSO_TOKEN) != d.get(CONF_CIDPSSO_TOKEN)):
+            _LOGGER.debug("session renewed; the entry has moved on without it")
+            return
+        new_data = dict(entry.data)
+        new_data.update(zip(_SESSION_KEYS, session))
+        if isinstance(bundle, dict):
+            bundle["_skip_reload_once"] = True
+        hass.config_entries.async_update_entry(entry, data=new_data)
+        kept_session["now"] = session
+        _LOGGER.debug("session renewed; entry updated")
+
+    def _session_renewed(session: tuple[str, str, str]) -> None:
+        """On the thread that renewed it: a poll's, the timer's, a press's or a
+        diagnostics report's, after which no poll may follow for hours."""
+        with contextlib.suppress(RuntimeError):      # the loop is closed
+            # In a function of its own: asyncio names what it calls with its
+            # arguments, in the line it logs of one that fails or is slow.
+            hass.loop.call_soon_threadsafe(lambda: _keep_session(session))
+
+    api.on_renewed = _session_renewed                # a Geely EM adapter never calls it
 
     async def _async_update():
         poll_state["cycle"] += 1
@@ -1313,19 +1360,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 coordinator, schedule_result, schedule_started)
         return data
 
-    async def _async_poll():
-        try:
-            return await _async_update()
-        finally:
-            # A session renewed this poll is kept even if the poll then failed.
-            _keep_jwt_pair()
-
     coordinator = DataUpdateCoordinator(
         hass,
         _LOGGER,
         name=DOMAIN,
         config_entry=entry,
-        update_method=_async_poll,
+        update_method=_async_update,
         # None means "never schedule an update yourself" - manual mode.
         update_interval=None if _MANUAL else timedelta(seconds=profile["base"]),
     )
@@ -1400,27 +1440,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # sets poll_state["state_until"] so the polls after its press read it.
         "poll_state":    poll_state,
     }
+    kept_session["through"] = True
     _purge_unserved_entities(hass, entry, api, capabilities)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Reload when the options flow changes the polling mode / pressure unit /
     # language, so the new choice takes effect without a restart.
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
-
-    def _still_ours() -> bool:
-        bundle = hass.data.get(DOMAIN, {}).get(entry.entry_id)
-        return (hass.config_entries.async_get_entry(entry.entry_id) is entry
-                and isinstance(bundle, dict) and bundle.get("api") is api)
+    # A session kept while the platforms were set up marked its write for a
+    # listener that was not there yet: the owner's next change would be skipped.
+    hass.data[DOMAIN][entry.entry_id].pop("_skip_reload_once", None)
 
     async def _session_keepalive(_now) -> None:
         """Renew the JWT with its refresh token if due, never the car nor the
         coordinator; a failure is logged and the next poll surfaces it."""
         try:
-            if not _still_ours():
-                return
             await hass.async_add_executor_job(api.keep_session_alive)
-            # The entry may have been unloaded or removed meanwhile.
-            if _still_ours():
-                _keep_jwt_pair()
         except GeelyTLSPinError as e:
             _LOGGER.error("session keepalive: TLS pin check failed: %s",
                           api.without_secrets(e))
@@ -1428,11 +1462,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _LOGGER.debug("session keepalive failed: %s",
                           api.without_secrets(e))
 
-    # Super Eco's 2 h cap and Manual mode would renew only after the session
+    # At Super Eco's 2 h cap the session would be renewed only once it had
     # expired (#101); a PUT made then is untested. Each tick checks whether a
-    # refresh token is held; APAC and Geely EM get no timer.
+    # refresh token is held; there is no timer unless the owner asked for this
+    # way of renewing, nor on APAC or Geely EM. Nor does Manual get one,
+    # which asks nothing of Geely's server between two presses, or an entry
+    # whose owner switched its polling off in Home Assistant: nobody has seen
+    # yet whether this renewal signs the phone app out, as a login code does.
     applies = getattr(api, "session_keepalive_applies", None)
-    if applies is not None and applies():
+    if (applies is not None and applies() and not _MANUAL
+            and not getattr(entry, "pref_disable_polling", False)):
         entry.async_on_unload(async_track_time_interval(
             hass, _session_keepalive, _SESSION_KEEPALIVE,
             name="geely_connect session keepalive"))
@@ -1810,6 +1849,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     # Configure page that no longer exists.
     ir.async_delete_issue(hass, DOMAIN, _x_vin_issue_id(entry))
     ir.async_delete_issue(hass, DOMAIN, _car_unknown_issue_id(entry))
+    hass.data.get(SESSION_TRAILS, {}).pop(entry.entry_id, None)
     await _keep_catalogue(hass, entry, None)
     directories = await hass.async_add_executor_job(legacy_material_dirs, hass, entry.data)
     # Never another entry's active material. Two entries on one car - which a

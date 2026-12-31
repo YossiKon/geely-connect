@@ -137,7 +137,27 @@ def _client(**over):
         email="owner@example.com",
     )
     kw.update(over)
-    return api.GeelyApi(**kw)
+    a = api.GeelyApi(**kw)
+    a.told = []                                  # what the entry is told of
+    a.on_renewed = a.told.append
+    return a
+
+
+def _last_told(a):
+    """The last session told of since this was last asked, or None."""
+    told = a.told[-1] if a.told else None
+    a.told.clear()
+    return told
+
+
+def _renewing_client(**over):
+    """A client that renews with the refresh token, as its owner asked for: a
+    beta feature. The others here are as everybody's."""
+    return _client(renews=True, **over)
+
+
+def _renewing_client_with_jwt(**over):
+    return _client_with_jwt(renews=True, **over)
 
 
 def _client_with_jwt(**over):
@@ -166,7 +186,10 @@ def _scripted_mtls(a, responses):
     def fake(host, method, path, body, extra_headers=None):
         calls.append({"host": host, "method": method, "path": path,
                       "body": body, "headers": dict(extra_headers or {})})
-        return 200, json.dumps(responses.pop(0)).encode()
+        answer = responses.pop(0)
+        if isinstance(answer, BaseException):
+            raise answer
+        return 200, json.dumps(answer).encode()
 
     a._mtls_send = fake
     return calls
@@ -1267,7 +1290,7 @@ def _no_access_code(host="m-lcmsam-eu.geely.com"):
 
 def _kept_pair_client(**over):
     """A client holding the pair a restart kept: a JWT and its refresh token."""
-    a = _client(access_token="old-jwt", refresh_token="RT-1", **over)
+    a = _renewing_client(access_token="old-jwt", refresh_token="RT-1", **over)
     a._get_access_code = _no_access_code
     return a
 
@@ -1309,26 +1332,43 @@ class _Log:
 
 
 def test_the_exchange_keeps_its_refresh_token():
-    a = _client()
+    a = _renewing_client()
     a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
     _scripted_mtls(a, [_exchange("JWT-1", "RT-1")])
     a.refresh_jwt()
     assert (a._jwt, a._rt) == ("JWT-1", "RT-1")
-    assert a.take_renewed_jwt() == ("JWT-1", "RT-1", "uid-9")
-    assert a.take_renewed_jwt() is None, "handed out once per renewal"
+    assert a.told == [("JWT-1", "RT-1", "uid-9")]
 
 
 def test_an_exchange_without_a_refresh_token_clears_the_kept_pair():
     """Renewal stays at expiry, as before, and the entry is told to drop a
     pair it may still hold, rather than restore a stale one."""
     for rt in (None, "", 12345):
-        a = _client()
+        a = _renewing_client()
         a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
         _scripted_mtls(a, [_exchange("JWT-1", rt)])
         a.refresh_jwt()
         assert a._rt is None and a._jwt_renew_at is None, rt
         assert not a._renew_due()
-        assert a.take_renewed_jwt() == ("", "", ""), rt
+        assert _last_told(a) == ("", "", ""), rt
+
+
+def test_unless_its_owner_asked_for_it_a_session_is_renewed_as_before():
+    """A beta feature: without it a refresh token in an answer is let go, one that
+    an entry still has as well, and each renewal takes a login code."""
+    a = _client(access_token="old-jwt", refresh_token="RT-1", session_user_id="uid-1")
+    assert (a._jwt, a._rt, a._jwt_uid) == (None, None, None)
+    codes = []
+    a._get_access_code = lambda host="m-lcmsam-eu.geely.com": codes.append(host) or "AC-EU"
+    calls = _scripted_mtls(a, [_exchange("JWT-1", "RT-1"), _exchange("JWT-2", "RT-2")])
+    for jwt in ("JWT-1", "JWT-2"):
+        a._jwt_exp = 0
+        assert a._ensure_jwt() == jwt and a._rt is None and a._jwt_renew_at is None
+    assert [c["method"] for c in calls] == ["POST", "POST"] and len(codes) == 2
+    assert not a.session_keepalive_applies() and set(a.told) == {("", "", "")}
+    a._jwt_exp = 0
+    a.keep_session_alive()
+    assert len(calls) == 2, "a tick of the timer has nothing to renew with"
 
 
 def test_a_held_refresh_token_renews_with_put_and_never_spends_cidpsso():
@@ -1346,16 +1386,16 @@ def test_a_held_refresh_token_renews_with_put_and_never_spends_cidpsso():
     assert (h["X-CLIENT-ID"], h["X-VEHICLE-SERIES"], h["X-VEHICLE-MODEL"],
             h["X-Vehicle-IDENTIFIER"]) == (
         "CLIENT", "E245", "E245-J1", FAKE_VIN)
-    assert a.take_renewed_jwt() == ("JWT-2", "RT-1", "")
+    assert _last_told(a) == ("JWT-2", "RT-1", "")
     assert [lvl for lvl, _ in log.lines] == ["DEBUG"]
     for secret in ("old-jwt", "JWT-2", "RT-1"):
         assert secret not in log.text(), log.text()
 
 
 def test_a_renewal_that_hands_back_the_same_token_is_still_a_renewal():
-    """While the session lives the PUT answers with the same accessToken and
-    extends the session (19 days of hourly renewals on one token, EU), and
-    the refresh token is kept when none comes."""
+    """While the session lives the PUT answers with the same accessToken (19
+    days of hourly renewals on one token, EU), and the refresh token is kept
+    when none comes."""
     a = _kept_pair_client(session_user_id="uid-kept")
     _scripted_mtls(a, [{"code": "1000", "data": {"accessToken": "old-jwt",
                                                  "expiresIn": 7200}}])
@@ -1363,7 +1403,7 @@ def test_a_renewal_that_hands_back_the_same_token_is_still_a_renewal():
     a.refresh_jwt()
     assert (a._jwt, a._rt) == ("old-jwt", "RT-1")
     assert a._jwt_exp >= before + 7200
-    assert a.take_renewed_jwt() == ("old-jwt", "RT-1", "uid-kept")
+    assert _last_told(a) == ("old-jwt", "RT-1", "uid-kept")
 
 
 def test_a_restart_keeps_the_user_id_the_session_was_issued_to():
@@ -1377,7 +1417,7 @@ def test_a_restart_keeps_the_user_id_the_session_was_issued_to():
     _scripted_mtls(a, [{"code": 1000, "data": {
         "accessToken": "JWT-3", "expiresIn": 7200, "userId": "uid-new"}}])
     a.refresh_jwt()
-    assert a.take_renewed_jwt() == ("JWT-3", "RT-1", "uid-new")
+    assert _last_told(a) == ("JWT-3", "RT-1", "uid-new")
     for empty in ("", None):
         b = _kept_pair_client(session_user_id=empty)
         assert b._jwt_uid is None, empty
@@ -1410,7 +1450,7 @@ def _half_way(a):
     """A client past half its grant whose JWT still lives."""
     _scripted_mtls(a, [_renewal()])
     a.refresh_jwt()
-    a.take_renewed_jwt()
+    _last_told(a)
     a._jwt_renew_at = int(time.time()) - 1
     return a
 
@@ -1425,7 +1465,7 @@ def test_an_early_renewal_lost_in_transit_keeps_the_live_jwt():
         with _Log() as log:
             assert a._ensure_jwt() == "JWT-2", "a live JWT must survive"
         assert a._rt == "RT-1", "a transport fault says nothing of the token"
-        assert a.take_renewed_jwt() is None
+        assert _last_told(a) is None
         assert [lvl for lvl, _ in log.lines] == ["DEBUG"], log.lines
         # ...the next PUT waits a while, rather than going ahead of every call,
         assert not a._renew_due(), fault
@@ -1444,19 +1484,53 @@ def test_a_renewal_retry_never_waits_past_expiry():
     assert a._jwt_renew_at == a._jwt_exp - 60
 
 
-def test_a_renewal_lost_in_transit_after_expiry_still_fails_without_reauth():
+def test_a_renewal_without_an_answer_after_expiry_spends_a_code():
+    """The one PUT seen on a car after the session's two hours timed out. Left
+    at that, a press after hours in Manual fails, and none ever goes through
+    where the PUT gets no answer. With time left on the JWT it waits."""
     a = _half_way(_kept_pair_client())
     a._jwt_exp = int(time.time()) - 1
-    a._mtls_send = _timeout
+    a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
+    calls = _scripted_mtls(a, [TimeoutError("timed out"), _exchange()])
+    assert a._ensure_jwt() == "JWT-X"
+    assert [c["method"] for c in calls] == ["PUT", "POST"]
+    assert _last_told(a) == ("JWT-X", "RT-new", "uid-9")
+
+
+def test_no_answer_asks_for_a_new_sign_in_only_after_hours():
+    """The login token is dead and the server silent: the refresh token may be
+    good for weeks yet. But a gateway that never answers this PUT would leave
+    the car unread for good, with a timeout for its only word."""
+    now, trail = time.time(), {"odd_answers_since": 1}
+    real = api.time.time
     try:
-        a._ensure_jwt()
-    except api.GeelyAuthError:
-        raise AssertionError("a network fault escalated to re-auth")
-    except OSError:
-        pass                    # _call_with_retry's transient kind, as before
-    else:
-        raise AssertionError("an expired JWT was handed out after a failure")
-    assert a._rt == "RT-1", "the refresh token is kept for the retry"
+        for age, want in ((0, "TimeoutError"), (3600, "TimeoutError"), (21599, "TimeoutError"),
+                          (21601, "GeelyAuthError")):
+            api.time.time = lambda age=age: now + age
+            a = _kept_pair_client(session_trail=trail)
+            a._get_access_code, a._mtls_send = _dead_cidpsso, _timeout
+            assert _quietly(a._ensure_jwt) == want, age
+            assert (a._rt is None) is (want == "GeelyAuthError")
+        # A renewal in between, and it is counted from the next one lost.
+        trail.clear()
+        for age, send, want in ((0, _timeout, "TimeoutError"), (600, None, "JWT-2"),
+                                (90000, _timeout, "TimeoutError")):
+            api.time.time = lambda age=age: now + age
+            a = _kept_pair_client(session_trail=trail)
+            a._get_access_code = _dead_cidpsso
+            if send is None:
+                _scripted_mtls(a, [_renewal()])
+            else:
+                a._mtls_send = send
+            assert _quietly(a._ensure_jwt) == want, age
+        # With the network down the login server says nothing either.
+        trail.clear()
+        api.time.time = real
+        a = _kept_pair_client(session_trail=trail)
+        a._mtls_send = a._get_access_code = _timeout
+        assert _quietly(a._ensure_jwt) == "TimeoutError" and "no_answer_since" not in trail
+    finally:
+        api.time.time = real
 
 
 def test_a_refused_refresh_token_falls_back_to_the_exchange():
@@ -1476,8 +1550,9 @@ def test_a_refused_refresh_token_falls_back_to_the_exchange():
             a.refresh_jwt()
         assert [c["method"] for c in calls] == ["PUT", "POST"], refusal
         assert (a._jwt, a._rt, a._jwt_uid) == ("JWT-X", "RT-new", "uid-9")
-        assert a.take_renewed_jwt() == ("JWT-X", "RT-new", "uid-9")
-        assert [lvl for lvl, _ in log.lines] == ["WARNING"], log.lines
+        assert _last_told(a) == ("JWT-X", "RT-new", "uid-9")
+        # Every sign-in in the phone app may end like this: no warning.
+        assert [lvl for lvl, _ in log.lines] == ["INFO"], log.lines
         assert "refused" in log.text()
 
 
@@ -1486,7 +1561,7 @@ _KEPT_JWT, _KEPT_RT = "jwt-session-0101-kept", "rt-session-0101-kept"
 
 
 def test_a_refusal_that_echoes_the_tokens_logs_neither():
-    a = _client(access_token=_KEPT_JWT, refresh_token=_KEPT_RT)
+    a = _renewing_client(access_token=_KEPT_JWT, refresh_token=_KEPT_RT)
     a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
     echo = {"code": 1403, "refreshToken": _KEPT_RT,
             "message": f"token {_KEPT_RT} does not belong to {_KEPT_JWT}"}
@@ -1579,25 +1654,121 @@ def test_a_transient_put_answer_keeps_the_live_jwt_and_refresh_token():
     assert a._ensure_jwt() == "JWT-2" and a._rt == "RT-1"
 
 
-def test_an_odd_put_answer_just_after_a_restart_is_retried():
-    """A restored JWT's expiry is unknown, and it may well still live: for a
-    while an answer that is not a refusal keeps the session, then not."""
-    a = _kept_pair_client()
-    a._get_access_code = _dead_cidpsso
-    _scripted_mtls(a, [{"code": 8500}])
+def test_odd_answers_ask_for_a_new_sign_in_only_after_a_while():
+    """With the login token dead, the next step after a refusal is to ask the
+    owner. An answer that is none (8500, a gateway's HTML) is no refusal: for
+    ten minutes from the first of them the call fails and is tried again, over
+    as many clients as a setup that fails builds. Then the session is given
+    up; and one good answer in between starts the while afresh."""
+    now = time.time()
+    trail = {}
+
+    def attempt(age, answer):
+        """A setup's try `age` seconds after the first, on a client of its own."""
+        a = _kept_pair_client(session_trail=trail)
+        a._get_access_code = _dead_cidpsso
+        a._mtls_send = answer if callable(answer) else None
+        if a._mtls_send is None:
+            _scripted_mtls(a, [answer])
+        real, api.time.time = api.time.time, lambda: now + age
+        try:
+            return a, a._ensure_jwt()
+        except Exception as e:  # noqa: BLE001 - what was raised is the question
+            return a, type(e).__name__
+        finally:
+            api.time.time = real
+
+    for age, answer in ((0, {"code": 8500}), (300, _garbled), (595, ["odd"])):
+        a, got = attempt(age, answer)
+        assert got == "RuntimeError" and a._rt == "RT-1", (age, got)
+    a, got = attempt(601, {"code": 8500})
+    assert got == "GeelyAuthError" and a._rt is None, got
+    trail.clear()
+    assert attempt(0, {"code": 8500})[1] == "RuntimeError" and "odd_answers_since" in trail
+    assert attempt(400, _renewal())[1] == "JWT-2" and "odd_answers_since" not in trail
+    assert attempt(700, {"code": 8500})[1] == "RuntimeError", "counted from before the good answer"
+
+
+def test_a_network_that_was_down_does_not_use_the_while_up():
+    """Nine minutes without a network after a power cut, then a server that is
+    odd for three: counted from the start, the owner was asked at its first
+    answer."""
+    now, trail = time.time(), {}
+    real = api.time.time
     try:
-        a._ensure_jwt()
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("an unconfirmed JWT was handed out")
-    assert (a._jwt, a._rt) == ("old-jwt", "RT-1")
-    a._restored_until = time.time() - 1
+        for age, send, want in ((0, _timeout, "TimeoutError"), (540, _timeout, "TimeoutError"),
+                                (640, _garbled, "RuntimeError"), (900, _garbled, "RuntimeError")):
+            api.time.time = lambda age=age: now + age
+            a = _kept_pair_client(session_trail=trail)
+            a._get_access_code, a._mtls_send = _dead_cidpsso, send
+            try:
+                a._ensure_jwt()
+            except Exception as e:  # noqa: BLE001
+                assert type(e).__name__ == want, (age, e)
+            else:
+                raise AssertionError(age)
+    finally:
+        api.time.time = real
+
+
+def test_an_odd_answer_after_a_start_costs_no_outage_while_the_login_lives():
+    """A gateway that does not know the PUT, as North America's may not: the
+    car is read at once with a login code, as without a refresh token."""
+    a = _kept_pair_client()
     a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
-    calls = _scripted_mtls(a, [{"code": 8500}, _exchange()])
+    calls = _scripted_mtls(a, [{"code": 404}, _exchange()])
     assert a._ensure_jwt() == "JWT-X"
     assert [c["method"] for c in calls] == ["PUT", "POST"]
-    assert a._restored_until == 0, "a renewed session is no longer restored"
+    assert "odd_answers_since" not in a.session_trail
+
+
+def test_a_gateway_that_answers_oddly_is_asked_less_and_less():
+    """With an hour left on the JWT: after 5, 15 and 35 minutes, and then not
+    before its end."""
+    a = _half_way(_kept_pair_client())
+    now = int(time.time())
+    a._jwt_exp = now + 3600
+    a._get_access_code = _no_access_code
+    a._mtls_send = _garbled
+    waits = []
+    for _ in range(4):
+        a._jwt_renew_at = int(time.time()) - 1
+        assert a._ensure_jwt() == "JWT-2"
+        waits.append(round((a._jwt_renew_at - time.time()) / 60))
+    assert waits == [5, 10, 20, 40], waits
+    a._jwt_renew_at = int(time.time()) - 1
+    assert a._ensure_jwt() == "JWT-2" and a._jwt_renew_at == a._jwt_exp - 60
+    _scripted_mtls(a, [_renewal("JWT-3")])
+    a._jwt_renew_at = int(time.time()) - 1
+    assert a._ensure_jwt() == "JWT-3" and a._odd_in_a_row == 0
+
+
+def test_a_press_does_not_wait_behind_a_renewal_that_hangs():
+    """While the JWT has time left it is good for the press, whoever is
+    renewing it; with none left there is nothing to go with."""
+    import threading
+    a = _half_way(_kept_pair_client())
+    a._mtls_send = a._get_access_code = _no_access_code
+    with a._jwt_lock:                            # a poll's PUT is out
+        got = []
+        press = threading.Thread(target=lambda: got.append(a._ensure_jwt()), daemon=True)
+        press.start()
+        press.join(5)
+        assert got == ["JWT-2"], "the press hung behind the renewal"
+        a._jwt_exp = int(time.time()) - 1
+        late = threading.Thread(target=lambda: got.append(_quietly(a._ensure_jwt)), daemon=True)
+        late.start()
+        late.join(.3)
+        assert late.is_alive() and got == ["JWT-2"], "a dead JWT was handed out"
+    late.join(5)
+    assert not late.is_alive()
+
+
+def _quietly(fn):
+    try:
+        return fn()
+    except Exception as e:  # noqa: BLE001
+        return type(e).__name__
 
 
 def test_an_odd_put_answer_after_expiry_falls_back_to_the_exchange():
@@ -1637,7 +1808,7 @@ def test_keep_session_alive_renews_when_due_and_with_a_refresh_token():
     calls = _scripted_mtls(a, [_renewal("JWT-3")])
     a.keep_session_alive()
     assert [c["method"] for c in calls] == ["PUT"]
-    assert a.take_renewed_jwt() == ("JWT-3", "RT-1", "")
+    assert _last_told(a) == ("JWT-3", "RT-1", "")
     assert a._jwt_exp >= before + 7200 and a._jwt_renew_at >= before + 3600
     a.keep_session_alive()                       # fresh: nothing to do
     assert len(calls) == 1
@@ -1645,10 +1816,10 @@ def test_keep_session_alive_renews_when_due_and_with_a_refresh_token():
     def no_call(*args, **kwargs):
         raise AssertionError("no refresh token, no keepalive call")
 
-    apac = _client(control_host="apis.ecloudkr.com", access_token="old-jwt",
+    apac = _renewing_client(control_host="apis.ecloudkr.com", access_token="old-jwt",
                    refresh_token="RT-1")
     assert not apac.session_keepalive_applies()
-    for idle in (_client(), apac):
+    for idle in (_renewing_client(), apac):
         idle._mtls_send = idle._get_access_code = no_call
         idle._apac_session_exchange = no_call
         assert not idle.holds_refresh_token()
@@ -1683,7 +1854,7 @@ def test_a_keepalive_whose_put_is_refused_never_exchanges_a_code():
         a.keep_session_alive()
         assert calls == ["PUT"], (live, calls)
         assert a._rt is None and a._jwt_renew_at is None
-        assert a.take_renewed_jwt() is None
+        assert _last_told(a) is None
         a.keep_session_alive()                   # idle once the token is gone
         assert calls == ["PUT"]
 
@@ -1695,24 +1866,7 @@ def test_a_keepalive_that_fails_in_transit_keeps_the_session():
         a.keep_session_alive()                   # never raises
         assert calls == ["PUT"]
         assert (a._jwt, a._rt) == ("JWT-2", "RT-1"), answer
-        assert a.take_renewed_jwt() is None
-
-
-def test_a_dropped_refresh_token_abandons_the_pair_not_yet_written():
-    """The 1402 guard's PUT published the refused token beside the refresh
-    token; with the exchange failing, that pair must never reach the entry."""
-    a = _client_with_jwt()
-    a._rt = "RT-1"
-    a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
-    _scripted_mtls(a, [{"code": 1402}, _renewal("jwt0"), {"code": 8500}])
-    try:
-        a._authed_apis_call("GET", "/path", b"")
-    except RuntimeError:
-        pass
-    else:
-        raise AssertionError("a failed exchange was reported as success")
-    assert a._rt is None
-    assert a.take_renewed_jwt() is None, "the abandoned pair was kept"
+        assert _last_told(a) is None
 
 
 def test_every_refusal_against_a_live_jwt_falls_back_to_the_exchange():
@@ -1729,14 +1883,17 @@ def test_every_refusal_against_a_live_jwt_falls_back_to_the_exchange():
         assert a._rt == "RT-new"
 
 
-def test_a_renewed_pair_is_taken_whole_and_once():
+def test_each_renewal_is_told_at_once_and_whole():
     a = _kept_pair_client()
-    assert a.take_renewed_jwt() is None, "nothing renewed yet"
+    assert a.told == [], "nothing renewed yet"
     _scripted_mtls(a, [_renewal("JWT-2"), _renewal("JWT-3", "RT-2")])
     a.refresh_jwt()
     a.refresh_jwt()
-    assert a.take_renewed_jwt() == ("JWT-3", "RT-2", ""), "the latest, whole"
-    assert a.take_renewed_jwt() is None
+    assert a.told == [("JWT-2", "RT-1", ""), ("JWT-3", "RT-2", "")]
+    a.on_renewed = None                          # a setup's form listens to none
+    _scripted_mtls(a, [_renewal("JWT-4")])
+    a.refresh_jwt()
+    assert a._jwt == "JWT-4"
 
 
 def test_a_restart_renews_the_kept_pair_before_the_first_call():
@@ -1754,19 +1911,19 @@ def test_a_restart_renews_the_kept_pair_before_the_first_call():
 def test_half_a_kept_pair_is_not_restored():
     for kept in ({"access_token": "old-jwt"}, {"refresh_token": "RT-1"},
                  {"access_token": "old-jwt", "refresh_token": ""}):
-        a = _client(**kept)
+        a = _renewing_client(**kept)
         assert (a._jwt, a._rt) == (None, None), kept
 
 
 def test_the_refresh_token_is_hidden_from_error_text():
-    a = _client(access_token=_KEPT_JWT, refresh_token=_KEPT_RT)
+    a = _renewing_client(access_token=_KEPT_JWT, refresh_token=_KEPT_RT)
     assert _KEPT_RT in a.hidden()
     said = a.without_secrets(f"refused {_KEPT_RT} for {_KEPT_JWT}")
     assert _KEPT_RT not in said and _KEPT_JWT not in said, said
 
 
 def test_a_1402_renews_with_the_refresh_token_and_the_dead_jwt():
-    a = _client_with_jwt()
+    a = _renewing_client_with_jwt()
     a._rt = "RT-1"
     a._get_access_code = _no_access_code
     calls = _scripted_mtls(a, [
@@ -1781,31 +1938,183 @@ def test_a_1402_renews_with_the_refresh_token_and_the_dead_jwt():
     assert calls[2]["headers"]["Authorization"] == "jwt1"
 
 
-def test_a_1402_whose_renewal_hands_back_the_refused_token_exchanges_a_code():
-    """A JWT the gateway has just refused is dead, whatever the PUT says;
-    retrying with it would read as a dead login and ask for re-auth."""
-    a = _client_with_jwt()
-    a._rt = "RT-1"
+def test_a_1402_whose_renewal_hands_back_the_refused_token_is_tried_with_it():
+    """Whether a PUT brings a session back that the phone app's sign-in ended,
+    under the same JWT, has not been seen. The next answer says so, and a login
+    code is spent only when it is refused again."""
+    for revived in (True, False):
+        a = _renewing_client_with_jwt()
+        a._rt = "RT-1"
+        a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
+        good = {"code": 1000, "data": {}}
+        calls = _scripted_mtls(a, [{"code": 1402}, _renewal("jwt0")] + (
+            [good] if revived else [{"code": 1402}, _exchange("jwt1"), good]))
+        with _Log() as log:
+            assert a._authed_apis_call("GET", "/path", b"") == good
+        want = ["GET", "PUT", "GET"] + ([] if revived else ["POST", "GET"])
+        assert [c["method"] for c in calls] == want, calls
+        assert calls[-1]["headers"]["Authorization"] == ("jwt0" if revived else "jwt1")
+        assert ("exchanging a login code" in log.text()) is not revived
+
+
+def test_a_session_refused_after_a_code_is_a_dead_login():
+    """One code to a call: a gateway that refuses the session it has just
+    given is not asked for another. Without a refresh token it is one renewal
+    and one more try, as it always was."""
+    for rt, script, want in (
+            (None, [{"code": 1402}, _exchange("jwt1", None), {"code": 1402}], ["GET", "POST", "GET"]),
+            ("RT-1", [{"code": 1402}, _renewal("jwt9"), {"code": 1402}, _exchange("jwt1"), {"code": 1402}],
+             ["GET", "PUT", "GET", "POST", "GET"]),
+            ("RT-1", [{"code": 1402}, {"code": 1404}, _exchange("jwt1"), {"code": 1402}],
+             ["GET", "PUT", "POST", "GET"])):
+        a = _renewing_client_with_jwt()
+        a._rt = rt
+        a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
+        calls = _scripted_mtls(a, script)
+        try:
+            a._authed_apis_call("GET", "/path", b"")
+        except api.GeelyAuthError:
+            pass
+        else:
+            raise AssertionError("a dead login was reported as an answer")
+        assert [c["method"] for c in calls] == want, (rt, calls)
+
+
+def _counts(a):
+    """The trail of a client: how many times each thing, and its codes."""
+    assert all(("code" in row) is ("http" in row) for row in a.session_trail.values() if isinstance(row, dict))
+    return {what: (row["times"], row["code"]) if "code" in row else row["times"]
+            for what, row in a.session_trail.items() if isinstance(row, dict)}
+
+
+def test_the_trail_tells_what_a_trial_has_to_find_out():
+    """What the PUT gets while the session lives, right after a start, past the
+    two hours, and once the phone app's sign-in has ended the session; and
+    whether the session was alive again then. A later code hides none of it."""
+    live = lambda a: None                                   # noqa: E731
+
+    def late(a):
+        a._jwt_exp = int(time.time()) - 1
+
+    def kept(a):
+        a._jwt_exp, a._jwt_renew_at = 0, None
+
+    for when, name in ((live, ""), (late, "_past_its_time"), (kept, "_at_the_start")):
+        for answers, what, code in (
+                ([_renewal()], "renewed", None),
+                ([{"code": "1404"}, _exchange()], "refused", "1404"),
+                ([{"code": 8500}, _exchange()], "odd_answers", "8500"),
+                ([["odd"], _exchange()], "odd_answers", "not a number"),
+                ([TimeoutError("timed out"), _exchange()], "unanswered", None)):
+            a = _half_way(_kept_pair_client())
+            a.session_trail.clear()
+            when(a)
+            a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
+            _scripted_mtls(a, list(answers))
+            a._ensure_jwt()
+            want = {what + name: 1 if code is None else (1, code)}
+            if what == "refused" or (what != "renewed" and name):
+                want["login_codes"] = 1
+            assert _counts(a) == want, (name, answers)
+    good = {"code": 1000, "data": {}}
+    for answers, want in (
+            ([{"code": 1402}, _renewal("jwt0"), good],
+             {"ended_by_1402": 1, "renewed_after_1402": 1, "alive_again_after_1402": 1}),
+            ([{"code": 1402}, _renewal("jwt0"), {"code": 1402}, _exchange(), good],
+             {"ended_by_1402": 2, "renewed_after_1402": 1, "login_codes": 1}),
+            ([{"code": 1402}, {"code": 1404}, _exchange(), good],
+             {"ended_by_1402": 1, "refused_after_1402": (1, "1404"), "login_codes": 1}),
+            ([{"code": 1402}, TimeoutError("timed out"), _exchange(), good],
+             {"ended_by_1402": 1, "unanswered_after_1402": 1, "login_codes": 1})):
+        a = _renewing_client_with_jwt()
+        a._rt = "RT-1"
+        a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
+        _scripted_mtls(a, list(answers))
+        assert a._authed_apis_call("GET", "/path", b"") == good
+        assert _counts(a) == want, answers
+        assert a._ended is False, "the next PUT is on a session that lives"
+    # APAC starts a session anew, as it always did: nothing was brought back.
+    a = _renewing_client_with_jwt(control_host="apis.ecloudkr.com", refresh_token="RT-1", access_token="old-jwt")
+    a._apac_session_exchange = lambda: {"accessToken": "jwt1"}
+    calls = _scripted_mtls(a, [{"code": 1402}, good])
+    assert a._authed_apis_call("GET", "/path", b"") == good and len(calls) == 2
+    assert _counts(a) == {"ended_by_1402": 1}, a.session_trail
+
+
+def test_the_trail_names_no_value_and_goes_on_with_the_next_client():
+    trail = {}
+    a = _renewing_client(access_token=_KEPT_JWT, refresh_token=_KEPT_RT, session_trail=trail)
+    assert trail == {"began_with_a_kept_session": True}
     a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
-    calls = _scripted_mtls(a, [
-        {"code": 1402},
-        _renewal("jwt0"),
-        _exchange("jwt1"),
-        {"code": 1000, "data": {}},
-    ])
+    _scripted_mtls(a, [_renewal(_KEPT_JWT, _KEPT_RT), {"code": _KEPT_RT, "message": _KEPT_JWT}, _exchange()])
+    a.refresh_jwt()
+    a._jwt_exp = 1
+    a.refresh_jwt()
+    b = _renewing_client(session_trail=trail)
+    b._get_access_code = a._get_access_code
+    _scripted_mtls(b, [_exchange()])
+    b.refresh_jwt()
+    assert trail["began_with_a_kept_session"] is False
+    assert _counts(b) == {"renewed_at_the_start": 1, "odd_answers_past_its_time": (1, "not a number"),
+                          "login_codes": 2}, trail
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", trail["login_codes"]["at"])
+    for value in (_KEPT_JWT, _KEPT_RT, _KEPT_RT[:12], "JWT-X", "AC-EU"):
+        assert value not in str(trail), value
+
+
+def test_the_trail_tells_one_page_of_html_from_another():
+    """Whether a gateway knows the PUT at all: a 404 of its own or a 502 on the
+    way both come as a page, with no code to tell them apart."""
+    for status in (404, 502):
+        a = _kept_pair_client()
+        a._mtls_send = lambda *x, status=status, **k: (status, b"<html>no</html>")
+        assert _quietly(a._ensure_jwt) == "AssertionError"       # a code would be spent
+        row = a.session_trail["odd_answers_at_the_start"]
+        assert (row["code"], row["http"]) == ("not a number", str(status))
+
+
+def test_an_odd_answer_after_a_1402_costs_a_code_and_no_outage():
+    """The JWT has time left by the clock and is dead all the same."""
+    for odd in ({"code": 8500}, TimeoutError("timed out")):
+        a = _renewing_client_with_jwt()
+        a._rt = "RT-1"
+        a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
+        good = {"code": 1000, "data": {}}
+        calls = _scripted_mtls(a, [{"code": 1402}, odd, _exchange("jwt1"), good])
+        assert a._authed_apis_call("GET", "/path", b"") == good
+        assert [c["method"] for c in calls] == ["GET", "PUT", "POST", "GET"], calls
+
+
+def test_a_command_goes_out_with_the_jwt_it_finds_while_that_is_good():
+    """An hour and a half after the last call in Manual a press started the
+    renewal and waited for its answer, half a minute where none came. The polls
+    after it renew. Past its time the JWT is renewed first, as ever."""
+    good = {"code": 1000, "data": {}}
+    a = _half_way(_kept_pair_client())
+    calls = _scripted_mtls(a, [good, _renewal("JWT-3"), good])
+    a._authed_apis_call("PUT", "/remote-control/x", b"{}")
+    a._authed_apis_call("GET", "/status", b"")
+    assert [(c["path"], c["headers"]["Authorization"]) for c in calls] == [
+        ("/remote-control/x", "JWT-2"), ("/auth/account/session/secure", "JWT-2"), ("/status", "JWT-3")], calls
+    a._jwt_exp = a._jwt_renew_at = int(time.time()) - 1
+    calls = _scripted_mtls(a, [_renewal("JWT-4"), good])
+    a._authed_apis_call("PUT", "/remote-control/x", b"{}")
+    assert [c["headers"]["Authorization"] for c in calls] == ["JWT-3", "JWT-4"]
+
+
+def test_a_refusal_as_long_as_a_page_is_cut_in_the_log():
+    a = _kept_pair_client()
+    a._get_access_code = lambda host="m-lcmsam-eu.geely.com": "AC-EU"
+    _scripted_mtls(a, [{"code": 1404, "message": "x" * 150_000}, _exchange()])
     with _Log() as log:
-        got = a._authed_apis_call("GET", "/path", b"")
-    assert got == {"code": 1000, "data": {}}
-    assert [c["method"] for c in calls] == ["GET", "PUT", "POST", "GET"]
-    assert calls[3]["headers"]["Authorization"] == "jwt1"
-    assert ("INFO", "session refresh returned the refused token; exchanging "
-            "a login code") in log.lines, log.lines
+        a.refresh_jwt()
+    assert "refused" in log.text() and len(log.text()) < 3000, len(log.text())
 
 
 def test_the_apac_session_is_untouched_by_the_refresh_token():
     """APAC exchanges at its own public host and returns no refresh token;
     a pair kept by an entry is never offered there, and nothing is written."""
-    a = _client(control_host="apis.ecloudkr.com", access_token="old-jwt",
+    a = _renewing_client(control_host="apis.ecloudkr.com", access_token="old-jwt",
                 refresh_token="RT-1")
 
     def no_mtls(*args, **kwargs):
@@ -1816,11 +2125,11 @@ def test_the_apac_session_is_untouched_by_the_refresh_token():
                                         "expiresIn": 7200}
     assert a._ensure_jwt() == "JWT-KR"
     assert a._jwt_renew_at is None
-    assert a.take_renewed_jwt() is None
-    k = _client(control_host="apis.ecloudkr.com")
+    assert _last_told(a) is None
+    k = _renewing_client(control_host="apis.ecloudkr.com")
     k._apac_session_exchange = lambda: {"accessToken": "JWT-KR"}
     k.refresh_jwt()
-    assert (k._rt, k._jwt_renew_at, k.take_renewed_jwt()) == (None, None, None)
+    assert (k._rt, k._jwt_renew_at, _last_told(k)) == (None, None, None)
 
 
 # -------------------------------------------------------- _authed_apis_call ---
