@@ -891,15 +891,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Retain general entity availability for two failed polls. Contact outcome
     # and age are independent of this grace, including at Eco's long interval.
     _FAILURE_TOLERANCE = 2
-    fail_state = {"consecutive": 0, "empty": 0}
+    fail_state = {"consecutive": 0, "empty": 0, "since": 0.0}
 
     def _missed(prev: dict, why: str, *, empty: bool = False) -> dict:
         """A poll that brought no reading of the car: `prev`, the snapshot
         before it, stands for two of them in a row, and the next one fails the
         update. A failed update stays one - after a dead sign-in `prev` can be
         days old. `why` goes into the log, so it comes scrubbed."""
+        if not fail_state["consecutive"]:
+            fail_state["since"] = monotonic()
         fail_state["consecutive"] += 1
         fail_state["empty"] = fail_state["empty"] + 1 if empty else 0
+        _follow_interval(None)
         if (prev and coordinator.last_update_success
                 and fail_state["consecutive"] <= _FAILURE_TOLERANCE):
             coordinator.geely_status_success = False
@@ -952,13 +955,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # post-command polls - it just never starts one by itself.
     _MANUAL = bool(profile.get("manual"))
 
-    def _follow_interval(data: dict) -> None:
-        """Let the poll interval follow a snapshot. coordinator.update_interval
-        is HA's; if setting it ever raises, the data must still reach the
-        entities, so the setter is never allowed to take a poll down."""
+    def _follow_interval(data: dict | None) -> None:
+        """Let the poll interval follow a snapshot; or, where a poll brought
+        none, the time since the first of them: a tenth of it, up to the
+        profile's cap. A car last seen on the road or on the charger was asked
+        for every half a minute, three requests each, for as long as Geely's
+        server was away. coordinator.update_interval is HA's; if setting it
+        ever raises, the data must still reach the entities, so the setter is
+        never allowed to take a poll down."""
         if _MANUAL:
             return
         try:
+            if data is None:
+                long = timedelta(seconds=min(profile["cap"], (monotonic() - fail_state["since"]) / 10))
+                coordinator.update_interval = max(coordinator.update_interval, long)
+                return
             coordinator.update_interval = _adaptive_interval(data, poll_state["idle"], profile)
         except Exception:  # noqa: BLE001
             pass

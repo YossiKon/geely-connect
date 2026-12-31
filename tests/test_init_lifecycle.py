@@ -884,6 +884,45 @@ def test_sustained_failure_reuses_the_snapshot_then_gives_up():
         raise AssertionError("the third consecutive failure did not surface")
 
 
+def test_a_server_that_is_down_is_asked_less_often_the_longer_it_is():
+    """A car on the road is asked for every thirty seconds, for as long as an
+    outage lasts. Now the eleventh wait is the last of those, and the first poll
+    that brings the car goes back to that pace."""
+    m = _mod()
+    road = {"code": 1000, "data": {"vehicleStatus": {
+        "basicVehicleStatus": {"speed": "50", "speedValidity": "true", "engineStatus": "engine_running"},
+        "additionalVehicleStatus": {}}}}
+    clock = [1000.0]
+
+    def drive(api):
+        api.vehicle_status = lambda: road
+
+    def down():
+        raise OSError("down")
+    for mode, fast, cap, most in (("normal", 30, 900, 60), ("super_eco", 300, 7200, 30), ("live", 15, 300, 95)):
+        ok, _, _, api, coord, _ = _setup(m, api_tweak=drive, poll_mode=mode)
+        assert ok and coord.update_interval.total_seconds() == fast, mode
+        api.vehicle_status, began, waits = down, clock[0], []
+        instant = types.SimpleNamespace(sleep=_instant_sleep, CancelledError=asyncio.CancelledError)
+        with _Patched(m, monotonic=lambda: clock[0], asyncio=instant):
+            while clock[0] < began + 3 * 3600 and len(waits) < 400:
+                try:
+                    asyncio.run(coord.refresh())
+                except m.UpdateFailed:
+                    pass
+                waits.append(coord.update_interval.total_seconds())
+                clock[0] += waits[-1]
+            assert waits[:11] == [fast] * 11 and waits[11] > fast and waits == sorted(waits), (mode, waits)
+            assert len(waits) < most and waits[-1] == min(cap, max(waits)) > fast, (mode, len(waits), waits[-1])
+            api.vehicle_status = lambda: road
+            asyncio.run(coord.refresh())
+            assert coord.update_interval.total_seconds() == fast, "it is back"
+            # The next outage begins anew.
+            api.vehicle_status = down
+            asyncio.run(coord.refresh())
+            assert coord.update_interval.total_seconds() == fast, mode
+
+
 def test_an_entry_back_from_the_new_platform_asks_for_reauth_not_a_keyerror():
     """#81: the new platform drops the legacy credentials, and an entry that
     came back without them used to die on `KeyError: 'device_id'` inside
