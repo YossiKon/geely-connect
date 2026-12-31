@@ -141,6 +141,8 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
         self._due: dict[str, tuple[str, Callable[[], None]]] = {}
         # The look at the car that follows the last command.
         self._after: Callable[[], None] = lambda: None
+        # When it unlocked the car, until somebody is known to have come to it.
+        self._opened: datetime | None = None
         self._last: dict[str, str] = {}
         # Where the car was asked for its place: when next, how often so far.
         self._find: tuple[Stand | None, datetime | None, int] = (None, None, 0)
@@ -193,7 +195,7 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
 
     async def async_turn_off(self, **_: Any) -> None:
         self._stop()
-        self._attr_is_on = False
+        self._attr_is_on, self._opened = False, None
         self.async_write_ha_state()
 
     def _report(self) -> dict[str, Any]:
@@ -302,9 +304,14 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
 
     @callback
     def _start_again(self) -> None:
-        """Another radius, or other hours: nothing is known by them yet."""
+        """Another radius, or other hours: nothing is known by them yet. As Home
+        Assistant starts, each setting comes by here as well. But a car that was
+        unlocked for nobody is still looked at: in Unlock only nothing else would
+        lock it again."""
         if self._attr_is_on:
             self._start()
+            if self._logic is not None and self._opened is not None:
+                self._check(self._logic, UNLOCK, self._opened, 1)
             self.async_write_ha_state()
 
     # ------------------------------------------------- what it hears of ---
@@ -322,6 +329,8 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
         logic = self._logic
         logic.home = None if self._settings.at_home else self._home()
         logic.read(car)
+        if self._opened is not None and self._came(logic, self._opened):
+            self._opened = None
         if not logic.unheard_of(car.at):
             self._told_no_more("road")
         if car.locked or logic.stand is None:
@@ -603,6 +612,7 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
     def _check(self, logic: Proximity, what: str, sent: datetime, checks: int) -> None:
         """Look at the car again, so long after a command."""
         self._after()
+        self._opened = sent if what == UNLOCK else None
 
         async def then(_now: datetime) -> None:
             async with self._busy:
@@ -635,15 +645,20 @@ class GeelyProximityLock(SwitchEntity, RestoreEntity):
         self._tell(f"Proximity Lock sent {self._car_name} the command to lock, and it "
                    "still reads unlocked.")
 
+    @staticmethod
+    def _came(logic: Proximity, since: datetime) -> bool:
+        """Whether somebody was at the car after that, or has driven it."""
+        stand = logic.stand
+        return stand is None or (stand.touched_at is not None and stand.touched_at >= since) or (
+            logic.driven and stand.since > since)
+
     async def _did_nobody_come(self, logic: Proximity, sent: datetime, checks: int) -> None:
         """A phone came near and the car opened for it, and nobody was at it
         since. Some cars lock again of themselves; this is for the others. One
         that has driven since, or that a phone is connected to, which takes an
         open door, had somebody come to it."""
-        stand = logic.stand
-        if logic.car.locked is not False or stand is None or logic.linked(logic.car.at) or (
-                stand.touched_at is not None and stand.touched_at >= sent) or (
-                logic.driven and stand.since > sent):
+        self._opened = None
+        if logic.car.locked is not False or logic.linked(logic.car.at) or self._came(logic, sent):
             return
         if not checks and logic.may_be_at_it(sent):
             self._check(logic, UNLOCK, sent, 1)

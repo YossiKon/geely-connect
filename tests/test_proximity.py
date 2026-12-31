@@ -415,20 +415,24 @@ def test_it_is_on_after_a_restart_if_it_was():
 
 
 def test_a_car_unlocked_just_before_a_restart_is_not_forgotten():
-    """Nobody came, and in Unlock only nothing else would lock it again."""
+    """Nobody came, and in Unlock only nothing else would lock it again. Each of
+    its settings has it start anew, if it is what it was again after the switch."""
     if not have_homeassistant():
         skip("homeassistant not installed")
-    for minutes, action, sent in ((3, "unlocked", ["lock"]), (3, "locked", []), (15, "unlocked", [])):
+    for minutes, action, sent, settings in ((3, "unlocked", ["lock"], 0), (3, "unlocked", ["lock"], 5),
+                                            (3, "locked", [], 5), (15, "unlocked", [], 5)):
         w = _World(locked=False)
         at = (w.now - timedelta(minutes=minutes)).isoformat()
         last = types.SimpleNamespace(state="on", attributes={"last_action": action, "last_action_at": at, "working": True})
 
-        async def run(w=w, last=last, action=action, sent=sent, minutes=minutes):
+        async def run(w=w, last=last, action=action, sent=sent, minutes=minutes, settings=settings):
             with w.patched():
                 e = w.switch(last=last)
                 w.settings.mode = "Unlock only"
                 await e.async_added_to_hass()
                 assert e.extra_state_attributes["last_action"] == action
+                for _ in range(settings):
+                    w.settings.changed()
                 await w.wait(400)
                 assert w.sent == [], "ten minutes since it was unlocked"
                 await w.wait(30)
@@ -1337,6 +1341,72 @@ async def test_a_car_nobody_came_to_is_locked_again(w, e):
     w.down = False
     await w.wait(670)
     assert w.sent == ["unlock", "lock"]
+
+
+def test_a_car_unlocked_in_vain_is_locked_whatever_began_anew_since():
+    """In Unlock only nothing else would lock it, and the radius can be set anew
+    meanwhile, step by step. But not one that somebody came to, who may sit in
+    it."""
+    if not have_homeassistant():
+        skip("homeassistant not installed")
+    for settings in (1, 3):
+        for came in (False, True):
+            w = _World()
+
+            async def run(w=w, settings=settings, came=came):
+                with w.patched():
+                    e = w.switch()
+                    await e.async_added_to_hass()
+                    w.settings.mode = "Unlock only"
+                    await _on_and_away(w, e)
+                    await _come(w)
+                    if came:
+                        await w.poll(locked=False, open=("doorOpenStatusDriver",))
+                        await w.poll(locked=False)
+                    await w.wait(35)
+                    for _ in range(settings):
+                        w.settings.changed()
+                    await w.wait(495)
+                    assert w.sent == ["unlock"], "ten minutes since it was unlocked"
+                    await w.wait(200)
+                    assert w.sent == (["unlock"] if came else ["unlock", "lock"]), came
+            asyncio.run(run())
+
+
+@_day
+async def test_an_unlock_in_vain_is_over_at_some_time(w, e):
+    """A car that its owner opens later is not locked for the sake of one from
+    before: it was locked again, from here or by itself, this was switched off
+    meanwhile, or its hours are over."""
+    await e.async_added_to_hass()
+    w.settings.mode = "Unlock only"
+
+    async def in_vain():
+        await w.poll(locked=True)
+        w.sent.clear()
+        await _on_and_away(w, e)
+        await _come(w)
+        assert w.sent == ["unlock"]
+
+    async def opened_by_hand():
+        await w.poll(locked=False)
+        w.settings.changed()
+        await w.wait(1300)
+        return w.sent
+    await in_vain()
+    await w.wait(700)
+    assert await opened_by_hand() == ["unlock", "lock"]
+    await in_vain()
+    await w.poll(locked=True)
+    await w.wait(700)
+    assert await opened_by_hand() == ["unlock"]
+    await in_vain()
+    await e.async_turn_off()
+    await e.async_turn_on()
+    assert await opened_by_hand() == ["unlock"]
+    await in_vain()
+    w.settings.hours = {"from": time(1), "until": time(2)}
+    assert await opened_by_hand() == ["unlock"]
 
 
 @_day
