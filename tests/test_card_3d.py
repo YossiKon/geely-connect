@@ -242,9 +242,9 @@ def test_no_hidden_marks_in_the_card_files():
     """Direction marks and the like are written as escapes: as themselves they
     cannot be seen in an editor, and can make a line read other than it runs."""
     hidden = re.compile("[​-‏‪-‮⁠-⁩﻿]")
-    for path in (MAIN, FILE):
-        for number, line in enumerate(_source(path).split("\n"), 1):
-            assert not hidden.search(line), (os.path.basename(path), number)
+    for name in [n for n in os.listdir(PKG) if n.endswith(".js")]:
+        for number, line in enumerate(_source(os.path.join(PKG, name)).split("\n"), 1):
+            assert not hidden.search(line), (name, number)
 
 
 def test_every_language_has_every_word_of_the_3d_card():

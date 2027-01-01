@@ -2579,19 +2579,18 @@
         const jump = this._whose3 !== this._prefix;
         if (jump) { this._shut3(); this._lock3 = null; }
         this._whose3 = this._prefix;
+        const wallbox = this._hidden("details") ? "" : this._chargerPanel();
         const look = [lang, !!STR[lang], this._hidden("header"), this._hidden("details"),
-          !!this._config.transparent].join();
+          !!this._config.transparent, wallbox].join();
         if (!this._shell3 || this._shell3.parentNode !== this.shadowRoot || look !== this._look3) {
           this._look3 = look;
-          this._frame3();
+          this._frame3(wallbox);
         }
         if (this._sel && !W[this._sel]) this._sel = null;
         this._head3(d);
         this._tiles3(W);
         this._tags3(W);
         this._panel3(d, W);
-        const charger = this._r("charger");
-        if (charger) charger.innerHTML = this._chargerPanel();
         this._ask3(d, W);
         this._pose3(jump);
         this._wire();
@@ -2616,7 +2615,7 @@
        * and the actions a long press offers, or why there are none while
        * driving, are where they were. `transparent: true` leaves out the
        * card's background and its border. */
-      _frame3() {
+      _frame3(wallbox) {
         this._shut3();               // what is asked in the old one, with the camera back from it
         const above = !this._hidden("header"), under = !this._hidden("details");
         const zoom = (key, ic, word) =>
@@ -2644,8 +2643,7 @@
               <div class="veil" data-r="veil" hidden>
                 <div class="sheet" dir="auto" data-r="sheet" role="dialog" tabindex="-1"></div></div>
             </div>${!under ? "" : `
-            <div class="tiles" data-r="tiles"></div>
-            <div data-r="charger"></div>
+            <div class="tiles" data-r="tiles"></div>${wallbox}
             <div class="panel" data-r="panel"></div>
             <div class="footer"><span class="micro">Geely Connect</span>
               <span class="micro" dir="auto" data-r="sync"></span></div>`}
@@ -3091,10 +3089,7 @@
         super._applyGate();
         if (!this._sheet || !this._shell3) return;
         const off = this._controlsHeld() || this._isDriving();
-        this._r("sheet").querySelectorAll("[data-do],[data-yes]").forEach((el) => {
-          const key = el.dataset.do || (this._sheet && this._sheet.pick && this._sheet.pick.key) || "";
-          el.disabled = String(key).indexOf("charger_") === 0 ? false : off;
-        });
+        this._r("sheet").querySelectorAll("[data-do],[data-yes]").forEach((el) => { el.disabled = off; });
       }
 
       // An opening armed on one part's panel is let go when another is picked.

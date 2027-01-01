@@ -129,10 +129,8 @@
   "section.home_charger": "Ładowarka domowa",
   "charger.start": "Start",
   "charger.stop": "Stop",
-  "charger.ask_start": "Uruchomić ładowarkę domową?",
-  "charger.ask_stop": "Zatrzymać ładowarkę domową?",
   "charger.power": "Moc",
-  "charger.energy": "Sesja",
+  "charger.energy": "Naładowano",
   "card3d.door_driver": "Drzwi kierowcy",
   "card3d.door_passenger": "Drzwi pasażera",
   "card3d.door_rear_left": "Tylne lewe drzwi",
@@ -262,10 +260,10 @@
   "form.cooldown": "Przerwa po każdym poleceniu",
   "form.cooldown.help": "Auto wykonuje jedno polecenie naraz",
   "form.driving_lock": "Blokuj przyciski podczas jazdy",
-  "form.charger_switch": "Przełącznik start/stop ładowarki",
-  "form.charger_start": "Przycisk start ładowarki",
-  "form.charger_stop": "Przycisk stop ładowarki",
-  "form.charger_status": "Stan ładowarki",
-  "form.charger_power": "Moc ładowarki",
-  "form.charger_energy": "Energia sesji ładowarki"
+  "form.charger_switch": "Przełącznik start/stop",
+  "form.charger_start": "Przycisk startu",
+  "form.charger_stop": "Przycisk zatrzymania",
+  "form.charger_status": "Stan",
+  "form.charger_power": "Moc",
+  "form.charger_energy": "Naładowana energia"
 }

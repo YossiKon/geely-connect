@@ -129,10 +129,8 @@
   "section.home_charger": "Kućni punjač",
   "charger.start": "Pokreni",
   "charger.stop": "Zaustavi",
-  "charger.ask_start": "Pokrenuti kućni punjač?",
-  "charger.ask_stop": "Zaustaviti kućni punjač?",
   "charger.power": "Snaga",
-  "charger.energy": "Sesija",
+  "charger.energy": "Napunjeno",
   "card3d.door_driver": "Vrata vozača",
   "card3d.door_passenger": "Vrata suvozača",
   "card3d.door_rear_left": "Zadnja leva vrata",
@@ -262,10 +260,10 @@
   "form.cooldown": "Pauza posle svake naredbe",
   "form.cooldown.help": "Vozilo izvršava naredbe jednu po jednu",
   "form.driving_lock": "Blokiraj dugmad tokom vožnje",
-  "form.charger_switch": "Prekidač pokretanja/zaustavljanja punjača",
-  "form.charger_start": "Dugme za pokretanje punjača",
-  "form.charger_stop": "Dugme za zaustavljanje punjača",
-  "form.charger_status": "Stanje punjača",
-  "form.charger_power": "Snaga punjača",
-  "form.charger_energy": "Energija sesije punjača"
+  "form.charger_switch": "Prekidač za pokretanje/zaustavljanje",
+  "form.charger_start": "Dugme za pokretanje",
+  "form.charger_stop": "Dugme za zaustavljanje",
+  "form.charger_status": "Stanje",
+  "form.charger_power": "Snaga",
+  "form.charger_energy": "Napunjena energija"
 }

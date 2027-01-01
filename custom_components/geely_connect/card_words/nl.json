@@ -129,10 +129,8 @@
   "section.home_charger": "Thuislader",
   "charger.start": "Start",
   "charger.stop": "Stop",
-  "charger.ask_start": "Thuislader starten?",
-  "charger.ask_stop": "Thuislader stoppen?",
   "charger.power": "Vermogen",
-  "charger.energy": "Sessie",
+  "charger.energy": "Geladen",
   "card3d.door_driver": "Bestuurdersdeur",
   "card3d.door_passenger": "Passagiersdeur",
   "card3d.door_rear_left": "Deur linksachter",
@@ -262,10 +260,10 @@
   "form.cooldown": "Pauze na elke opdracht",
   "form.cooldown.help": "De auto voert één opdracht tegelijk uit",
   "form.driving_lock": "Knoppen blokkeren tijdens het rijden",
-  "form.charger_switch": "Start/stop-schakelaar van de lader",
-  "form.charger_start": "Startknop van de lader",
-  "form.charger_stop": "Stopknop van de lader",
-  "form.charger_status": "Status van de lader",
-  "form.charger_power": "Vermogen van de lader",
-  "form.charger_energy": "Sessie-energie van de lader"
+  "form.charger_switch": "Start/stop-schakelaar",
+  "form.charger_start": "Startknop",
+  "form.charger_stop": "Stopknop",
+  "form.charger_status": "Status",
+  "form.charger_power": "Vermogen",
+  "form.charger_energy": "Geladen energie"
 }

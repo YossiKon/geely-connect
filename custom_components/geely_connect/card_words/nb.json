@@ -129,10 +129,8 @@
   "section.home_charger": "Hjemmelader",
   "charger.start": "Start",
   "charger.stop": "Stopp",
-  "charger.ask_start": "Starte hjemmeladeren?",
-  "charger.ask_stop": "Stoppe hjemmeladeren?",
   "charger.power": "Effekt",
-  "charger.energy": "Økt",
+  "charger.energy": "Ladet",
   "card3d.door_driver": "Førerdør",
   "card3d.door_passenger": "Passasjerdør",
   "card3d.door_rear_left": "Venstre bakdør",
@@ -262,10 +260,10 @@
   "form.cooldown": "Pause etter hver kommando",
   "form.cooldown.help": "Bilen utfører én kommando om gangen",
   "form.driving_lock": "Sperr knappene under kjøring",
-  "form.charger_switch": "Start/stopp-bryter for laderen",
-  "form.charger_start": "Startknapp for laderen",
-  "form.charger_stop": "Stoppknapp for laderen",
-  "form.charger_status": "Laderstatus",
-  "form.charger_power": "Laderens effekt",
-  "form.charger_energy": "Laderens øktenergi"
+  "form.charger_switch": "Start/stopp-bryter",
+  "form.charger_start": "Startknapp",
+  "form.charger_stop": "Stoppknapp",
+  "form.charger_status": "Status",
+  "form.charger_power": "Effekt",
+  "form.charger_energy": "Ladet energi"
 }

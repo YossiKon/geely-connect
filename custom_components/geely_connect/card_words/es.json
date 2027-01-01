@@ -129,10 +129,8 @@
   "section.home_charger": "Cargador de casa",
   "charger.start": "Iniciar",
   "charger.stop": "Detener",
-  "charger.ask_start": "¿Iniciar el cargador de casa?",
-  "charger.ask_stop": "¿Detener el cargador de casa?",
   "charger.power": "Potencia",
-  "charger.energy": "Sesión",
+  "charger.energy": "Cargado",
   "card3d.door_driver": "Puerta del conductor",
   "card3d.door_passenger": "Puerta del pasajero",
   "card3d.door_rear_left": "Puerta trasera izquierda",
@@ -262,10 +260,10 @@
   "form.cooldown": "Pausa después de cada comando",
   "form.cooldown.help": "El vehículo solo ejecuta un comando a la vez",
   "form.driving_lock": "Bloquear los botones durante la marcha",
-  "form.charger_switch": "Interruptor de inicio/parada del cargador",
-  "form.charger_start": "Botón de inicio del cargador",
-  "form.charger_stop": "Botón de parada del cargador",
-  "form.charger_status": "Estado del cargador",
-  "form.charger_power": "Potencia del cargador",
-  "form.charger_energy": "Energía de la sesión"
+  "form.charger_switch": "Interruptor de inicio/parada",
+  "form.charger_start": "Botón de inicio",
+  "form.charger_stop": "Botón de parada",
+  "form.charger_status": "Estado",
+  "form.charger_power": "Potencia",
+  "form.charger_energy": "Energía cargada"
 }

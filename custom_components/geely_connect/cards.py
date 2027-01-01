@@ -6,9 +6,9 @@ moment the integration is set up - no HACS frontend package, no manual resource
 entry. The 3D card is drawn by a file of its own, geely-card-3d.js, which
 geely-card.js asks for the first time that card is about to be seen; it is
 served the same way, and needs no resource. So are geely-card-form.js, the
-form in the card editor, geely-card-charger.js, the home charger panel asked
-for only when a card's `charger:` is set, and the files in card_words/, one a
-language, of which a page asks for the ones its cards are read in.
+form in the card editor, geely-card-charger.js, the home charger's panel for a
+card that is given `charger:`, and the files in card_words/, one a language, of
+which a page asks for the ones its cards are read in.
 
 Delivery is a Lovelace *resource* wherever possible, and only falls back to
 `add_extra_js_url`. The distinction matters: Lovelace awaits its resources
@@ -109,9 +109,9 @@ async def async_register_cards(hass: HomeAssistant) -> None:
         # the first page after an update would run the old one. Only a URL the
         # worker has not seen waits for the server, and the timestamp changes
         # on every download, including the re-downloads of one version while a
-        # fix is being tested. It is the newest of the three files', as
-        # geely-card.js asks for the 3D card's and the form's with the query
-        # it was loaded with itself, and the charger panel's the same way.
+        # fix is being tested. It is the newest of the four files', as
+        # geely-card.js asks for the 3D card's, the form's and the home
+        # charger's with the query it was loaded with itself.
         stamp = await hass.async_add_executor_job(_cards_stamp)
         url = f"{CARD_URL}?v={integration.version}&m={stamp}"
         # Both paths, deliberately: the resource is what Lovelace awaits, the
@@ -342,7 +342,7 @@ class GeelyCardFormView(GeelyCardView):
 
 
 class GeelyCardChargerView(GeelyCardView):
-    """Serve geely-card-charger.js, the home charger panel, the same way."""
+    """Serve geely-card-charger.js, the home charger's panel, the same way."""
 
     url = CARD_CHARGER_URL
     name = f"{DOMAIN}:cardcharger"

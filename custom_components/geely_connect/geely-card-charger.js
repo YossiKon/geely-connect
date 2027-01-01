@@ -1,136 +1,158 @@
-/* The home charger panel for Geely Connect's cards.
+/* The home charger's panel on Geely Connect's cards.
  *
- * geely-card.js asks for this file only when a card's config has `charger:`.
- * A dashboard that does not name a charger never loads it. The panel shows
- * the charger's state in Home Assistant's own words, its power and session
- * energy, and Start / Stop, each asked with the cards' two-tap confirmation. */
+ * geely-card.js asks for this file when a card that has the panel is given
+ * `charger:`, and a dashboard without one never loads it. The panel is an
+ * element of its own in a slot of the card's, and draws itself: a wallbox that
+ * reports every few seconds leaves the card as it stands, and a drawing of the
+ * card leaves a press on the panel, and the keyboard's place on it, as they
+ * are (two things take the card's help: _place and _holdDrawing). It shows
+ * the entities its owner named and no others, in Home Assistant's own words,
+ * and Start and Stop ask for the cards' second tap. */
 "use strict";
 
 (() => {
-  const KEYS = ["switch", "start", "stop", "status", "power", "energy"];
+  // As the cards have it: the second tap counts from half a second after the
+  // first, which waits for it three seconds.
+  const GAP_MS = 500, ASK_MS = 3000;
+  const PRESSED = ["switch", "start", "stop"], SHOWN = ["status", "power", "energy"];
+  const domainOf = (id) => id.split(".")[0];
+  /* What a press of Start or Stop calls, for what can be named in their place. */
+  const pressed = (domain) => (domain === "script" ? "turn_on"
+    : domain === "button" || domain === "input_button" ? "press" : "");
 
-  const entityId = (value) => {
-    if (typeof value !== "string") return "";
-    const id = value.trim().toLowerCase();
-    return /^[a-z0-9_]+\.[a-z0-9_]+$/.test(id) ? id : "";
-  };
-
-  const parse = (config) => {
-    const raw = config && config.charger;
+  const parse = (raw) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const out = {};
-    KEYS.forEach((key) => {
-      const id = entityId(raw[key]);
-      if (id) out[key] = id;
+    PRESSED.concat(SHOWN).forEach((key) => {
+      const id = typeof raw[key] === "string" ? raw[key].trim().toLowerCase() : "";
+      if (!/^[a-z0-9_]+\.[a-z0-9_]+$/.test(id)) return;
+      const domain = domainOf(id);
+      if (key === "switch" && domain !== "switch" && domain !== "input_boolean") return;
+      if ((key === "start" || key === "stop") && !pressed(domain)) return;
+      out[key] = id;
     });
-    return KEYS.some((key) => out[key]) ? out : null;
+    return Object.keys(out).length ? out : null;
   };
 
-  const stateOf = (hass, id) => (hass && hass.states && id && hass.states[id]) || null;
+  /* [domain, service, entity] of Start or Stop, or null: it has no such button. */
+  const command = (charger, what) => {
+    const id = charger.switch || charger[what];
+    if (!id) return null;
+    const domain = domainOf(id);
+    return [domain, charger.switch ? (what === "start" ? "turn_on" : "turn_off") : pressed(domain), id];
+  };
 
-  const domainOf = (id) => String(id || "").split(".")[0];
+  // A number and its unit keep their order among words read from the right.
+  const iso = (text) => `\u2068${text}\u2069`;
+  const put = (node, text) => {
+    if (node.textContent !== text) node.textContent = text;
+    node.hidden = !text;
+  };
 
-  const formatted = (card, st) => {
-    if (!st) return "";
-    const hass = card._hass;
-    if (hass && typeof hass.formatEntityState === "function") {
-      try {
-        const out = hass.formatEntityState(st);
-        if (out) return out;
-      } catch (err) { /* the raw state below */ }
+  class HomeCharger extends HTMLElement {
+    constructor() {
+      super();
+      const root = this.attachShadow({ mode: "open" });
+      root.innerHTML = `<style>
+        :host { display:block; margin:10px 0; padding:10px 12px; border-radius:14px; font-size:12px;
+          border:1px solid var(--divider-color, rgba(120,130,140,.22)); }
+        :host([hidden]), [hidden] { display:none !important; }
+        .head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+        b { flex:none; font-size:13px; font-weight:600; }
+        bdi { color: var(--secondary-text-color); overflow-wrap:anywhere; }
+        .read { margin-top:4px; }
+        .acts { display:flex; gap:8px; margin-top:8px; }
+        button { flex:1; padding:10px 12px; min-height:40px; border-radius:14px; background:none;
+          border:1px solid var(--divider-color, rgba(120,130,140,.25)); color: var(--primary-text-color);
+          font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform .1s ease; }
+        button:active { transform:scale(.95); }
+        button[disabled] { opacity:.35; pointer-events:none; }
+        button.armed { color: var(--geely-look); border-color: var(--geely-warn, #e8a13a);
+          background: color-mix(in srgb, var(--geely-warn, #e8a13a) 18%, transparent); }</style>
+        <div class="head"><b></b><bdi></bdi></div>
+        <div class="read"><bdi></bdi></div>
+        <div class="acts"><button type="button"></button><button type="button"></button></div>`;
+      const [start, stop] = root.querySelectorAll("button");
+      this._buttons = { start, stop };
+      [this._state, this._read] = root.querySelectorAll("bdi");
+      this._title = root.querySelector("b");
+      this._acts = root.querySelector(".acts");
+      this._of = "";               // the charger that was named when it was last drawn
+      this._armed = null;
+      this._armedAt = 0;
+      ["start", "stop"].forEach((what) => this._buttons[what].addEventListener("click",
+        (ev) => this._press(what, ev.timeStamp || performance.now())));
+      // (The repeats of a held Enter are dropped by the card it stands in.)
     }
-    const unit = st.attributes && st.attributes.unit_of_measurement;
-    return `${st.state}${unit ? " " + unit : ""}`;
-  };
 
-  const install = ({ esc }) => {
-    const css = `
-    .wallbox { margin:10px 0 4px; padding:10px 12px; border-radius:14px;
-      border:1px solid var(--divider-color, rgba(120,130,140,.22)); }
-    .wallbox .wb-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
-    .wallbox .wb-head b { font-size:13px; font-weight:600; }
-    .wallbox .wb-state { font-size:12px; color: var(--secondary-text-color); }
-    .wallbox .wb-read { display:flex; gap:12px; margin-top:4px; font-size:12px;
-      color: var(--secondary-text-color); }
-    .wallbox .wb-acts { display:flex; gap:8px; margin-top:8px; }
-    .wallbox .wb-acts .cbtn { flex:1; justify-content:center; }
-    .wallbox .cbtn.armed { border-color: color-mix(in srgb, var(--geely-warn, #e8a13a) 70%, transparent); }`;
+    connectedCallback() { if (this.card) this.draw(); }
+    disconnectedCallback() { this._arm(null); }
 
-    const panel = (card) => {
-      const charger = parse(card._config);
-      if (!charger) return "";
-      const status = charger.status && stateOf(card._hass, charger.status);
-      const stateWord = status ? formatted(card, status) : "";
-      const power = charger.power ? formatted(card, stateOf(card._hass, charger.power)) : "";
-      const energy = charger.energy ? formatted(card, stateOf(card._hass, charger.energy)) : "";
-      const sure = card._t("action.confirm_tap", "sure?");
-      const startArmed = card._armed === "charger_start";
-      const stopArmed = card._armed === "charger_stop";
-      const canStart = !!(charger.switch || charger.start);
-      const canStop = !!(charger.switch || charger.stop);
-      const btn = (key, label, armed) => `<button class="cbtn${armed ? " armed" : ""}" data-act="${key}">
-          <span>${esc(armed ? sure : label)}</span></button>`;
-      const reads = [
-        power ? `${esc(card._t("charger.power", "Power"))} ${esc(power)}` : "",
-        energy ? `${esc(card._t("charger.energy", "Session"))} ${esc(energy)}` : "",
-      ].filter(Boolean).join(" · ");
-      return `<style>${css}</style><div class="wallbox" data-charger="1">
-        <div class="wb-head">
-          <b>${esc(card._t("section.home_charger", "Home charger"))}</b>
-          ${stateWord ? `<span class="wb-state">${esc(stateWord)}</span>` : ""}
-        </div>
-        ${reads ? `<div class="wb-read">${reads}</div>` : ""}
-        ${(canStart || canStop) ? `<div class="wb-acts">
-          ${canStart ? btn("charger_start", card._t("charger.start", "Start"), startArmed) : ""}
-          ${canStop ? btn("charger_stop", card._t("charger.stop", "Stop"), stopArmed) : ""}
-        </div>` : ""}
-      </div>`;
-    };
+    /* The state of an entity its owner named, where there is one. */
+    _st(id) {
+      const states = this.card._hass && this.card._hass.states;
+      return (id && states && states[id]) || null;
+    }
 
-    const send = (card, domain, service, entity) => {
-      if (!card._hass || typeof card._hass.callService !== "function" || !entity) return;
-      try {
-        const out = card._hass.callService(domain, service, { entity_id: entity }, undefined, false);
-        if (out && typeof out.then === "function") {
-          out.catch((err) => card._toast(String((err && (err.message || err.error)) || "command failed")));
-        }
-      } catch (err) {
-        card._toast(String((err && err.message) || err));
-      }
-    };
+    /* A command to what is not there, or not reached, is dropped without a word. */
+    _reached(id) {
+      const st = this._st(id);
+      return !!st && st.state !== "unavailable";
+    }
 
-    const act = (card, key, confirmed, at) => {
-      const charger = parse(card._config);
+    /* What holds now, into the nodes that stand: none of them is replaced. */
+    draw() {
+      const card = this.card, charger = parse(card._config.charger), of = JSON.stringify(charger);
+      // A tap waits for its second one on the charger that was named then.
+      if (of !== this._of) this._arm(null);
+      this._of = of;
+      this.hidden = !charger;
       if (!charger) return;
-      const guarded = (k, fire) => (confirmed ? fire() : card._guarded(k, fire, at));
-      if (key === "charger_start") {
-        guarded("charger_start", () => {
-          if (charger.switch) send(card, domainOf(charger.switch), "turn_on", charger.switch);
-          else if (charger.start) send(card, "button", "press", charger.start);
-        });
-        return;
+      const [state, power, energy] = SHOWN.map((key) => {
+        const st = this._st(charger[key]);
+        return st ? card._fmt(st) : "";
+      });
+      put(this._title, card._t("section.home_charger", "Home charger"));
+      put(this._state, state);
+      put(this._read, [power && `${card._t("charger.power", "Power")} ${iso(power)}`,
+        energy && `${card._t("charger.energy", "Charged")} ${iso(energy)}`].filter(Boolean).join(" · "));
+      const words = { start: card._t("charger.start", "Start"), stop: card._t("charger.stop", "Stop") };
+      let any = false;
+      ["start", "stop"].forEach((what) => {
+        const button = this._buttons[what], does = command(charger, what), armed = this._armed === what;
+        any = any || !!does;
+        put(button, !does ? "" : armed ? card._t("action.confirm_tap", "sure?") : words[what]);
+        button.disabled = !does || !this._reached(does[2]);
+        button.classList.toggle("armed", armed);
+      });
+      this._acts.hidden = !any;
+      // As on the card (_pointed), what a pointer pressed is not left for Space,
+      // pressed later to scroll the page.
+      const at = this.shadowRoot.activeElement;
+      if (at && card._pointed && !this._armed) at.blur();
+    }
+
+    _arm(what, at) {
+      clearTimeout(this._armedTimer);
+      this._armed = what;
+      this._armedAt = at;
+      if (what) this._armedTimer = setTimeout(() => { this._arm(null); this.draw(); }, ASK_MS);
+    }
+
+    _press(what, at) {
+      const charger = parse(this.card._config.charger), does = charger && command(charger, what);
+      if (!does || !this._reached(does[2])) return;
+      if (this._armed !== what) this._arm(what, at);
+      else if (at - this._armedAt < GAP_MS) return;        // the second half of a double tap
+      else {
+        this._arm(null);
+        // What is refused Home Assistant says itself, in its own words.
+        Promise.resolve(this.card._hass.callService(does[0], does[1], { entity_id: does[2] })).catch(() => {});
       }
-      if (key === "charger_stop") {
-        guarded("charger_stop", () => {
-          if (charger.switch) send(card, domainOf(charger.switch), "turn_off", charger.switch);
-          else if (charger.stop) send(card, "button", "press", charger.stop);
-        });
-      }
-    };
+      this.draw();
+    }
+  }
 
-    const signature = (hass, config) => {
-      const charger = parse(config);
-      if (!charger) return "";
-      return KEYS.map((key) => {
-        const id = charger[key];
-        const st = id && hass && hass.states && hass.states[id];
-        if (!st) return "-";
-        return `${id}:${st.state}~${(st.attributes || {}).unit_of_measurement || ""}`;
-      }).join(",");
-    };
-
-    return { parse, panel, act, signature };
-  };
-
-  window.dispatchEvent(new CustomEvent("geely-card-charger", { detail: install }));
+  // geely-card.js listens for this while it loads the file, and defines it.
+  window.dispatchEvent(new CustomEvent("geely-home-charger", { detail: HomeCharger }));
 })();

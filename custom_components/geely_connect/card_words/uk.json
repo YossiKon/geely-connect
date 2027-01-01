@@ -129,10 +129,8 @@
   "section.home_charger": "Домашня зарядка",
   "charger.start": "Пуск",
   "charger.stop": "Стоп",
-  "charger.ask_start": "Запустити домашню зарядку?",
-  "charger.ask_stop": "Зупинити домашню зарядку?",
   "charger.power": "Потужність",
-  "charger.energy": "Сесія",
+  "charger.energy": "Заряджено",
   "card3d.door_driver": "Двері водія",
   "card3d.door_passenger": "Двері пасажира",
   "card3d.door_rear_left": "Задні ліві двері",
@@ -262,10 +260,10 @@
   "form.cooldown": "Пауза після кожної команди",
   "form.cooldown.help": "Авто виконує команди по одній",
   "form.driving_lock": "Блокувати кнопки під час руху",
-  "form.charger_switch": "Перемикач пуск/стоп зарядки",
-  "form.charger_start": "Кнопка пуску зарядки",
-  "form.charger_stop": "Кнопка зупинки зарядки",
-  "form.charger_status": "Стан зарядки",
-  "form.charger_power": "Потужність зарядки",
-  "form.charger_energy": "Енергія сесії зарядки"
+  "form.charger_switch": "Перемикач пуску/зупинки",
+  "form.charger_start": "Кнопка пуску",
+  "form.charger_stop": "Кнопка зупинки",
+  "form.charger_status": "Стан",
+  "form.charger_power": "Потужність",
+  "form.charger_energy": "Енергія зарядки"
 }

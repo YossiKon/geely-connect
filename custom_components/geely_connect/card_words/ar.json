@@ -129,10 +129,8 @@
   "section.home_charger": "شاحن المنزل",
   "charger.start": "بدء",
   "charger.stop": "إيقاف",
-  "charger.ask_start": "بدء شاحن المنزل؟",
-  "charger.ask_stop": "إيقاف شاحن المنزل؟",
   "charger.power": "القدرة",
-  "charger.energy": "الجلسة",
+  "charger.energy": "الطاقة المشحونة",
   "card3d.door_driver": "باب السائق",
   "card3d.door_passenger": "باب الراكب الأمامي",
   "card3d.door_rear_left": "الباب الخلفي الأيسر",
@@ -262,10 +260,10 @@
   "form.cooldown": "مدة الانتظار بعد كل أمر",
   "form.cooldown.help": "تنفّذ السيارة أمرًا واحدًا في كل مرة",
   "form.driving_lock": "تعطيل الأزرار أثناء سير السيارة",
-  "form.charger_switch": "مفتاح بدء/إيقاف الشاحن",
-  "form.charger_start": "زر بدء الشاحن",
-  "form.charger_stop": "زر إيقاف الشاحن",
-  "form.charger_status": "حالة الشاحن",
-  "form.charger_power": "قدرة الشاحن",
-  "form.charger_energy": "طاقة جلسة الشاحن"
+  "form.charger_switch": "مفتاح تبديل البدء/الإيقاف",
+  "form.charger_start": "زر البدء",
+  "form.charger_stop": "زر الإيقاف",
+  "form.charger_status": "الحالة",
+  "form.charger_power": "القدرة",
+  "form.charger_energy": "الطاقة المشحونة"
 }

@@ -16,7 +16,7 @@ FORM = os.path.join(PKG, "geely-card-form.js")
 CARDS = ["geely-card", "geely-card-compact", "geely-card-top", "geely-card-3d",
          "geely-card-mini", "geely-card-strip"]
 # In the card's YAML alone: percentages on a picture are not set in a form.
-YAML_ONLY = {"car_image_hotspots", "charger"}
+YAML_ONLY = {"car_image_hotspots"}
 
 _EDITOR = """() => {
     customElements.define("ha-form", class extends HTMLElement {
@@ -145,11 +145,14 @@ def test_every_option_of_the_readme_is_in_the_form():
     forms = _edit(run)
     options = _readme_options()
     assert len(options) > 25, sorted(options)
+    # `charger:` is one option, and a field for each of its lines.
+    forms = {tag: {re.sub(r"^charger_\w+$", "charger", name) for name in names} for tag, names in forms.items()}
     everywhere = set.union(*forms.values())
     assert everywhere - {"paint", "prefix"} == set(options) - YAML_ONLY, everywhere ^ set(options)
     names = {"3D card only": {"geely-card-3d"}, "Compact card only": {"geely-card-compact"},
              "Strip, mini and compact cards": {"geely-card-strip", "geely-card-mini", "geely-card-compact"},
-             "Full, top and 3D cards": {"geely-card", "geely-card-top", "geely-card-3d"}}
+             "Full, top and 3D cards": {"geely-card", "geely-card-top", "geely-card-3d"},
+             "Full, top, 3D and compact cards": {"geely-card", "geely-card-top", "geely-card-3d", "geely-card-compact"}}
     found = 0
     for option, text in options.items():
         for said, cards in names.items():
@@ -184,22 +187,15 @@ _SNAP = """async ([tag, config, engine = "Off"]) => {
     put("sensor.car_charge_complete", "2026-12-30T08:00:00+00:00", { device_class: "timestamp" });
     put("sensor.car_charger_connection", "Charging");
     put("switch.wallbox", "off");
-    put("switch.other_wallbox", "on");
     put("button.wallbox_start", "unknown");
     put("button.wallbox_stop", "unknown");
     put("sensor.wallbox_status", "Available");
     put("sensor.wallbox_power", "0", { unit_of_measurement: "kW", device_class: "power" });
     put("sensor.wallbox_energy", "0", { unit_of_measurement: "kWh", device_class: "energy" });
-    put("number.wallbox_current", "16", { unit_of_measurement: "A" });
-    h.entities["switch.wallbox"] = { platform: "wallbox", device_id: "wb", translation_key: "charging" };
-    h.entities["sensor.wallbox_status"] = { platform: "wallbox", device_id: "wb", translation_key: "status" };
-    h.entities["sensor.wallbox_power"] = { platform: "wallbox", device_id: "wb", translation_key: "power" };
-    h.devices.wb = { name: "Wallbox", manufacturer: "Wallbox" };
     h.locale = { language: "en", time_format: "24", time_zone: "local" };
     h.config = { country: "IL", time_zone: "UTC" };
     el.hass = h;
-    if (config.charger_switch || config.charger_start || config.charger_status
-        || config.charger_power || config.charger_energy || config.charger_stop) {
+    if (cfg.charger) {
       const until = Date.now() + 2000;
       while (!el.shadowRoot.querySelector("[data-charger]") && Date.now() < until) {
         await new Promise((ok) => setTimeout(ok, 20));
@@ -354,6 +350,28 @@ def test_only_what_is_changed_is_written():
     assert saved[-1] == was, saved[-1]
 
 
+def test_the_home_chargers_fields_are_the_lines_of_one_option():
+    """`charger:`, with whatever else its owner wrote there, and it goes with the last of them."""
+    def run(page, asked):
+        return page.evaluate("""async () => {
+            const tell = () => saved.splice(0).map((c) => [c.charger || null, Object.keys(c).filter((k) => /^charger_/.test(k))]);
+            await edit("geely-card-3d", { charger: { status: "sensor.wallbox_status", note: 1 } });
+            const shown = [form.data.charger_status, form.data.charger_switch];
+            form.change("charger_switch", "switch.wallbox"); form.change("charger_status", undefined);
+            form.change("charger_switch", "");
+            const kept = tell();
+            await edit("geely-card", {});
+            form.change("charger_start", "script.start"); form.change("charger_start", undefined);
+            return [shown, kept, tell()];
+        }""")
+
+    shown, kept, gone = _edit(run)
+    assert shown == ["sensor.wallbox_status", ""], shown
+    assert kept == [[{"status": "sensor.wallbox_status", "note": 1, "switch": "switch.wallbox"}, []],
+                    [{"note": 1, "switch": "switch.wallbox"}, []], [{"note": 1}, []]], kept
+    assert gone == [[{"start": "script.start"}, []], [None, []]], gone
+
+
 def test_a_number_can_be_deleted_and_typed_anew():
     """Its default came back the moment the field was empty, and what was typed
     next joined it: 190 and then 200 were saved as 190200. The field stays
@@ -411,9 +429,12 @@ def test_a_field_with_no_effect_is_not_there():
             has("geely-card-compact", {}, "battery_bold"), has("geely-card-compact", {"battery_size": 9}, "battery_bold"),
             has("geely-card-strip", {}, "nav_mode", "nav_travel"),
             has("geely-card-strip", {"buttons": ["maps"]}, "nav_mode", "nav_travel"),
-            has("geely-card", {"nav_mode": "locate"}, "nav_mode", "nav_travel"), has("geely-card", {"nav": []}, "nav_mode")]
+            has("geely-card", {"nav_mode": "locate"}, "nav_mode", "nav_travel"), has("geely-card", {"nav": []}, "nav_mode"),
+            has("geely-card", {"charger": {"start": "button.a"}}, "charger_start", "charger_stop"),
+            has("geely-card", {"charger": {"start": "button.a", "switch": "switch.a"}}, "charger_start", "charger_stop")]
 
-    assert _edit(run) == [[], ["car_image_facing"], [], ["battery_bold"], [], ["nav_mode", "nav_travel"], ["nav_mode"], []]
+    assert _edit(run) == [[], ["car_image_facing"], [], ["battery_bold"], [], ["nav_mode", "nav_travel"], ["nav_mode"], [],
+                          ["charger_start", "charger_stop"], []]
 
 
 def test_the_paint_is_picked_or_named():

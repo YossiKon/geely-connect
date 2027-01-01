@@ -129,10 +129,8 @@
   "section.home_charger": "Încărcător de acasă",
   "charger.start": "Pornește",
   "charger.stop": "Oprește",
-  "charger.ask_start": "Porniți încărcătorul de acasă?",
-  "charger.ask_stop": "Opriți încărcătorul de acasă?",
   "charger.power": "Putere",
-  "charger.energy": "Sesiune",
+  "charger.energy": "Încărcat",
   "card3d.door_driver": "Portieră șofer",
   "card3d.door_passenger": "Portieră pasager",
   "card3d.door_rear_left": "Portieră spate stânga",
@@ -262,10 +260,10 @@
   "form.cooldown": "Pauză după fiecare comandă",
   "form.cooldown.help": "Mașina execută comenzile una câte una",
   "form.driving_lock": "Blochează butoanele în mers",
-  "form.charger_switch": "Comutator pornire/oprire al încărcătorului",
-  "form.charger_start": "Buton de pornire al încărcătorului",
-  "form.charger_stop": "Buton de oprire al încărcătorului",
-  "form.charger_status": "Starea încărcătorului",
-  "form.charger_power": "Puterea încărcătorului",
-  "form.charger_energy": "Energia sesiunii de încărcare"
+  "form.charger_switch": "Comutator pornire/oprire",
+  "form.charger_start": "Buton de pornire",
+  "form.charger_stop": "Buton de oprire",
+  "form.charger_status": "Stare",
+  "form.charger_power": "Putere",
+  "form.charger_energy": "Energie încărcată"
 }

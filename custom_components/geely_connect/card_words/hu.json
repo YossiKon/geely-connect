@@ -129,10 +129,8 @@
   "section.home_charger": "Otthoni töltő",
   "charger.start": "Indítás",
   "charger.stop": "Leállítás",
-  "charger.ask_start": "Elindítja az otthoni töltőt?",
-  "charger.ask_stop": "Leállítja az otthoni töltőt?",
   "charger.power": "Teljesítmény",
-  "charger.energy": "Munkamenet",
+  "charger.energy": "Feltöltve",
   "card3d.door_driver": "Vezetőoldali ajtó",
   "card3d.door_passenger": "Utasoldali ajtó",
   "card3d.door_rear_left": "Bal hátsó ajtó",
@@ -262,10 +260,10 @@
   "form.cooldown": "Szünet minden parancs után",
   "form.cooldown.help": "Az autó egyszerre egy parancsot hajt végre",
   "form.driving_lock": "Gombok zárolása menet közben",
-  "form.charger_switch": "A töltő indítás/leállítás kapcsolója",
-  "form.charger_start": "A töltő indítógombja",
-  "form.charger_stop": "A töltő leállítógombja",
-  "form.charger_status": "A töltő állapota",
-  "form.charger_power": "A töltő teljesítménye",
-  "form.charger_energy": "A töltő munkamenetének energiája"
+  "form.charger_switch": "Indítás/leállítás kapcsoló",
+  "form.charger_start": "Indítógomb",
+  "form.charger_stop": "Leállítógomb",
+  "form.charger_status": "Állapot",
+  "form.charger_power": "Teljesítmény",
+  "form.charger_energy": "Feltöltött energia"
 }

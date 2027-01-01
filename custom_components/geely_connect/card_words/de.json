@@ -129,10 +129,8 @@
   "section.home_charger": "Wallbox",
   "charger.start": "Start",
   "charger.stop": "Stopp",
-  "charger.ask_start": "Wallbox starten?",
-  "charger.ask_stop": "Wallbox stoppen?",
   "charger.power": "Leistung",
-  "charger.energy": "Sitzung",
+  "charger.energy": "Geladen",
   "card3d.door_driver": "Fahrertür",
   "card3d.door_passenger": "Beifahrertür",
   "card3d.door_rear_left": "Tür hinten links",
@@ -262,10 +260,10 @@
   "form.cooldown": "Pause nach jedem Befehl",
   "form.cooldown.help": "Das Auto führt Befehle nur nacheinander aus",
   "form.driving_lock": "Tasten während der Fahrt sperren",
-  "form.charger_switch": "Start/Stopp-Schalter der Wallbox",
-  "form.charger_start": "Starttaste der Wallbox",
-  "form.charger_stop": "Stopptaste der Wallbox",
-  "form.charger_status": "Status der Wallbox",
-  "form.charger_power": "Leistung der Wallbox",
-  "form.charger_energy": "Energie der Ladesitzung"
+  "form.charger_switch": "Schalter für Start/Stopp",
+  "form.charger_start": "Starttaste",
+  "form.charger_stop": "Stopptaste",
+  "form.charger_status": "Zustand",
+  "form.charger_power": "Leistung",
+  "form.charger_energy": "Geladene Energie"
 }

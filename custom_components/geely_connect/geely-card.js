@@ -328,10 +328,8 @@
       "section.home_charger": "Home charger",
       "charger.start": "Start",
       "charger.stop": "Stop",
-      "charger.ask_start": "Start the home charger?",
-      "charger.ask_stop": "Stop the home charger?",
       "charger.power": "Power",
-      "charger.energy": "Session",
+      "charger.energy": "Charged",
     },
     th: {
       "action.charging": "ชาร์จ",
@@ -464,10 +462,8 @@
       "section.home_charger": "เครื่องชาร์จที่บ้าน",
       "charger.start": "เริ่ม",
       "charger.stop": "หยุด",
-      "charger.ask_start": "เริ่มเครื่องชาร์จที่บ้านไหม?",
-      "charger.ask_stop": "หยุดเครื่องชาร์จที่บ้านไหม?",
-      "charger.power": "กำลัง",
-      "charger.energy": "รอบนี้",
+      "charger.power": "กำลังไฟ",
+      "charger.energy": "ชาร์จแล้ว",
     },
     it: {
       "action.charging": "Ricarica",
@@ -600,10 +596,8 @@
       "section.home_charger": "Caricatore di casa",
       "charger.start": "Avvia",
       "charger.stop": "Ferma",
-      "charger.ask_start": "Avviare il caricatore di casa?",
-      "charger.ask_stop": "Fermare il caricatore di casa?",
       "charger.power": "Potenza",
-      "charger.energy": "Sessione",
+      "charger.energy": "Energia caricata",
     },
     bg: {
       "action.charging": "Зареждане",
@@ -736,10 +730,8 @@
       "section.home_charger": "Домашно зарядно",
       "charger.start": "Старт",
       "charger.stop": "Стоп",
-      "charger.ask_start": "Да се пусне ли домашното зарядно?",
-      "charger.ask_stop": "Да се спре ли домашното зарядно?",
       "charger.power": "Мощност",
-      "charger.energy": "Сесия",
+      "charger.energy": "Заредено",
     },
     pt: {
       "action.charging": "Carga",
@@ -872,10 +864,8 @@
       "section.home_charger": "Carregador de casa",
       "charger.start": "Iniciar",
       "charger.stop": "Parar",
-      "charger.ask_start": "Iniciar o carregador de casa?",
-      "charger.ask_stop": "Parar o carregador de casa?",
       "charger.power": "Potência",
-      "charger.energy": "Sessão",
+      "charger.energy": "Carregado",
     },
     he: {
       "action.charging": "טעינה",
@@ -1005,13 +995,11 @@
       "toast.retry_driving": "{command}: הפקודה לא בוצעה ולא תישלח שוב מעצמה, כי הרכב בנסיעה",
       "toast.busy": "{command}: הפקודה לא בוצעה, כי הרכב עדיין מבצע את הפקודה הקודמת. אפשר לנסות שוב בעוד כדקה",
       "topview.tire_flat": "תקר",
-      "section.home_charger": "עמדת טעינה בבית",
-      "charger.start": "התחל טעינה",
-      "charger.stop": "עצור טעינה",
-      "charger.ask_start": "להפעיל את עמדת הטעינה הביתית?",
-      "charger.ask_stop": "לעצור את עמדת הטעינה הביתית?",
+      "section.home_charger": "עמדת טעינה ביתית",
+      "charger.start": "התחלת טעינה",
+      "charger.stop": "עצירת טעינה",
       "charger.power": "הספק",
-      "charger.energy": "בסשן",
+      "charger.energy": "אנרגיה שנטענה",
     },
   };
 
@@ -1184,15 +1172,6 @@
    * reads the park brake too, which every card watches for the driving lock. */
   const PHOTO_WATCHED = ["binary_sensor.charger_plug",
     "binary_sensor.plugged_in_reported"];
-
-  /* CHARGER_LOAD_BEGIN */
-  const chargerWanted = (config) => {
-    const raw = config && config.charger;
-    return !!(raw && typeof raw === "object" && !Array.isArray(raw)
-      && ["switch", "start", "stop", "status", "power", "energy"].some((key) => raw[key]));
-  };
-  /* CHARGER_LOAD_END */
-
 
   const ACCENT = "var(--geely-accent, #2fd6a4)";
   const AMBER = "var(--geely-warn, #e8a13a)";
@@ -2362,9 +2341,9 @@
       this.shadowRoot.addEventListener("keydown", _dropRepeatedPress, true);
       // A drawing in the middle of a press on one of the card's buttons
       // loses the press (_followPress).
-      this.shadowRoot.addEventListener("pointerdown", () => this._followPress(), true);
+      this.shadowRoot.addEventListener("pointerdown", (ev) => this._followPress(ev), true);
       this.shadowRoot.addEventListener("keydown", (ev) => {
-        if (ev.key === " " && !ev.repeat) this._followPress();
+        if (ev.key === " " && !ev.repeat) this._followPress(ev);
       }, true);
       // Whether the focus is where a pointer left it. A drawing gives it back
       // where the keyboard took it (_safeRender), and that is by Tab: an arrow
@@ -2398,12 +2377,15 @@
       this._heldDraw = null;       // draws a held-back update when the hold runs out (_holdDrawing)
       this._pressAt = -Infinity;   // a press on the card began, until it is over (_followPress)
       this._pressOver = null;      // ends the press being followed
+      this._pressHome = false;     // that press is on the home charger's panel
       this._afterPressQueue = [];  // what waits for the press to end (_afterPress)
       this._afterPressTimer = null;
       this._drawnHass = null;      // the state the last drawing showed (_shownStale)
       this._shownTemp = NaN;       // the temperature on screen (_showPendingTemp)
       this._wasRemoved = false;    // taken off the page since (connectedCallback)
       this._tickWanted = false;    // the last drawing showed a countdown (_ensureMinuteTick)
+      this._homeCharger = null;    // the home charger's panel (_chargerPanel)
+      this._chargerAsked = -Infinity;
       this._sizeWatch = null;      // measures the action rows again on a resize (_watchSize)
       this._fitFrame = 0;
     }
@@ -2599,7 +2581,10 @@
 
     setConfig(config) {
       const previousVehicle = this._hass && this._vehicleBinding();
+      const charger = JSON.stringify(this._config.charger);
       this._config = config || {};
+      // The pop-up was made with the home charger that was named then.
+      if (JSON.stringify(this._config.charger) !== charger) this._dropExpandDialog();
       // YAML hands over a bare number for `prefix: 2024`; _title() and the
       // entity ids need a string.
       this._prefix = this._config.prefix ? String(this._config.prefix) : null;
@@ -2621,7 +2606,6 @@
           this._holdUntil = 0;
           this._visualHoldUntil = 0;
         }
-        this._loadCharger();
         this._safeRender();
       }
     }
@@ -2665,6 +2649,7 @@
         if (Number(a.temperature) === this._pendingTemp) this._pendingTemp = null;
       }
       this._update();
+      this._drawCharger();
     }
 
     /* Draw the card again if Home Assistant's last update changed what it
@@ -2719,14 +2704,15 @@
      * the button being pressed, and the press is lost. So the drawing is
      * held back: the end of the press draws it, and a timer when the
      * longer of the two runs out, if nothing has drawn it first. A car
-     * that starts moving is drawn at once, its controls greyed. */
+     * that starts moving is drawn at once, its controls greyed, unless the
+     * press is on the home charger's panel: that one is not the car's. */
     _holdDrawing() {
       const now = performance.now();
       const at = this.shadowRoot.activeElement;
       const typing = at && at.matches("input[data-time]")
         ? TYPING_MS - (now - this._lastKeyAt) : 0;
-      const left = Math.max(typing, PRESS_MS - (now - this._pressAt));
-      if (!(left > 0) || this._isDriving()) return false;
+      const pressing = PRESS_MS - (now - this._pressAt), left = Math.max(typing, pressing);
+      if (!(left > 0) || (this._isDriving() && !(pressing > 0 && this._pressHome))) return false;
       clearTimeout(this._heldDraw);
       this._heldDraw = setTimeout(() => {
         this._heldDraw = null;
@@ -2750,8 +2736,9 @@
      * first. The drawings a press makes itself, inside its click (a
      * two-tap action's arm), are not held. A press on the compact card's
      * windows menu is followed the same way (_openWindowsMenu). */
-    _followPress() {
+    _followPress(ev) {
       this._pressAt = performance.now();
+      this._pressHome = !!this._homeCharger && !!ev && ev.target === this._homeCharger;
       if (this._pressOver) return;
       let wait = null;
       const over = () => {
@@ -2868,6 +2855,7 @@
       const place = this._pointed ? null : this._place();
       try {
         this._render();
+        this._drawCharger();
         this.toggleAttribute("arabic", !!STR.ar && this._lang(this._hass) === "ar");
         this._wirePhoto();
         this._wireExpand();
@@ -3086,29 +3074,7 @@
         })
         .join("|") + `|${this._armed || ""}|${this._pendingTemp}`
         + `|${this._waiting() ? "wait" : ""}|${this._lang(hass)}${STR[this._lang(hass)] ? "" : "?"}`
-        + `|${JSON.stringify([this._clockLang(hass), this._clockOptions(hass)])}`
-        + `|${this._chargerSignature(hass)}`;
-    }
-
-    _chargerSignature(hass) {
-      if (!chargerWanted(this._config)) return "";
-      if (chargerKit) return chargerKit.signature(hass, this._config);
-      const raw = this._config.charger;
-      return ["switch", "start", "stop", "status", "power", "energy"].map((key) => {
-        const id = raw[key];
-        const st = id && hass.states && hass.states[id];
-        return st ? `${id}:${st.state}` : "-";
-      }).join(",");
-    }
-
-    _loadCharger() {
-      if (!chargerWanted(this._config) || chargerKit || this._chargerAsked) return;
-      this._chargerAsked = true;
-      loadCharger().then(() => {
-        this._chargerAsked = false;
-        this._sig = "";
-        if (this._hass) this._safeRender();
-      }, () => { this._chargerAsked = false; });
+        + `|${JSON.stringify([this._clockLang(hass), this._clockOptions(hass)])}`;
     }
 
     /* Whether two of the frontend's formatters print each entity the card
@@ -3759,6 +3725,8 @@
     /* Where the focus is, as the way to what will stand there in the next
      * drawing: a button, a link, or the picture that opens the full card. */
     _place() {
+      const home = this._homeCharger && this._homeCharger.shadowRoot.activeElement;
+      if (home) return () => home;             // it stays, but Firefox takes the focus with its slot
       const at = this.shadowRoot.activeElement;
       const same = !at ? null : at.dataset.act ? `[data-act="${at.dataset.act}"]`
         : [".nav", ".expandable"].find((kind) => at.matches(kind));
@@ -3899,10 +3867,6 @@
      * compact card's windows menu - so the card does not ask for another.
      * `at` is when the tap happened (see _guarded). */
     _onAction(key, confirmed = false, at = performance.now()) {
-      if (String(key || "").indexOf("charger_") === 0) {
-        this._onChargerAction(key, confirmed, at);
-        return;
-      }
       // The buttons are disabled while driving, but a disabled button is a
       // styling promise, not a lock: keyboard activation and anything that
       // reaches this method another way would still fire a command the car is
@@ -4254,8 +4218,7 @@
       const driving = this._isDriving();
       const waiting = this._controlsHeld();
       this.shadowRoot.querySelectorAll("[data-act]").forEach((el) => {
-        const charger = String(el.dataset.act || "").indexOf("charger_") === 0;
-        const off = charger ? false : waiting || (driving && el.dataset.act !== "refresh");
+        const off = waiting || (driving && el.dataset.act !== "refresh");
         el.toggleAttribute("disabled", off);
         el.classList.toggle("blocked", off);
         if (off) el.setAttribute("aria-disabled", "true");
@@ -4315,15 +4278,41 @@
       </div>`;
     }
 
+    /* The place of the home charger's panel, where `charger:` names its
+     * entities. The panel is an element of its own (geely-card-charger.js)
+     * that stands beside this card's drawing, in a slot of it: neither draws
+     * the other again. A card asks for its file the first time it has a
+     * place for it, and once a minute at most while it cannot be had. */
     _chargerPanel() {
-      if (!chargerWanted(this._config)) return "";
-      this._loadCharger();
-      return chargerKit ? chargerKit.panel(this) : "";
+      if (!this._config.charger) {
+        if (this._homeCharger) this._homeCharger.remove();
+        this._homeCharger = null;
+        return "";
+      }
+      if (!this._homeCharger) this._plugInCharger();
+      return '<slot name="charger"></slot>';
     }
 
-    _onChargerAction(key, confirmed, at) {
-      if (!chargerKit) return;
-      chargerKit.act(this, key, confirmed, at);
+    _plugInCharger() {
+      if (HomeCharger) {
+        defineOnce(CHARGER, HomeCharger);      // again, where a polyfill has emptied the registry
+        this._homeCharger = document.createElement(CHARGER);
+        this._homeCharger.card = this;
+        this._homeCharger.slot = "charger";
+        this.appendChild(this._homeCharger);
+        return;
+      }
+      if (performance.now() - this._chargerAsked < 60000) return;
+      this._chargerAsked = performance.now();
+      loadCharger().then(() => {
+        if (this._config.charger && !this._homeCharger) this._plugInCharger();
+      }, (err) => console.warn(`geely-card: no panel for the home charger: ${err.message}`));
+    }
+
+    /* On every update: its entities are none this card watches. */
+    _drawCharger() {
+      if (!this._homeCharger) return;
+      try { this._homeCharger.draw(); } catch (err) { /* its own failure */ }
     }
 
     /* The full climate panel: temperature stepper, the car's own rapid
@@ -6175,18 +6164,16 @@
   window.addEventListener(FORM, (ev) => {
     if (typeof ev.detail === "function") defineOnce(FORM, ev.detail({ STR, MORE_WORDS, wordsComing, base: GeelyCardBase.prototype }));
   });
-  /* The home charger panel is a file of its own as well, asked for only when
-   * a card's config names a charger. A dashboard that does not is left as it
-   * was: the file is not fetched, and no entity in the house is looked at. */
-  let chargerKit = null;
+  /* And so is the home charger's panel, asked for by _plugInCharger. */
+  const CHARGER = "geely-home-charger";
+  let HomeCharger = null;                // the class, once its file has run
   let chargerFile = null;
-  window.addEventListener("geely-card-charger", (ev) => {
-    if (!chargerKit && typeof ev.detail === "function") chargerKit = ev.detail({ esc });
+  window.addEventListener(CHARGER, (ev) => {
+    if (!HomeCharger && typeof ev.detail === "function") HomeCharger = ev.detail;
   });
   const loadCharger = () => {
-    if (chargerKit) return Promise.resolve();
     if (!chargerFile) {
-      chargerFile = loadBeside("geely-card-charger.js", () => chargerKit);
+      chargerFile = loadBeside("geely-card-charger.js", () => HomeCharger);
       chargerFile.catch(() => { chargerFile = null; });
     }
     return chargerFile;

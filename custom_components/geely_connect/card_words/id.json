@@ -129,10 +129,8 @@
   "section.home_charger": "Pengisi daya rumah",
   "charger.start": "Mulai",
   "charger.stop": "Berhenti",
-  "charger.ask_start": "Mulai pengisi daya rumah?",
-  "charger.ask_stop": "Hentikan pengisi daya rumah?",
   "charger.power": "Daya",
-  "charger.energy": "Sesi",
+  "charger.energy": "Daya terisi",
   "card3d.door_driver": "Pintu pengemudi",
   "card3d.door_passenger": "Pintu penumpang depan",
   "card3d.door_rear_left": "Pintu belakang kiri",
@@ -262,10 +260,10 @@
   "form.cooldown": "Jeda setelah setiap perintah",
   "form.cooldown.help": "Mobil menjalankan perintah satu per satu",
   "form.driving_lock": "Kunci tombol saat mobil dikemudikan",
-  "form.charger_switch": "Sakelar mulai/berhenti pengisi daya",
-  "form.charger_start": "Tombol mulai pengisi daya",
-  "form.charger_stop": "Tombol berhenti pengisi daya",
-  "form.charger_status": "Status pengisi daya",
-  "form.charger_power": "Daya pengisi daya",
-  "form.charger_energy": "Energi sesi pengisi daya"
+  "form.charger_switch": "Sakelar mulai/berhenti",
+  "form.charger_start": "Tombol mulai",
+  "form.charger_stop": "Tombol berhenti",
+  "form.charger_status": "Status",
+  "form.charger_power": "Daya",
+  "form.charger_energy": "Energi terisi"
 }

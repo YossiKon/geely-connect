@@ -525,13 +525,7 @@ Everything else is optional:
 | `car_image:` | *none* | Path or URL to your own photo of the car (e.g. `/local/geely/mycar.png` for a file in `config/www/geely/`). It replaces the drawn car on the side-view cards and keeps the live overlay: headlights, tail lights, charge port and the open-panel markers. Use a transparent PNG/WebP, side-on, cropped at the tyres |
 | `car_image_facing:` | `left` | Which way the car in your image points. Set `right` for an image facing the other way, and the overlay is mirrored to match. Positions you set in `car_image_hotspots` are used as given |
 | `car_image_hotspots:` | *sensible defaults* | Fine-tune where the overlay lights sit on your image, as percentages - e.g. `{headlight: [8, 46], taillight: [94, 37], port: [86, 40]}`. `ground` (default `[50, 100]`, the bottom edge) is where the shadow sits |
-| `charger:` | *none* | Home charger on the full, top, compact and 3D cards. Shown only when this is set. An object names the entities below. Without it the cards look as they always did, and the charger panel's file is not loaded |
-| `charger_switch:` | *none* | Start/stop switch of the home charger, written as `charger: { switch: ... }` |
-| `charger_start:` | *none* | Start button of the home charger, used with the stop button when there is no switch |
-| `charger_stop:` | *none* | Stop button of the home charger |
-| `charger_status:` | *none* | Status sensor or binary sensor of the home charger |
-| `charger_power:` | *none* | Power sensor of the home charger |
-| `charger_energy:` | *none* | Session energy sensor of the home charger |
+| `charger:` | *none* | Full, top, 3D and compact cards: a panel for your home charger, from the entities you name. See [Home charger](#home-charger) |
 
 ```yaml
 type: custom:geely-card
@@ -562,24 +556,26 @@ control, because the car's cloud API has none.
 
 ### Home charger
 
-The full, top, compact and 3D cards can show a compact **Home charger** panel:
-the charger's state in Home Assistant's own words, power, session energy, and
-Start / Stop. Start and Stop arm on the first tap and fire on a second one
-at least half a second later, the same confirmation the cards use for Unlock.
-A double tap does not confirm, and nothing is sent when the card is drawn.
-
-The panel is shown only when `charger:` is set. Without it the cards look
-exactly as they did before, and the panel's file is not loaded. The same
-fields are in the card editor.
+The full, top, 3D and compact cards can have a panel for the charger at your home, a
+wallbox that another integration brought into Home Assistant: its state, its power,
+what it has charged, and Start and Stop. It is there when you name its entities.
+Nothing is searched for, and without `charger:` nothing of it is loaded.
 
 ```yaml
 type: custom:geely-card-compact
 charger:
-  switch: switch.wallbox          # or start: button.wallbox_start and stop: button.wallbox_stop
+  switch: switch.wallbox          # or start: and stop:, each a button or a script
   status: sensor.wallbox_status
   power: sensor.wallbox_power
   energy: sensor.wallbox_session_energy
 ```
+
+![The compact card with a panel for the home charger](docs/images/card-charger.png)
+
+Each line is optional, and all of them are in the card editor too. Start and Stop
+ask for a second tap, as Unlock does, and are greyed out while their entity is
+missing or unavailable. They go to the charger and not to the car, so they work
+while the car is driven or busy as well.
 
 ### If a card ever misbehaves
 
@@ -1699,7 +1695,7 @@ custom_components/geely_connect/   the integration itself (what gets installed)
 ├── geely-card.js                  the built-in dashboard cards
 ├── geely-card-3d.js               the 3D card's model, drawing and words
 ├── geely-card-form.js            the form for a card's options in the card editor
-├── geely-card-charger.js         the home charger panel, loaded only when `charger:` is set
+├── geely-card-charger.js         the home charger's panel, for a card that is given `charger:`
 ├── card_words/                    the cards' other languages, a file each
 ├── manifest.json                  integration metadata
 └── *.py                           platforms, API client, config flow, …

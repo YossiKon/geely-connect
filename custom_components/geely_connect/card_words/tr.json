@@ -129,10 +129,8 @@
   "section.home_charger": "Ev şarj cihazı",
   "charger.start": "Başlat",
   "charger.stop": "Durdur",
-  "charger.ask_start": "Ev şarj cihazı başlatılsın mı?",
-  "charger.ask_stop": "Ev şarj cihazı durdurulsun mu?",
   "charger.power": "Güç",
-  "charger.energy": "Oturum",
+  "charger.energy": "Şarj edilen enerji",
   "card3d.door_driver": "Sürücü kapısı",
   "card3d.door_passenger": "Ön yolcu kapısı",
   "card3d.door_rear_left": "Sol arka kapı",
@@ -262,10 +260,10 @@
   "form.cooldown": "Her komuttan sonra bekleme süresi",
   "form.cooldown.help": "Araç, komutları tek tek yerine getirir",
   "form.driving_lock": "Sürüş sırasında düğmeleri kilitle",
-  "form.charger_switch": "Şarj cihazı başlat/durdur anahtarı",
-  "form.charger_start": "Şarj cihazı başlat düğmesi",
-  "form.charger_stop": "Şarj cihazı durdur düğmesi",
-  "form.charger_status": "Şarj cihazı durumu",
-  "form.charger_power": "Şarj cihazı gücü",
-  "form.charger_energy": "Şarj oturumu enerjisi"
+  "form.charger_switch": "Başlat/durdur anahtarı",
+  "form.charger_start": "Başlat düğmesi",
+  "form.charger_stop": "Durdur düğmesi",
+  "form.charger_status": "Durum",
+  "form.charger_power": "Güç",
+  "form.charger_energy": "Şarj edilen enerji"
 }
