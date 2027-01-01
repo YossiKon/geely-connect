@@ -2791,7 +2791,8 @@
         if (!box) return;
         const had = at && box.contains(at) ? ["part", "act", "whole", "more"].find((k) => at.dataset[k]) : null;
         box.innerHTML = sel ? this._part3(sel, d, W) : this._whole3(d.s, d.cabin.on);
-        if (!had) return;
+        // An action a pointer pressed is not one the keyboard is on (_safeRender).
+        if (!had || (had === "act" && this._pointed)) return;
         const now = box.querySelector(`[data-${had}="${at.dataset[had]}"]`) || this._r("view");
         now.focus({ preventScroll: true });
       }

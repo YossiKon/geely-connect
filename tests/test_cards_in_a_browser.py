@@ -4971,6 +4971,77 @@ def test_the_focus_given_back_does_not_move_the_page_or_leave_it():
     assert outside["doc"] == "away", outside
 
 
+def test_the_keyboard_keeps_its_place_through_any_drawing():
+    """An update between the two presses of Enter on Unlock drew the card again,
+    any update at all, and the second press went to the page: on a home where
+    something always changes Unlock could not be confirmed from the keyboard.
+    The focus stays with the button, the link or the picture it was on, whatever
+    draws the card, and a card without it takes none."""
+    nudged, read, settings, outside = _type_times([
+        {"steps": ["focus:unlock", "Enter", "pause", "nudge", "Enter"]},
+        {"steps": ["focus:unlock", "Enter", "pause", "redraw", "nudge", "give:sensor.car_battery=55", "Enter"]},
+        {"steps": ["focus:lock", "settings", "redraw"]},
+        {"steps": ["awayfocus", "redraw", "settings"]},
+    ])
+    for got in (nudged, read):
+        assert got["calls"] == ["lock.unlock lock.car_doors"], got
+    assert settings["draws"] >= 2 and settings["active"] == "lock", settings
+    assert outside["draws"] >= 2 and outside["active"] is None and outside["doc"] == "away", outside
+
+    got = _evaluate("""() => {
+        const out = {};
+        for (const tag of ["geely-card", "geely-card-compact", "geely-card-top", "geely-card-strip", "geely-card-mini"]) {
+          const el = document.createElement(tag), root = el.shadowRoot;
+          document.body.appendChild(el);
+          let hass = window.mkHass({ at: [32.1, 34.8], seats: {}, frunk: "unknown" });
+          el.setConfig({}); el.hass = hass;
+          const all = () => [...root.querySelectorAll("a[href], button, [tabindex]")];
+          const lost = [], count = all().length;
+          for (let i = 0; i < count; i++) {
+            const was = all()[i], id = "sensor.car_battery";
+            was.focus();
+            hass = { ...hass, states: { ...hass.states, [id]: { ...hass.states[id], state: String(20 + i) } } };
+            el.hass = hass;
+            if (was.isConnected || all().indexOf(root.activeElement) !== i) lost.push([was.className, was.dataset.act || ""]);
+          }
+          out[tag] = [count, lost];
+        }
+        return out;
+    }""")
+    assert got["geely-card"][0] > 15 and all(count >= 3 and not lost for count, lost in got.values()), got
+
+
+def test_a_pointer_leaves_no_place_for_space_to_press():
+    """A button that was clicked has the focus as well. Given back by every drawing,
+    one click on Unlock that was thought better of, and Space pressed twice later
+    to scroll the page, unlocked the car. The next update takes that place away,
+    whatever key came before it, and who goes on by Tab keeps the one it leads to."""
+    left, arrow, space, with_keys = _type_times([
+        {"steps": ["click:unlock", "armout", "nudge", "redraw", "Space", "pause", "Space"]},
+        {"steps": ["click:unlock", "ArrowDown", "nudge", "armout", "nudge", "Space", "pause", "Space"]},
+        {"steps": ["click:unlock", "armout", "Space", "pause", "nudge", "Space"]},
+        {"steps": ["click:unlock", "armout", "Tab", "focus:unlock", "Enter", "pause", "nudge", "Enter"]},
+    ])
+    for got in (left, arrow, space):
+        assert got["calls"] == [] and got["active"] is None, got
+    assert with_keys["calls"] == ["lock.unlock lock.car_doors"], with_keys
+
+
+def test_a_field_whose_picker_is_open_is_not_drawn_away():
+    """A phone's picker is open from the tap on the field until a time is chosen,
+    with no key pressed, and a drawing in the meantime replaced the field. Like
+    the one under a typed time it waits, half a minute at most."""
+    chosen, left, late = _type_times([
+        {"steps": ["down", "up", "pause", "redraw", "pick", "away"]},
+        {"steps": ["down", "up", "pause", "redraw", "away", "nudge"]},
+        {"steps": ["down", "up", "late", "wait"]},
+    ])
+    assert chosen["drawn"][:4] == [0, 0, 0, 0], chosen
+    assert chosen["calls"] == [f"{_START} 06:45:00"], chosen
+    assert left["drawn"] == [0, 0, 0, 0, 0, 1] and left["calls"] == [], left
+    assert late["drawn"] == [0, 0, 0, 1], late
+
+
 def test_keys_that_end_where_they_began_send_nothing_over_a_time_set_elsewhere():
     """While a typed time holds the card's drawing back, a field can show
     an old time: the start or the end set elsewhere meanwhile had not

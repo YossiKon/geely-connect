@@ -1766,6 +1766,37 @@ def test_a_double_tap_on_whole_car_presses_nothing():
     assert calls == [["switch", "toggle", "defrost"]], calls
 
 
+def test_a_click_leaves_no_place_for_space_to_press():
+    """As on the other cards (test_a_pointer_leaves_no_place_for_space_to_press):
+    an update takes the focus off an action that was clicked, and leaves it on
+    one that Tab led to."""
+    def run(page, asked):
+        _open(page, cfg={"cooldown": 0})
+        place = "() => { const a = it.root().activeElement; return a && a.dataset.act; }"
+        spot = page.evaluate("""() => { const r = it.root().querySelector('[data-act="unlock"]').getBoundingClientRect();
+            return [r.x + r.width / 2, r.y + r.height / 2]; }""")
+        page.mouse.click(*spot)
+        page.wait_for_timeout(3300)
+        clicked = page.evaluate(place)
+        page.evaluate("() => it.set({ 'sensor.battery': '41' })")
+        after = page.evaluate(place)
+        page.keyboard.press("Space")
+        page.wait_for_timeout(700)
+        page.keyboard.press("Space")
+        sent = page.evaluate("() => it.calls.length")
+        page.evaluate("() => it.root().querySelector('[data-act=\"lock\"]').focus()")
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")
+        page.evaluate("() => it.set({ 'sensor.battery': '42' })")
+        page.wait_for_timeout(700)
+        page.keyboard.press("Enter")
+        return clicked, after, sent, page.evaluate("() => it.calls")
+
+    clicked, after, sent, calls = _browse(run)
+    assert (clicked, after, sent) == ("unlock", None, 0), (clicked, after, sent)
+    assert calls == [["lock", "unlock", "doors"]], calls
+
+
 def test_a_late_frame_of_an_earlier_tap_opens_no_way():
     """On a page slow enough, the frame the first of two changes had waited for
     came after the second, which then counted as seen: a tap on the button that

@@ -1059,11 +1059,11 @@
    * the field; one made this soon after the tap that opened the picker
    * waits for the field to be left, as a typed time does. */
   const TYPED_MS = 500;
-  /* How long after a key pressed in one of the card's time fields an
-   * update waits to be drawn while one of them has the focus
-   * (_holdDrawing): long enough for a pause in the middle of a time, and
-   * the most a field left with the focus in it can keep the card from
-   * showing a new reading. */
+  /* How long after a key pressed in one of the card's time fields, or the
+   * pointer on one, an update waits to be drawn while one of them has the
+   * focus (_holdDrawing): long enough for a pause in the middle of a time,
+   * or for a choice in a phone's picker, and the most a field left with the
+   * focus in it can keep the card from showing a new reading. */
   const TYPING_MS = 30000;
   /* The longest a press on the card holds a drawing back (_followPress):
    * a click held down longer than a deliberate one, or a press whose end
@@ -2315,6 +2315,13 @@
       this.shadowRoot.addEventListener("keydown", (ev) => {
         if (ev.key === " " && !ev.repeat) this._followPress();
       }, true);
+      // Whether the focus is where a pointer left it. A drawing gives it back
+      // where the keyboard took it (_safeRender), and that is by Tab: an arrow
+      // or Space after a click is for the page.
+      this._pointed = false;
+      this.shadowRoot.addEventListener("pointerdown", () => { this._pointed = true; }, true);
+      ["keydown", "keyup"].forEach((type) => this.shadowRoot.addEventListener(type,
+        (ev) => { if (ev.key === "Tab") this._pointed = false; }, true));
       // The picker (and some dashboards) set `hass` before `setConfig` -
       // every field the render path touches must already exist.
       this._config = {};
@@ -2336,7 +2343,7 @@
       this._fmtFn = null;          // the formatter the next update is compared with (set hass)
       this._timeTyped = null;      // the time field typed into, its time not sent yet (_wireTime)
       this._own = "";              // the language on the card, where it has a `language:` of its own
-      this._lastKeyAt = -Infinity; // the last key pressed in a time field (_holdDrawing)
+      this._lastKeyAt = -Infinity; // the last key or press in a time field (_holdDrawing)
       this._heldDraw = null;       // draws a held-back update when the hold runs out (_holdDrawing)
       this._pressAt = -Infinity;   // a press on the card began, until it is over (_followPress)
       this._pressOver = null;      // ends the press being followed
@@ -2649,7 +2656,8 @@
 
     /* Is a time being typed, or a press on the card under way? A time is
      * typed while one of the time fields has the focus and a key was
-     * pressed in one of them less than TYPING_MS ago; a press lasts from
+     * pressed in one of them less than TYPING_MS ago, or the pointer on
+     * one: a phone's picker is open from that press on; a press lasts from
      * the pointer or Space going down on the card to the end of its click
      * (_followPress), PRESS_MS at most. A drawing would put the fields
      * back to the car's times and take the focus with the old field: a
@@ -2713,12 +2721,9 @@
           // keyboard user had to find the button again. The new button
           // takes it, as after an arm, without a scroll
           // (_renderKeepingFocus).
-          const was = this.shadowRoot.activeElement;
-          const key = was && was.dataset ? was.dataset.act : null;
+          const place = this._place();
           this._update();
-          if (!key || this.shadowRoot.activeElement) return;
-          const now = this.shadowRoot.querySelector(`[data-act="${key}"]`);
-          if (now) now.focus({ preventScroll: true });
+          this._backTo(place);
         }, 0);
       };
       const ends = [
@@ -2806,6 +2811,9 @@
         // An empty `lang` would say that nobody knows the language.
         if (!own) ["lang", "dir"].forEach((name) => this.removeAttribute(name));
       }
+      // The keyboard keeps its place. One that a pointer left goes with the
+      // drawing: Space, pressed later to scroll the page, would press it.
+      const place = this._pointed ? null : this._place();
       try {
         this._render();
         this.toggleAttribute("arabic", !!STR.ar && this._lang(this._hass) === "ar");
@@ -2819,6 +2827,7 @@
           <p style="margin-top:8px;font-size:12px">${esc(this._t("status.render_failed",
             "Render failed: {error}", { error: err && err.message }))}</p></div>`;
       }
+      this._backTo(place);
     }
 
     /* The styles go by it (BASE_CSS). Looked at after each drawing, when the
@@ -3641,7 +3650,7 @@
         clearTimeout(this._armedTimer);
         this._armed = null;
         fire();
-        this._renderKeepingFocus(key);
+        this._renderKeepingFocus();
         return;
       }
       this._armed = key;
@@ -3653,9 +3662,9 @@
         // like an update's (_holdDrawing). The arm is part of the card's
         // signature, so the next update draws it, the one at the end of
         // the hold included; a tap on the "sure?" meanwhile arms again.
-        if (!this._holdDrawing()) this._renderKeepingFocus(key);
+        if (!this._holdDrawing()) this._renderKeepingFocus();
       }, 3000);
-      this._renderKeepingFocus(key);
+      this._renderKeepingFocus();
     }
 
     /* A render replaces every button, and the focus with it. A keyboard user
@@ -3667,12 +3676,25 @@
      * a sliver of the button at the window's edge moved the page under the
      * pointer, and the next tap at the same spot - the confirming one -
      * missed the button. */
-    _renderKeepingFocus(key) {
-      const was = this.shadowRoot.activeElement;
-      const keep = !!was && !!was.dataset && was.dataset.act === key;
+    _renderKeepingFocus() {
+      const place = this._place();
       this._sig = ""; this._safeRender();
-      if (!keep) return;
-      const now = this.shadowRoot.querySelector(`[data-act="${key}"]`);
+      this._backTo(place);
+    }
+
+    /* Where the focus is, as the way to what will stand there in the next
+     * drawing: a button, a link, or the picture that opens the full card. */
+    _place() {
+      const at = this.shadowRoot.activeElement;
+      const same = !at ? null : at.dataset.act ? `[data-act="${at.dataset.act}"]`
+        : [".nav", ".expandable"].find((kind) => at.matches(kind));
+      if (!same) return null;
+      const nth = [...this.shadowRoot.querySelectorAll(same)].indexOf(at);
+      return () => this.shadowRoot.querySelectorAll(same)[nth];
+    }
+
+    _backTo(place) {
+      const now = place && !this.shadowRoot.activeElement && place();
       if (now) now.focus({ preventScroll: true });
     }
 
@@ -3788,15 +3810,15 @@
       if (!drawn || drawn === this._hass) return false;
       const shown = this._decidedBy(key, drawn);
       if (shown === undefined || shown === this._decidedBy(key, this._hass)) return false;
-      this._drawInstead(key);
+      this._drawInstead();
       return true;
     }
 
     // A press that sends nothing because the card showed an old state
     // draws it, unless a drawing is held back, which then draws it.
-    _drawInstead(key) {
+    _drawInstead() {
       this._sig = "";
-      if (!this._holdDrawing()) this._renderKeepingFocus(key);
+      if (!this._holdDrawing()) this._renderKeepingFocus();
     }
 
     /* `confirmed` is for a control that asked its own second tap - the
@@ -3845,7 +3867,7 @@
           // car's - a target set elsewhere while a drawing was held back
           // (_shownStale) - is drawn again instead, and nothing steps.
           if (this._pendingTemp == null && base !== this._shownTemp) {
-            this._drawInstead(key);
+            this._drawInstead();
             break;
           }
           const next = Math.min(Number(a.max_temp) || 30,
@@ -4082,7 +4104,10 @@
         this._lastKeyAt = keyAt;
         if (ev.key === "Enter") el.blur();
       });
-      el.addEventListener("pointerdown", () => { keyAt = performance.now(); });
+      el.addEventListener("pointerdown", () => {
+        keyAt = performance.now();
+        this._lastKeyAt = keyAt;
+      });
       el.addEventListener("input", () => {
         if (typed()) this._timeTyped = el;
       });
