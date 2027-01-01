@@ -1041,15 +1041,17 @@ its first command. With this ticked, the commands for the cabin - climate, seats
 steering wheel, defrost and G-Clean - wait their turn. They go out one after the
 other, in the order they were given, at least three seconds apart and, but for the
 climate itself, half a minute after a rapid preset, and one the car is still too
-busy for is sent again, until the car has taken none for a minute and a half. A
-scene takes that much longer, and a command that still waits when its entity is
-given another is not sent.
+busy for is sent again, until the car has taken none for a minute and a half: then
+the rest is given up with an error. A scene takes that much longer, and a command
+that still waits when its entity is given another is not sent.
 
-The other controls send at once, ahead of these. *Lock* is sent again while the car
-is busy, for some twenty seconds, and closing the windows, the sunroof or the
-sunshade for about twelve, unless something that opens them was asked for in Home
-Assistant since. What opens the car goes out once. What was asked for in the Geely
-app, nobody here sees
+The other controls send at once, ahead of these, and so does *Rapid Cooling*. *Lock*
+is sent again while the car is busy, for some twenty seconds, and closing the
+windows, the sunroof or the sunshade for about twelve, unless something that opens
+them was asked for in Home Assistant since; after that they fail with an error, as
+without this. What opens the car goes out once. What was asked for in the Geely app,
+nobody here sees. And nobody has seen yet what a busy car answers on Geely EM, so a
+refused command may not be sent again there
 ([#137](https://github.com/YossiKon/geely-connect/issues/137)).
 
 #### Sign in less often
@@ -1077,7 +1079,9 @@ month.
 - Only on the existing Geely backend, and not in its Asia-Pacific region, whose server
   gives out no refresh token.
 - The session and its refresh token are kept beside the sign-in, in Home Assistant's
-  own storage. Unticked, they are removed, and all is as before.
+  own storage. Unticked, they are removed and all is as before. The stored sign-in may
+  have died meanwhile; Home Assistant then asks for a new code. Untick it before you go
+  back to an older version.
 - `session` in a diagnostics report says how often the session was renewed, and what
   the server answered.
 
