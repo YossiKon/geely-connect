@@ -126,6 +126,13 @@
   "toast.retry_driving": "{command}：未执行，也不会自动重发，因为车辆正在行驶",
   "toast.busy": "{command}：未执行，因为车辆仍在执行上一条指令。请过大约一分钟再试",
   "topview.tire_flat": "漏气",
+  "section.home_charger": "家用充电桩",
+  "charger.start": "开始",
+  "charger.stop": "停止",
+  "charger.ask_start": "启动家用充电桩？",
+  "charger.ask_stop": "停止家用充电桩？",
+  "charger.power": "功率",
+  "charger.energy": "本次",
   "card3d.door_driver": "主驾车门",
   "card3d.door_passenger": "副驾车门",
   "card3d.door_rear_left": "左后车门",
@@ -254,5 +261,11 @@
   "form.charging_countdown": "充电时显示倒计时",
   "form.cooldown": "每条指令后的等待时间",
   "form.cooldown.help": "车辆一次只执行一条指令",
-  "form.driving_lock": "行驶时锁定按钮"
+  "form.driving_lock": "行驶时锁定按钮",
+  "form.charger_switch": "充电桩启停开关",
+  "form.charger_start": "充电桩启动按钮",
+  "form.charger_stop": "充电桩停止按钮",
+  "form.charger_status": "充电桩状态",
+  "form.charger_power": "充电桩功率",
+  "form.charger_energy": "充电桩本次电量"
 }

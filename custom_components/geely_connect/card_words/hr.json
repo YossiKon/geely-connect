@@ -126,6 +126,13 @@
   "toast.retry_driving": "{command}: nije izvršeno i neće se ponoviti jer je vozilo u vožnji",
   "toast.busy": "{command}: nije izvršeno jer vozilo još izvršava prethodnu naredbu. Pokušajte ponovno za otprilike jednu minutu",
   "topview.tire_flat": "PROBUŠENA",
+  "section.home_charger": "Kućni punjač",
+  "charger.start": "Pokreni",
+  "charger.stop": "Zaustavi",
+  "charger.ask_start": "Pokrenuti kućni punjač?",
+  "charger.ask_stop": "Zaustaviti kućni punjač?",
+  "charger.power": "Snaga",
+  "charger.energy": "Sesija",
   "card3d.door_driver": "Vrata vozača",
   "card3d.door_passenger": "Vrata suvozača",
   "card3d.door_rear_left": "Stražnja lijeva vrata",
@@ -254,5 +261,11 @@
   "form.charging_countdown": "Odbrojavanje do kraja punjenja",
   "form.cooldown": "Pauza nakon svake naredbe",
   "form.cooldown.help": "Vozilo izvršava naredbe jednu po jednu",
-  "form.driving_lock": "Blokiraj gumbe tijekom vožnje"
+  "form.driving_lock": "Blokiraj gumbe tijekom vožnje",
+  "form.charger_switch": "Prekidač pokretanja/zaustavljanja punjača",
+  "form.charger_start": "Gumb za pokretanje punjača",
+  "form.charger_stop": "Gumb za zaustavljanje punjača",
+  "form.charger_status": "Stanje punjača",
+  "form.charger_power": "Snaga punjača",
+  "form.charger_energy": "Energija sesije punjača"
 }

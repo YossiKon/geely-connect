@@ -126,6 +126,13 @@
   "toast.retry_driving": "{command}: yapılmadı ve yeniden gönderilmeyecek, çünkü araç seyir halinde",
   "toast.busy": "{command}: yapılmadı, çünkü araç hâlâ önceki komutu yerine getiriyor. Yaklaşık bir dakika sonra yeniden deneyin",
   "topview.tire_flat": "PATLAK",
+  "section.home_charger": "Ev şarj cihazı",
+  "charger.start": "Başlat",
+  "charger.stop": "Durdur",
+  "charger.ask_start": "Ev şarj cihazı başlatılsın mı?",
+  "charger.ask_stop": "Ev şarj cihazı durdurulsun mu?",
+  "charger.power": "Güç",
+  "charger.energy": "Oturum",
   "card3d.door_driver": "Sürücü kapısı",
   "card3d.door_passenger": "Ön yolcu kapısı",
   "card3d.door_rear_left": "Sol arka kapı",
@@ -254,5 +261,11 @@
   "form.charging_countdown": "Şarj sırasında geri sayım",
   "form.cooldown": "Her komuttan sonra bekleme süresi",
   "form.cooldown.help": "Araç, komutları tek tek yerine getirir",
-  "form.driving_lock": "Sürüş sırasında düğmeleri kilitle"
+  "form.driving_lock": "Sürüş sırasında düğmeleri kilitle",
+  "form.charger_switch": "Şarj cihazı başlat/durdur anahtarı",
+  "form.charger_start": "Şarj cihazı başlat düğmesi",
+  "form.charger_stop": "Şarj cihazı durdur düğmesi",
+  "form.charger_status": "Şarj cihazı durumu",
+  "form.charger_power": "Şarj cihazı gücü",
+  "form.charger_energy": "Şarj oturumu enerjisi"
 }

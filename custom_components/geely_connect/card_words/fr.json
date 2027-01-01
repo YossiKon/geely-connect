@@ -126,6 +126,13 @@
   "toast.retry_driving": "{command} : non exécuté et non renvoyé, car le véhicule est en route",
   "toast.busy": "{command} : non exécuté, car le véhicule est encore occupé par la commande précédente. Réessayez dans une minute environ",
   "topview.tire_flat": "CREVÉ",
+  "section.home_charger": "Borne de recharge",
+  "charger.start": "Démarrer",
+  "charger.stop": "Arrêter",
+  "charger.ask_start": "Démarrer la borne de recharge ?",
+  "charger.ask_stop": "Arrêter la borne de recharge ?",
+  "charger.power": "Puissance",
+  "charger.energy": "Session",
   "card3d.door_driver": "Porte conducteur",
   "card3d.door_passenger": "Porte passager",
   "card3d.door_rear_left": "Porte arrière gauche",
@@ -254,5 +261,11 @@
   "form.charging_countdown": "Compte à rebours pendant la charge",
   "form.cooldown": "Pause après chaque commande",
   "form.cooldown.help": "Le véhicule exécute une commande à la fois",
-  "form.driving_lock": "Bloquer les boutons pendant la conduite"
+  "form.driving_lock": "Bloquer les boutons pendant la conduite",
+  "form.charger_switch": "Interrupteur marche/arrêt de la borne",
+  "form.charger_start": "Bouton de démarrage de la borne",
+  "form.charger_stop": "Bouton d'arrêt de la borne",
+  "form.charger_status": "État de la borne",
+  "form.charger_power": "Puissance de la borne",
+  "form.charger_energy": "Énergie de la session"
 }

@@ -126,6 +126,13 @@
   "toast.retry_driving": "{command}: neprovedeno a znovu se nepošle, protože auto je v pohybu",
   "toast.busy": "{command}: neprovedeno, protože auto ještě provádí předchozí příkaz. Zkuste to znovu asi za minutu",
   "topview.tire_flat": "DEFEKT",
+  "section.home_charger": "Domácí nabíječka",
+  "charger.start": "Start",
+  "charger.stop": "Stop",
+  "charger.ask_start": "Spustit domácí nabíječku?",
+  "charger.ask_stop": "Zastavit domácí nabíječku?",
+  "charger.power": "Výkon",
+  "charger.energy": "Relace",
   "card3d.door_driver": "Dveře řidiče",
   "card3d.door_passenger": "Dveře spolujezdce",
   "card3d.door_rear_left": "Levé zadní dveře",
@@ -254,5 +261,11 @@
   "form.charging_countdown": "Odpočet do konce nabíjení",
   "form.cooldown": "Pauza po každém příkazu",
   "form.cooldown.help": "Auto provádí příkazy po jednom",
-  "form.driving_lock": "Zablokovat tlačítka za jízdy"
+  "form.driving_lock": "Zablokovat tlačítka za jízdy",
+  "form.charger_switch": "Přepínač start/stop nabíječky",
+  "form.charger_start": "Tlačítko start nabíječky",
+  "form.charger_stop": "Tlačítko stop nabíječky",
+  "form.charger_status": "Stav nabíječky",
+  "form.charger_power": "Výkon nabíječky",
+  "form.charger_energy": "Energie relace nabíječky"
 }
