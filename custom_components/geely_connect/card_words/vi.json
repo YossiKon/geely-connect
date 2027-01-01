@@ -126,6 +126,13 @@
   "toast.retry_driving": "{command}: không thực hiện được và sẽ không tự gửi lại, vì xe đang di chuyển",
   "toast.busy": "{command}: không được thực hiện, vì xe vẫn đang thực hiện lệnh trước đó. Hãy thử lại sau khoảng một phút",
   "topview.tire_flat": "THỦNG",
+  "section.home_charger": "Bộ sạc tại nhà",
+  "charger.start": "Bắt đầu",
+  "charger.stop": "Dừng",
+  "charger.ask_start": "Bắt đầu bộ sạc tại nhà?",
+  "charger.ask_stop": "Dừng bộ sạc tại nhà?",
+  "charger.power": "Công suất",
+  "charger.energy": "Phiên",
   "card3d.door_driver": "Cửa ghế lái",
   "card3d.door_passenger": "Cửa ghế phụ",
   "card3d.door_rear_left": "Cửa sau bên trái",
@@ -254,5 +261,11 @@
   "form.charging_countdown": "Đếm ngược khi đang sạc",
   "form.cooldown": "Thời gian chờ sau mỗi lệnh",
   "form.cooldown.help": "Xe thực hiện từng lệnh một",
-  "form.driving_lock": "Khóa nút bấm khi xe đang di chuyển"
+  "form.driving_lock": "Khóa nút bấm khi xe đang di chuyển",
+  "form.charger_switch": "Công tắc bắt đầu/dừng bộ sạc",
+  "form.charger_start": "Nút bắt đầu bộ sạc",
+  "form.charger_stop": "Nút dừng bộ sạc",
+  "form.charger_status": "Trạng thái bộ sạc",
+  "form.charger_power": "Công suất bộ sạc",
+  "form.charger_energy": "Năng lượng phiên sạc"
 }

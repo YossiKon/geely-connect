@@ -126,6 +126,13 @@
   "toast.retry_driving": "{command}: nie wykonano i nie zostanie ponowione, bo auto jest w ruchu",
   "toast.busy": "{command}: nie wykonano, bo auto nadal wykonuje poprzednie polecenie. Spróbuj ponownie za około minutę",
   "topview.tire_flat": "PRZEBITA",
+  "section.home_charger": "Ładowarka domowa",
+  "charger.start": "Start",
+  "charger.stop": "Stop",
+  "charger.ask_start": "Uruchomić ładowarkę domową?",
+  "charger.ask_stop": "Zatrzymać ładowarkę domową?",
+  "charger.power": "Moc",
+  "charger.energy": "Sesja",
   "card3d.door_driver": "Drzwi kierowcy",
   "card3d.door_passenger": "Drzwi pasażera",
   "card3d.door_rear_left": "Tylne lewe drzwi",
@@ -254,5 +261,11 @@
   "form.charging_countdown": "Odliczanie do końca ładowania",
   "form.cooldown": "Przerwa po każdym poleceniu",
   "form.cooldown.help": "Auto wykonuje jedno polecenie naraz",
-  "form.driving_lock": "Blokuj przyciski podczas jazdy"
+  "form.driving_lock": "Blokuj przyciski podczas jazdy",
+  "form.charger_switch": "Przełącznik start/stop ładowarki",
+  "form.charger_start": "Przycisk start ładowarki",
+  "form.charger_stop": "Przycisk stop ładowarki",
+  "form.charger_status": "Stan ładowarki",
+  "form.charger_power": "Moc ładowarki",
+  "form.charger_energy": "Energia sesji ładowarki"
 }

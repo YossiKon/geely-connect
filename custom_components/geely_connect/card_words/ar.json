@@ -126,6 +126,13 @@
   "toast.retry_driving": "{command}: لم يُنفَّذ ولن يُرسَل من جديد تلقائيًا، لأن السيارة تسير",
   "toast.busy": "{command}: لم يُنفَّذ، لأن السيارة ما زالت تنفّذ الأمر السابق. يمكن المحاولة من جديد بعد دقيقة تقريبًا",
   "topview.tire_flat": "مثقوب",
+  "section.home_charger": "شاحن المنزل",
+  "charger.start": "بدء",
+  "charger.stop": "إيقاف",
+  "charger.ask_start": "بدء شاحن المنزل؟",
+  "charger.ask_stop": "إيقاف شاحن المنزل؟",
+  "charger.power": "القدرة",
+  "charger.energy": "الجلسة",
   "card3d.door_driver": "باب السائق",
   "card3d.door_passenger": "باب الراكب الأمامي",
   "card3d.door_rear_left": "الباب الخلفي الأيسر",
@@ -254,5 +261,11 @@
   "form.charging_countdown": "العد التنازلي أثناء الشحن",
   "form.cooldown": "مدة الانتظار بعد كل أمر",
   "form.cooldown.help": "تنفّذ السيارة أمرًا واحدًا في كل مرة",
-  "form.driving_lock": "تعطيل الأزرار أثناء سير السيارة"
+  "form.driving_lock": "تعطيل الأزرار أثناء سير السيارة",
+  "form.charger_switch": "مفتاح بدء/إيقاف الشاحن",
+  "form.charger_start": "زر بدء الشاحن",
+  "form.charger_stop": "زر إيقاف الشاحن",
+  "form.charger_status": "حالة الشاحن",
+  "form.charger_power": "قدرة الشاحن",
+  "form.charger_energy": "طاقة جلسة الشاحن"
 }

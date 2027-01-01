@@ -2590,6 +2590,8 @@
         this._tiles3(W);
         this._tags3(W);
         this._panel3(d, W);
+        const charger = this._r("charger");
+        if (charger) charger.innerHTML = this._chargerPanel();
         this._ask3(d, W);
         this._pose3(jump);
         this._wire();
@@ -2643,6 +2645,7 @@
                 <div class="sheet" dir="auto" data-r="sheet" role="dialog" tabindex="-1"></div></div>
             </div>${!under ? "" : `
             <div class="tiles" data-r="tiles"></div>
+            <div data-r="charger"></div>
             <div class="panel" data-r="panel"></div>
             <div class="footer"><span class="micro">Geely Connect</span>
               <span class="micro" dir="auto" data-r="sync"></span></div>`}
@@ -3088,7 +3091,10 @@
         super._applyGate();
         if (!this._sheet || !this._shell3) return;
         const off = this._controlsHeld() || this._isDriving();
-        this._r("sheet").querySelectorAll("[data-do],[data-yes]").forEach((el) => { el.disabled = off; });
+        this._r("sheet").querySelectorAll("[data-do],[data-yes]").forEach((el) => {
+          const key = el.dataset.do || (this._sheet && this._sheet.pick && this._sheet.pick.key) || "";
+          el.disabled = String(key).indexOf("charger_") === 0 ? false : off;
+        });
       }
 
       // An opening armed on one part's panel is let go when another is picked.

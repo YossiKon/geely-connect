@@ -126,6 +126,13 @@
   "toast.retry_driving": "{command}: δεν εκτελέστηκε και δεν θα σταλεί ξανά, γιατί το αυτοκίνητο είναι σε κίνηση",
   "toast.busy": "{command}: δεν εκτελέστηκε, γιατί το αυτοκίνητο εκτελεί ακόμη την προηγούμενη εντολή. Δοκιμάστε ξανά σε περίπου ένα λεπτό",
   "topview.tire_flat": "ΣΚΑΣΜΕΝΟ",
+  "section.home_charger": "Οικιακός φορτιστής",
+  "charger.start": "Έναρξη",
+  "charger.stop": "Διακοπή",
+  "charger.ask_start": "Να ξεκινήσει ο οικιακός φορτιστής;",
+  "charger.ask_stop": "Να σταματήσει ο οικιακός φορτιστής;",
+  "charger.power": "Ισχύς",
+  "charger.energy": "Συνεδρία",
   "card3d.door_driver": "Πόρτα οδηγού",
   "card3d.door_passenger": "Πόρτα συνοδηγού",
   "card3d.door_rear_left": "Πίσω αριστερή πόρτα",
@@ -254,5 +261,11 @@
   "form.charging_countdown": "Αντίστροφη μέτρηση κατά τη φόρτιση",
   "form.cooldown": "Αναμονή μετά από κάθε εντολή",
   "form.cooldown.help": "Το αυτοκίνητο εκτελεί μία εντολή τη φορά",
-  "form.driving_lock": "Κλείδωμα κουμπιών κατά την οδήγηση"
+  "form.driving_lock": "Κλείδωμα κουμπιών κατά την οδήγηση",
+  "form.charger_switch": "Διακόπτης έναρξης/διακοπής φορτιστή",
+  "form.charger_start": "Κουμπί έναρξης φορτιστή",
+  "form.charger_stop": "Κουμπί διακοπής φορτιστή",
+  "form.charger_status": "Κατάσταση φορτιστή",
+  "form.charger_power": "Ισχύς φορτιστή",
+  "form.charger_energy": "Ενέργεια συνεδρίας φορτιστή"
 }

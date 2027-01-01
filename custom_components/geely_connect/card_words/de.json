@@ -126,6 +126,13 @@
   "toast.retry_driving": "{command}: nicht ausgeführt – kein neuer Versuch, weil das Auto fährt",
   "toast.busy": "{command}: nicht ausgeführt, weil das Auto noch mit dem vorherigen Befehl beschäftigt ist. In etwa einer Minute noch einmal versuchen",
   "topview.tire_flat": "PLATT",
+  "section.home_charger": "Wallbox",
+  "charger.start": "Start",
+  "charger.stop": "Stopp",
+  "charger.ask_start": "Wallbox starten?",
+  "charger.ask_stop": "Wallbox stoppen?",
+  "charger.power": "Leistung",
+  "charger.energy": "Sitzung",
   "card3d.door_driver": "Fahrertür",
   "card3d.door_passenger": "Beifahrertür",
   "card3d.door_rear_left": "Tür hinten links",
@@ -254,5 +261,11 @@
   "form.charging_countdown": "Restladezeit anzeigen",
   "form.cooldown": "Pause nach jedem Befehl",
   "form.cooldown.help": "Das Auto führt Befehle nur nacheinander aus",
-  "form.driving_lock": "Tasten während der Fahrt sperren"
+  "form.driving_lock": "Tasten während der Fahrt sperren",
+  "form.charger_switch": "Start/Stopp-Schalter der Wallbox",
+  "form.charger_start": "Starttaste der Wallbox",
+  "form.charger_stop": "Stopptaste der Wallbox",
+  "form.charger_status": "Status der Wallbox",
+  "form.charger_power": "Leistung der Wallbox",
+  "form.charger_energy": "Energie der Ladesitzung"
 }

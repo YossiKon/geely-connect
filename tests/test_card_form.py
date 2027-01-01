@@ -16,7 +16,7 @@ FORM = os.path.join(PKG, "geely-card-form.js")
 CARDS = ["geely-card", "geely-card-compact", "geely-card-top", "geely-card-3d",
          "geely-card-mini", "geely-card-strip"]
 # In the card's YAML alone: percentages on a picture are not set in a form.
-YAML_ONLY = {"car_image_hotspots"}
+YAML_ONLY = {"car_image_hotspots", "charger"}
 
 _EDITOR = """() => {
     customElements.define("ha-form", class extends HTMLElement {
@@ -165,21 +165,46 @@ def test_every_option_of_the_readme_is_in_the_form():
 _CAR = {"fuel": {}, "at": [32.1, 34.8], "charging": "on", "defrost": "off", "frunk": "unknown",
         "speed": "0",
         "tires": ["150", "240", "240", "240"], "seats": {}}
-_SNAP = """([tag, config, engine = "Off"]) => {
+_SNAP = """async ([tag, config, engine = "Off"]) => {
     document.body.innerHTML = "";
     const el = document.createElement(tag);
     el.style.cssText = "display:block;width:420px";
     document.body.appendChild(el);
-    el.setConfig({ type: `custom:${tag}`, ...config });
+    const cfg = { type: `custom:${tag}`, ...config };
+    const charger = {};
+    ["switch", "start", "stop", "status", "power", "energy"].forEach((key) => {
+      if (config[`charger_${key}`]) charger[key] = config[`charger_${key}`];
+    });
+    if (Object.keys(charger).length) cfg.charger = charger;
+    el.setConfig(cfg);
     const h = window.mkHass({ ...%s, engine });
     const put = (id, state, attributes = {}) => { h.states[id] = { entity_id: id, state, attributes }; };
     put("sensor.car_time_to_full_charge", "249", { unit_of_measurement: "min" });
     put("sensor.car_charging_power", "7.2", { unit_of_measurement: "kW" });
     put("sensor.car_charge_complete", "2026-12-30T08:00:00+00:00", { device_class: "timestamp" });
     put("sensor.car_charger_connection", "Charging");
+    put("switch.wallbox", "off");
+    put("switch.other_wallbox", "on");
+    put("button.wallbox_start", "unknown");
+    put("button.wallbox_stop", "unknown");
+    put("sensor.wallbox_status", "Available");
+    put("sensor.wallbox_power", "0", { unit_of_measurement: "kW", device_class: "power" });
+    put("sensor.wallbox_energy", "0", { unit_of_measurement: "kWh", device_class: "energy" });
+    put("number.wallbox_current", "16", { unit_of_measurement: "A" });
+    h.entities["switch.wallbox"] = { platform: "wallbox", device_id: "wb", translation_key: "charging" };
+    h.entities["sensor.wallbox_status"] = { platform: "wallbox", device_id: "wb", translation_key: "status" };
+    h.entities["sensor.wallbox_power"] = { platform: "wallbox", device_id: "wb", translation_key: "power" };
+    h.devices.wb = { name: "Wallbox", manufacturer: "Wallbox" };
     h.locale = { language: "en", time_format: "24", time_zone: "local" };
     h.config = { country: "IL", time_zone: "UTC" };
     el.hass = h;
+    if (config.charger_switch || config.charger_start || config.charger_status
+        || config.charger_power || config.charger_energy || config.charger_stop) {
+      const until = Date.now() + 2000;
+      while (!el.shadowRoot.querySelector("[data-charger]") && Date.now() < until) {
+        await new Promise((ok) => setTimeout(ok, 20));
+      }
+    }
     const drawn = el.shadowRoot.innerHTML;
     return [drawn, el._cooldownMs(), el._isDriving(), el.dir].join("|");
 }""" % json.dumps(_CAR)
@@ -192,6 +217,9 @@ _OTHER = {
     "hide": ["trunk"], "nav": ["here"], "nav_mode": "locate", "nav_travel": "walking", "buttons": ["find", "maps"],
     "charge_time_format": "hm", "battery_size": 30, "battery_bold": False, "show_parked": True,
     "charging_countdown": True, "cooldown": 9, "driving_lock": False,
+    "charger_switch": "switch.wallbox", "charger_start": "button.wallbox_start",
+    "charger_stop": "button.wallbox_stop", "charger_status": "sensor.wallbox_status",
+    "charger_power": "sensor.wallbox_power", "charger_energy": "sensor.wallbox_energy",
 }
 _WITH = {"car_image_facing": {"car_image": "/local/x.png"}, "battery_bold": {"battery_size": 30}}
 

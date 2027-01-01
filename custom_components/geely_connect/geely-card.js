@@ -325,6 +325,13 @@
       "toast.retry_driving": "{command} was not retried: the car is being driven",
       "toast.busy": "{command} was not carried out: the car is still busy with the previous command. Try again in about a minute",
       "topview.tire_flat": "FLAT",
+      "section.home_charger": "Home charger",
+      "charger.start": "Start",
+      "charger.stop": "Stop",
+      "charger.ask_start": "Start the home charger?",
+      "charger.ask_stop": "Stop the home charger?",
+      "charger.power": "Power",
+      "charger.energy": "Session",
     },
     th: {
       "action.charging": "ชาร์จ",
@@ -454,6 +461,13 @@
       "toast.retry_driving": "{command}: ไม่ได้ลองใหม่ เพราะกำลังขับอยู่",
       "toast.busy": "{command}: ไม่ได้ดำเนินการ เพราะรถยังทำคำสั่งก่อนหน้าอยู่ ลองอีกครั้งในอีกประมาณหนึ่งนาที",
       "topview.tire_flat": "แบน",
+      "section.home_charger": "เครื่องชาร์จที่บ้าน",
+      "charger.start": "เริ่ม",
+      "charger.stop": "หยุด",
+      "charger.ask_start": "เริ่มเครื่องชาร์จที่บ้านไหม?",
+      "charger.ask_stop": "หยุดเครื่องชาร์จที่บ้านไหม?",
+      "charger.power": "กำลัง",
+      "charger.energy": "รอบนี้",
     },
     it: {
       "action.charging": "Ricarica",
@@ -583,6 +597,13 @@
       "toast.retry_driving": "{command}: nessun nuovo tentativo, l'auto è in marcia",
       "toast.busy": "{command}: non eseguito, perché l'auto è ancora occupata con il comando precedente. Riprovare tra circa un minuto",
       "topview.tire_flat": "FORATA",
+      "section.home_charger": "Caricatore di casa",
+      "charger.start": "Avvia",
+      "charger.stop": "Ferma",
+      "charger.ask_start": "Avviare il caricatore di casa?",
+      "charger.ask_stop": "Fermare il caricatore di casa?",
+      "charger.power": "Potenza",
+      "charger.energy": "Sessione",
     },
     bg: {
       "action.charging": "Зареждане",
@@ -712,6 +733,13 @@
       "toast.retry_driving": "{command}: без повторен опит, защото колата се движи",
       "toast.busy": "{command}: не е изпълнено, защото колата още изпълнява предишната команда. Опитайте отново след около минута",
       "topview.tire_flat": "СПУКАНА",
+      "section.home_charger": "Домашно зарядно",
+      "charger.start": "Старт",
+      "charger.stop": "Стоп",
+      "charger.ask_start": "Да се пусне ли домашното зарядно?",
+      "charger.ask_stop": "Да се спре ли домашното зарядно?",
+      "charger.power": "Мощност",
+      "charger.energy": "Сесия",
     },
     pt: {
       "action.charging": "Carga",
@@ -841,6 +869,13 @@
       "toast.retry_driving": "{command}: sem nova tentativa, pois o carro está em movimento",
       "toast.busy": "{command}: não executado, pois o carro ainda está ocupado com o comando anterior. Tente de novo em cerca de um minuto",
       "topview.tire_flat": "FURADO",
+      "section.home_charger": "Carregador de casa",
+      "charger.start": "Iniciar",
+      "charger.stop": "Parar",
+      "charger.ask_start": "Iniciar o carregador de casa?",
+      "charger.ask_stop": "Parar o carregador de casa?",
+      "charger.power": "Potência",
+      "charger.energy": "Sessão",
     },
     he: {
       "action.charging": "טעינה",
@@ -970,6 +1005,13 @@
       "toast.retry_driving": "{command}: הפקודה לא בוצעה ולא תישלח שוב מעצמה, כי הרכב בנסיעה",
       "toast.busy": "{command}: הפקודה לא בוצעה, כי הרכב עדיין מבצע את הפקודה הקודמת. אפשר לנסות שוב בעוד כדקה",
       "topview.tire_flat": "תקר",
+      "section.home_charger": "עמדת טעינה בבית",
+      "charger.start": "התחל טעינה",
+      "charger.stop": "עצור טעינה",
+      "charger.ask_start": "להפעיל את עמדת הטעינה הביתית?",
+      "charger.ask_stop": "לעצור את עמדת הטעינה הביתית?",
+      "charger.power": "הספק",
+      "charger.energy": "בסשן",
     },
   };
 
@@ -1142,6 +1184,15 @@
    * reads the park brake too, which every card watches for the driving lock. */
   const PHOTO_WATCHED = ["binary_sensor.charger_plug",
     "binary_sensor.plugged_in_reported"];
+
+  /* CHARGER_LOAD_BEGIN */
+  const chargerWanted = (config) => {
+    const raw = config && config.charger;
+    return !!(raw && typeof raw === "object" && !Array.isArray(raw)
+      && ["switch", "start", "stop", "status", "power", "energy"].some((key) => raw[key]));
+  };
+  /* CHARGER_LOAD_END */
+
 
   const ACCENT = "var(--geely-accent, #2fd6a4)";
   const AMBER = "var(--geely-warn, #e8a13a)";
@@ -2570,6 +2621,7 @@
           this._holdUntil = 0;
           this._visualHoldUntil = 0;
         }
+        this._loadCharger();
         this._safeRender();
       }
     }
@@ -3034,7 +3086,29 @@
         })
         .join("|") + `|${this._armed || ""}|${this._pendingTemp}`
         + `|${this._waiting() ? "wait" : ""}|${this._lang(hass)}${STR[this._lang(hass)] ? "" : "?"}`
-        + `|${JSON.stringify([this._clockLang(hass), this._clockOptions(hass)])}`;
+        + `|${JSON.stringify([this._clockLang(hass), this._clockOptions(hass)])}`
+        + `|${this._chargerSignature(hass)}`;
+    }
+
+    _chargerSignature(hass) {
+      if (!chargerWanted(this._config)) return "";
+      if (chargerKit) return chargerKit.signature(hass, this._config);
+      const raw = this._config.charger;
+      return ["switch", "start", "stop", "status", "power", "energy"].map((key) => {
+        const id = raw[key];
+        const st = id && hass.states && hass.states[id];
+        return st ? `${id}:${st.state}` : "-";
+      }).join(",");
+    }
+
+    _loadCharger() {
+      if (!chargerWanted(this._config) || chargerKit || this._chargerAsked) return;
+      this._chargerAsked = true;
+      loadCharger().then(() => {
+        this._chargerAsked = false;
+        this._sig = "";
+        if (this._hass) this._safeRender();
+      }, () => { this._chargerAsked = false; });
     }
 
     /* Whether two of the frontend's formatters print each entity the card
@@ -3825,6 +3899,10 @@
      * compact card's windows menu - so the card does not ask for another.
      * `at` is when the tap happened (see _guarded). */
     _onAction(key, confirmed = false, at = performance.now()) {
+      if (String(key || "").indexOf("charger_") === 0) {
+        this._onChargerAction(key, confirmed, at);
+        return;
+      }
       // The buttons are disabled while driving, but a disabled button is a
       // styling promise, not a lock: keyboard activation and anything that
       // reaches this method another way would still fire a command the car is
@@ -4176,7 +4254,8 @@
       const driving = this._isDriving();
       const waiting = this._controlsHeld();
       this.shadowRoot.querySelectorAll("[data-act]").forEach((el) => {
-        const off = waiting || (driving && el.dataset.act !== "refresh");
+        const charger = String(el.dataset.act || "").indexOf("charger_") === 0;
+        const off = charger ? false : waiting || (driving && el.dataset.act !== "refresh");
         el.toggleAttribute("disabled", off);
         el.classList.toggle("blocked", off);
         if (off) el.setAttribute("aria-disabled", "true");
@@ -4234,6 +4313,17 @@
         ${schedOn ? timeBox("scheduled_charging_start", this._t("label.start", "Start")) : ""}
         ${schedOn ? timeBox("scheduled_charging_end", this._t("label.end", "End")) : ""}
       </div>`;
+    }
+
+    _chargerPanel() {
+      if (!chargerWanted(this._config)) return "";
+      this._loadCharger();
+      return chargerKit ? chargerKit.panel(this) : "";
+    }
+
+    _onChargerAction(key, confirmed, at) {
+      if (!chargerKit) return;
+      chargerKit.act(this, key, confirmed, at);
     }
 
     /* The full climate panel: temperature stepper, the car's own rapid
@@ -4485,6 +4575,7 @@
     _chargingSection(s) {
       return `<p class="micro">${icon("charge")} ${esc(this._t("section.charging", "Charging"))}</p>
           ${this._chargingControls()}
+          ${this._chargerPanel()}
           ${this._chargingRows(s)}
 
           ${s.hybrid ? `
@@ -5252,6 +5343,7 @@
           </div>
           <div style="margin:2px 0 10px">${this._bars(s)}</div>
           <div class="chips" style="margin-bottom:12px">${chips || `<span class="chip">${driving ? esc(drivingWord) : esc(parkedWord)}</span>`}</div>
+          ${this._chargerPanel()}
           <div class="actions line">${actions}</div>
         </div>`;
       this._wire();
@@ -6083,6 +6175,23 @@
   window.addEventListener(FORM, (ev) => {
     if (typeof ev.detail === "function") defineOnce(FORM, ev.detail({ STR, MORE_WORDS, wordsComing, base: GeelyCardBase.prototype }));
   });
+  /* The home charger panel is a file of its own as well, asked for only when
+   * a card's config names a charger. A dashboard that does not is left as it
+   * was: the file is not fetched, and no entity in the house is looked at. */
+  let chargerKit = null;
+  let chargerFile = null;
+  window.addEventListener("geely-card-charger", (ev) => {
+    if (!chargerKit && typeof ev.detail === "function") chargerKit = ev.detail({ esc });
+  });
+  const loadCharger = () => {
+    if (chargerKit) return Promise.resolve();
+    if (!chargerFile) {
+      chargerFile = loadBeside("geely-card-charger.js", () => chargerKit);
+      chargerFile.catch(() => { chargerFile = null; });
+    }
+    return chargerFile;
+  };
+
   const formFor = (cls) => {
     if (!formFile) {
       formFile = loadBeside("geely-card-form.js", () => customElements.get(FORM));
